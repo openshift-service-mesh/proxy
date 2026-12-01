@@ -7,7 +7,7 @@ build --repo_env=BAZEL_USE_HOST_SYSROOT=True
 build --repo_env=BAZEL_LLVM_PATH=/usr
 build --config=clang-common
 build --config=libstdc++
-build --action_env=Clang_DIR=/usr/lib64/llvm21
+build --action_env=Clang_DIR=/usr/lib64/llvm22
 build --cxxopt=-Wno-nullability-completeness
 build --host_linkopt=-latomic
 build --linkopt=-latomic
