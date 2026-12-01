@@ -1,2 +1,0 @@
-VERSION = '1.39.7-dev'
-API_VERSION = '3.0.0'
