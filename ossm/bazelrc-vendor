@@ -47,7 +47,6 @@ build --override_repository=dev_pip3=%workspace%/ossm/vendor/dev_pip3
 build --override_repository=dragonbox=%workspace%/ossm/vendor/dragonbox
 build --override_repository=emsdk=%workspace%/ossm/vendor/emsdk
 build --override_repository=envoy=%workspace%/ossm/vendor/envoy
-build --override_repository=envoy_repo=%workspace%/ossm/vendor/envoy_repo
 build --override_repository=envoy_toolshed=%workspace%/ossm/vendor/envoy_toolshed
 build --override_repository=fast_float=%workspace%/ossm/vendor/fast_float
 build --override_repository=flatbuffers=%workspace%/ossm/vendor/flatbuffers

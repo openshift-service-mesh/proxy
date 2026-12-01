@@ -36,6 +36,8 @@ function init(){
         "cmake"
         "envoy_api"
         "envoy_build_config"
+        # Generate compiler metadata from the builder's installed LLVM.
+        "envoy_repo"
         "local_config"
         "local_jdk"
         "bazel_gazelle_go"
