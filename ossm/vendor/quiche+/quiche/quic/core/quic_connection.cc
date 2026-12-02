@@ -213,12 +213,14 @@ QuicConnection::QuicConnection(
                     server_connection_id,
                     /*stateless_reset_token=*/std::nullopt),
       max_tracked_packets_(GetQuicFlag(quic_max_tracked_packet_count)),
-      uber_received_packet_manager_(&stats_),
+      uber_received_packet_manager_(&stats_, perspective,
+                                    framer_.version().IsIetfQuic()),
       alarms_(this, arena_, *alarm_factory_),
       packet_creator_(server_connection_id, &framer_, random_generator_, this),
       last_received_packet_info_(clock_->ApproximateNow()),
       sent_packet_manager_(perspective, clock_, random_generator_, &stats_,
-                           GetDefaultCongestionControlType()),
+                           GetDefaultCongestionControlType(),
+                           framer_.version().IsIetfQuic()),
       release_time_into_future_(QuicTime::Delta::Zero()),
       blackhole_detector_(
           this,
@@ -237,6 +239,11 @@ QuicConnection::QuicConnection(
       owns_writer_(owns_writer),
       can_truncate_connection_ids_(perspective == Perspective::IS_SERVER),
       spin_bit_enabled_(false) {
+  if (unify_peer_address_and_path_validation_) {
+    QUIC_RELOADABLE_FLAG_COUNT_N(quic_unify_peer_address_and_path_validation, 1,
+                                 6);
+    default_path_.peer_address = initial_peer_address;
+  }
   QUICHE_DCHECK(perspective_ == Perspective::IS_CLIENT ||
                 default_path_.self_address.IsInitialized());
 
@@ -259,9 +266,6 @@ QuicConnection::QuicConnection(
                          ? kDefaultServerMaxPacketSize
                          : kDefaultMaxPacketSize);
   uber_received_packet_manager_.set_max_ack_ranges(255);
-  MaybeEnableMultiplePacketNumberSpacesSupport();
-  uber_received_packet_manager_.set_receive_timestamp_basis(
-      framer_.creation_time());
   QUICHE_DCHECK(perspective_ == Perspective::IS_CLIENT ||
                 supported_versions.size() == 1);
   InstallInitialCrypters(default_path_.server_connection_id);
@@ -3201,6 +3205,14 @@ bool QuicConnection::FindOnPathConnectionIds(
 void QuicConnection::SetDefaultPathState(PathState new_path_state) {
   QUICHE_DCHECK(version().IsIetfQuic());
   default_path_ = std::move(new_path_state);
+  if (unify_peer_address_and_path_validation_) {
+    QUIC_RELOADABLE_FLAG_COUNT_N(quic_unify_peer_address_and_path_validation, 2,
+                                 6);
+    QUIC_BUG_IF(quic_default_path_peer_address_uninitialized,
+                !default_path_.peer_address.IsInitialized())
+        << "Default path peer address is uninitialized.";
+    packet_creator_.SetDefaultPeerAddress(default_path_.peer_address);
+  }
   packet_creator_.SetClientConnectionId(default_path_.client_connection_id);
   packet_creator_.SetServerConnectionId(default_path_.server_connection_id);
 }
@@ -4364,6 +4376,20 @@ void QuicConnection::OnHandshakeComplete() {
   }
 }
 
+const QuicSocketAddress& QuicConnection::GetValidatedPeerAddress() const {
+  if (default_path_.validated) {
+    QUICHE_CODE_COUNT(validated_peer_address_from_default_path);
+    return default_path_.peer_address;
+  }
+  if (alternative_path_.validated) {
+    QUICHE_CODE_COUNT(validated_peer_address_from_alternative_path);
+    return alternative_path_.peer_address;
+  }
+  QUIC_CODE_COUNT(validated_peer_address_not_initialized);
+  static const QuicSocketAddress kEmptySocketAddress;
+  return kEmptySocketAddress;
+}
+
 void QuicConnection::MaybeCreateMultiPortPath() {
   QUICHE_DCHECK_EQ(Perspective::IS_CLIENT, perspective_);
   QUIC_CLIENT_HISTOGRAM_BOOL(
@@ -4498,7 +4524,7 @@ void QuicConnection::OnRetransmissionAlarm() {
   ScopedRetransmissionTimeoutIndicator indicator(this);
 #ifndef NDEBUG
   if (sent_packet_manager_.unacked_packets().empty()) {
-    QUICHE_DCHECK(sent_packet_manager_.handshake_mode_disabled());
+    QUICHE_DCHECK(sent_packet_manager_.is_ietf_quic());
     QUICHE_DCHECK(!IsHandshakeConfirmed());
   }
 #endif
@@ -5679,7 +5705,13 @@ void QuicConnection::StartEffectivePeerMigration(AddressChangeType type) {
 
     highest_packet_sent_before_effective_peer_migration_ =
         sent_packet_manager_.GetLargestSentPacket();
-    default_path_.peer_address = last_received_packet_info_.source_address;
+    if (unify_peer_address_and_path_validation_) {
+      QUIC_RELOADABLE_FLAG_COUNT_N(quic_unify_peer_address_and_path_validation,
+                                   3, 6);
+      UpdatePeerAddress(last_received_packet_info_.source_address);
+    } else {
+      default_path_.peer_address = last_received_packet_info_.source_address;
+    }
     active_effective_peer_migration_type_ = type;
 
     OnConnectionMigration();
@@ -5718,10 +5750,20 @@ void QuicConnection::StartEffectivePeerMigration(AddressChangeType type) {
                   << ", migrating connection.";
 
   const QuicSocketAddress previous_direct_peer_address = peer_address();
-  PathState previous_default_path = std::move(default_path_);
   active_effective_peer_migration_type_ = type;
+  PathState previous_default_path;
+  if (!unify_peer_address_and_path_validation_) {
+    previous_default_path = std::move(default_path_);
+  }
   MaybeClearQueuedPacketsOnPathChange();
   OnConnectionMigration();
+  if (unify_peer_address_and_path_validation_) {
+    QUIC_RELOADABLE_FLAG_COUNT_N(quic_unify_peer_address_and_path_validation, 4,
+                                 6);
+    // Move the default path after OnConnectionMigration(), because
+    // peer_address() and self_address() read from |default_path_|.
+    previous_default_path = std::move(default_path_);
+  }
 
   // Update congestion controller if the address change type is not PORT_CHANGE.
   if (type == PORT_CHANGE) {
@@ -5758,8 +5800,11 @@ void QuicConnection::StartEffectivePeerMigration(AddressChangeType type) {
       alternative_path_.rtt_stats = std::nullopt;
     }
   }
-  // Update to the new peer address.
-  UpdatePeerAddress(last_received_packet_info_.source_address);
+  if (!unify_peer_address_and_path_validation_) {
+    // Update to the new peer address. When the flag is true,
+    // SetDefaultPathState() below updates it.
+    UpdatePeerAddress(last_received_packet_info_.source_address);
+  }
   // Update the default path.
   if (IsAlternativePath(last_received_packet_info_.destination_address,
                         current_effective_peer_address)) {
@@ -5956,11 +6001,17 @@ bool QuicConnection::UpdatePacketContent(QuicFrameType type) {
   if (GetLargestReceivedPacket().IsInitialized() &&
       last_received_packet_info_.header.packet_number ==
           GetLargestReceivedPacket()) {
-    UpdatePeerAddress(last_received_packet_info_.source_address);
+    if (!unify_peer_address_and_path_validation_) {
+      UpdatePeerAddress(last_received_packet_info_.source_address);
+    }
     if (current_effective_peer_migration_type_ != NO_CHANGE) {
       // Start effective peer migration immediately when the current packet is
       // confirmed not a connectivity probing packet.
       StartEffectivePeerMigration(current_effective_peer_migration_type_);
+    } else if (unify_peer_address_and_path_validation_) {
+      QUIC_RELOADABLE_FLAG_COUNT_N(quic_unify_peer_address_and_path_validation,
+                                   5, 6);
+      UpdatePeerAddress(last_received_packet_info_.source_address);
     }
   }
   current_effective_peer_migration_type_ = NO_CHANGE;
@@ -6485,20 +6536,8 @@ bool QuicConnection::FlushCoalescedPacket() {
   return true;
 }
 
-void QuicConnection::MaybeEnableMultiplePacketNumberSpacesSupport() {
-  if (!version().IsIetfQuic()) {
-    return;
-  }
-  QUIC_DVLOG(1) << ENDPOINT << "connection " << connection_id()
-                << " supports multiple packet number spaces";
-  framer_.EnableMultiplePacketNumberSpacesSupport();
-  sent_packet_manager_.EnableMultiplePacketNumberSpacesSupport();
-  uber_received_packet_manager_.EnableMultiplePacketNumberSpacesSupport(
-      perspective_);
-}
-
 bool QuicConnection::SupportsMultiplePacketNumberSpaces() const {
-  return sent_packet_manager_.supports_multiple_packet_number_spaces();
+  return sent_packet_manager_.is_ietf_quic();
 }
 
 void QuicConnection::EnableIncomingReceiveTimestamps(uint32_t max_timestamps,
@@ -7273,7 +7312,18 @@ bool QuicConnection::SendPathResponse(
 }
 
 void QuicConnection::UpdatePeerAddress(QuicSocketAddress peer_address) {
-  direct_peer_address_ = peer_address;
+  if (unify_peer_address_and_path_validation_) {
+    if (!peer_address.IsInitialized()) {
+      QUIC_BUG(quic_update_peer_address_uninitialized)
+          << "Updating peer address to an uninitialized address.";
+      return;
+    }
+    QUIC_RELOADABLE_FLAG_COUNT_N(quic_unify_peer_address_and_path_validation, 6,
+                                 6);
+    default_path_.peer_address = peer_address;
+  } else {
+    direct_peer_address_ = peer_address;
+  }
   packet_creator_.SetDefaultPeerAddress(peer_address);
 }
 
@@ -7825,7 +7875,10 @@ void QuicConnection::RestoreToLastValidatedPath(
     sent_packet_manager_.SetRttStats(*alternative_path_.rtt_stats);
   }
 
-  UpdatePeerAddress(original_direct_peer_address);
+  if (!unify_peer_address_and_path_validation_) {
+    // When the flag is true, SetDefaultPathState() updates the peer address.
+    UpdatePeerAddress(original_direct_peer_address);
+  }
   SetDefaultPathState(std::move(alternative_path_));
 
   active_effective_peer_migration_type_ = NO_CHANGE;

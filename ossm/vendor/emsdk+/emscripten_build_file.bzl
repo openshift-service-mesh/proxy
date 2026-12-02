@@ -24,7 +24,7 @@ EMSCRIPTEN_BIN_TOOLS = [
 ]
 
 EMSCRIPTEN_BUILD_FILE_CONTENT_TEMPLATE = """
-load("@emsdk//:emscripten_extract.bzl", "emscripten_extract")
+load("@emsdk//:emscripten_extract.bzl", "emscripten_extract", "node_extract")
 
 package(default_visibility = ['//visibility:public'])
 
@@ -33,6 +33,12 @@ emscripten_extract(
     archive = "{archive}",
     bin_tools = {bin_tools},
     strip_prefix = "{strip_prefix}",
+)
+
+node_extract(
+    name = "node",
+    archive = "{node_archive}",
+    member = "{node_member}",
 )
 
 filegroup(
@@ -106,9 +112,11 @@ filegroup(
 )
 """
 
-def emscripten_build_file_content(archive, bin_extension, strip_prefix):
+def emscripten_build_file_content(archive, bin_extension, node_archive, node_member, strip_prefix):
     return EMSCRIPTEN_BUILD_FILE_CONTENT_TEMPLATE.format(
         archive = archive,
         bin_tools = repr([tool + bin_extension for tool in EMSCRIPTEN_BIN_TOOLS]),
+        node_archive = node_archive,
+        node_member = node_member,
         strip_prefix = strip_prefix,
     )

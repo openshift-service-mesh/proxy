@@ -18,12 +18,20 @@ def _emscripten_archive_impl(ctx):
         output = archive,
         sha256 = ctx.attr.sha256,
     )
+    node_archive = "node.{}".format(ctx.attr.node_type)
+    ctx.download(
+        url = ctx.attr.node_url,
+        output = node_archive,
+        sha256 = ctx.attr.node_sha256,
+    )
     ctx.file("WORKSPACE", 'workspace(name = "{}")\n'.format(ctx.name))
     ctx.file(
         "BUILD.bazel",
         emscripten_build_file_content(
             archive = archive,
             bin_extension = ctx.attr.bin_extension,
+            node_archive = node_archive,
+            node_member = ctx.attr.node_member,
             strip_prefix = ctx.attr.strip_prefix,
         ),
     )
@@ -32,12 +40,16 @@ _emscripten_archive = repository_rule(
     implementation = _emscripten_archive_impl,
     attrs = {
         "bin_extension": attr.string(),
+        "node_member": attr.string(mandatory = True),
+        "node_sha256": attr.string(mandatory = True),
+        "node_type": attr.string(mandatory = True, values = ["tar.xz", "zip"]),
+        "node_url": attr.string(mandatory = True),
         "sha256": attr.string(mandatory = True),
         "strip_prefix": attr.string(),
         "type": attr.string(mandatory = True, values = ["tar.xz", "zip"]),
         "url": attr.string(mandatory = True),
     },
-    doc = "Downloads an Emscripten release archive; it is extracted by a build action.",
+    doc = "Downloads an Emscripten release archive, and the Node.js release to run it with; they are extracted by build actions.",
 )
 
 def remote_emscripten_repository(
@@ -51,10 +63,15 @@ def remote_emscripten_repository(
     in a build action (see emscripten_extract.bzl) so that it is cached and,
     with remote execution, never has to happen on the machine running Bazel.
 
+    The same goes for the Node.js release that the toolchain runs Emscripten's
+    JS tools with: it is downloaded for the platform of this repository, and
+    only the node binary is extracted from it.
+
     Args:
       name: A unique name for this Emscripten repository.
       bin_extension: Extension for the binaries in this Emscripten repository
-      **kwargs: url, sha256, type and strip_prefix of the archive.
+      **kwargs: url, sha256, type and strip_prefix of the archive, and
+        node_url, node_sha256, node_type and node_member of the Node.js release.
     """
     _emscripten_archive(
         name = name,
@@ -95,6 +112,7 @@ def create_toolchains(name, repo_name, exec_compatible_with):
     repo_compiler_files_target = remote_repo + ":compiler_files"
     repo_linker_files_target = remote_repo + ":linker_files"
     repo_ar_files_target = remote_repo + ":ar_files"
+    repo_node_target = remote_repo + ":node"
 
     python_exec_name = "python_exec_files_" + name
     _python_exec_files(
@@ -108,7 +126,7 @@ def create_toolchains(name, repo_name, exec_compatible_with):
             "@emscripten_cache//:emscripten_config",
             "@emsdk//emscripten_toolchain:env.sh",
             "@emsdk//emscripten_toolchain:env.bat",
-            "@nodejs//:node_files",
+            repo_node_target,
             ":" + python_exec_name,
         ],
     )
@@ -164,7 +182,7 @@ def create_toolchains(name, repo_name, exec_compatible_with):
         cpu = "wasm",
         em_config = "@emscripten_cache//:emscripten_config",
         emscripten_binaries = repo_compiler_files_target,
-        nodejs_bin = "@nodejs//:node",
+        nodejs_bin = repo_node_target,
         python_bin = "@python_3_12//:files",
         script_extension = "bat" if is_windows_exec_platform else "sh",
     )

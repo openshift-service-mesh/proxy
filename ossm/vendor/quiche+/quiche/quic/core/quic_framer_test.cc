@@ -3671,7 +3671,7 @@ TEST_P(QuicFramerTest, AckFrameTwoTimeStampsMultipleAckBlocks) {
        { "Unable to read receive timestamp delta largest acked.",
          { kVarInt62OneByte + 0x01 }},
        { "Unable to read receive timestamp count.",
-         { kVarInt62OneByte + 0x02 }},
+         { kVarInt62OneByte + 0x01 }},
        { "Unable to read receive timestamp delta.",
          { kVarInt62FourBytes + 0x36, 0x54, 0x32, 0x10 }},
        { "Unable to read receive timestamp delta.",
@@ -3749,7 +3749,7 @@ TEST_P(QuicFramerTest, AckFrameMultipleReceiveTimestampRanges) {
        { "Unable to read receive timestamp delta largest acked.",
          { kVarInt62OneByte + 0x02 }},
        { "Unable to read receive timestamp count.",
-         { kVarInt62OneByte + 0x03 }},
+         { kVarInt62OneByte + 0x02 }},
        { "Unable to read receive timestamp delta.",
          { kVarInt62FourBytes + 0x29, 0xff, 0xff, 0xff}},
        { "Unable to read receive timestamp delta.",
@@ -3761,7 +3761,7 @@ TEST_P(QuicFramerTest, AckFrameMultipleReceiveTimestampRanges) {
        { "Unable to read receive timestamp delta largest acked.",
          { kVarInt62OneByte + 0x0b }},
        { "Unable to read receive timestamp count.",
-         { kVarInt62OneByte + 0x01 }},
+         { kVarInt62OneByte + 0x00 }},
        { "Unable to read receive timestamp delta.",
          { kVarInt62TwoBytes + 0x10, 0x00 }},
 
@@ -3769,7 +3769,7 @@ TEST_P(QuicFramerTest, AckFrameMultipleReceiveTimestampRanges) {
        { "Unable to read receive timestamp delta largest acked.",
          { kVarInt62OneByte + 0x15 }},
        { "Unable to read receive timestamp count.",
-         { kVarInt62OneByte + 0x02 }},
+         { kVarInt62OneByte + 0x01 }},
        { "Unable to read receive timestamp delta.",
          { kVarInt62OneByte + 0x10 }},
        { "Unable to read receive timestamp delta.",
@@ -3847,7 +3847,7 @@ TEST_P(QuicFramerTest, AckFrameReceiveTimestampsAndEcn) {
        { "Unable to read receive timestamp delta largest acked.",
          { kVarInt62OneByte + 0x02 }},
        { "Unable to read receive timestamp count.",
-         { kVarInt62OneByte + 0x03 }},
+         { kVarInt62OneByte + 0x02 }},
        { "Unable to read receive timestamp delta.",
          { kVarInt62FourBytes + 0x29, 0xff, 0xff, 0xff}},
        { "Unable to read receive timestamp delta.",
@@ -3918,7 +3918,7 @@ TEST_P(QuicFramerTest, AckFrameReceiveTimestampWithExponent) {
        { "Unable to read receive timestamp delta largest acked.",
          { kVarInt62OneByte + 0x00 }},
        { "Unable to read receive timestamp count.",
-         { kVarInt62OneByte + 0x03 }},
+         { kVarInt62OneByte + 0x02 }},
        { "Unable to read receive timestamp delta.",
          { kVarInt62TwoBytes + 0x29, 0xff}},
        { "Unable to read receive timestamp delta.",
@@ -3986,7 +3986,7 @@ TEST_P(QuicFramerTest, AckFrameReceiveTimestampGapTooHigh) {
        { "Unable to read receive timestamp delta largest acked.",
          { kVarInt62FourBytes + 0x12, 0x34, 0x56, 0x79 }},
        { "Unable to read receive timestamp count.",
-         { kVarInt62OneByte + 0x01 }},
+         { kVarInt62OneByte + 0x00 }},
        { "Unable to read receive timestamp delta.",
          { kVarInt62TwoBytes + 0x29, 0xff}},
   };
@@ -4040,7 +4040,7 @@ TEST_P(QuicFramerTest, AckFrameReceiveTimestampCountTooHigh) {
        { "Unable to read receive timestamp delta largest acked.",
          { kVarInt62OneByte + 0x02 }},
        { "Unable to read receive timestamp count.",
-         { kVarInt62OneByte + 0x02 }},
+         { kVarInt62OneByte + 0x01 }},
        { "Unable to read receive timestamp delta.",
          { kVarInt62OneByte + 0x0a}},
        { "Unable to read receive timestamp delta.",
@@ -4150,9 +4150,9 @@ TEST_P(QuicFramerTest, AckFrameReceiveTimestampDeltaShiftOverflow) {
        { "Unable to read receive timestamp delta largest acked.",
          { kVarInt62OneByte + 0x00 }},
        { "Unable to read receive timestamp count.",
-         { kVarInt62OneByte + 0x01 }},
-       // Max 62-bit varint (0x3fffffffffffffff), which overflows when shifted
-       // by exponent >= 2.
+         { kVarInt62OneByte + 0x00 }},
+       // Max 62-bit varint (0x3fffffffffffffff), whose decoded value exceeds
+       // 2^62 - 1 when shifted by exponent >= 1.
        { "Unable to read receive timestamp delta.",
          { 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff }},
   };
@@ -4164,77 +4164,62 @@ TEST_P(QuicFramerTest, AckFrameReceiveTimestampDeltaShiftOverflow) {
   framer_.set_local_receive_timestamps_exponent(3);
   framer_.set_local_max_receive_timestamps_per_ack(1000);
   EXPECT_FALSE(framer_.ProcessPacket(*encrypted));
+  EXPECT_THAT(framer_.error(), IsError(QUIC_INVALID_ACK_DATA));
   EXPECT_TRUE(absl::StartsWith(framer_.detailed_error(),
                                "Receive timestamp delta too high."));
 }
 
-TEST_P(QuicFramerTest, AckFrameEmptyFirstReceiveTimestampRange) {
+TEST_P(QuicFramerTest, AckFrameReceiveTimestampDeltaMaxBoundary) {
   if (!VersionIsIetfQuic(framer_.transport_version())) {
     return;
   }
   SetDecrypterLevel(ENCRYPTION_FORWARD_SECURE);
-  // clang-format off
-  PacketFragments packet_ietf = {
-      // type (short header, 4 byte packet number)
-      {"",
-       { 0x43 }},
-      // connection_id
-      {"",
-       { 0xFE, 0xDC, 0xBA, 0x98, 0x76, 0x54, 0x32, 0x10 }},
-      // packet number
-      {"",
-       { 0x12, 0x34, 0x56, 0x78 }},
-
-      // frame type (IETF_ACK_RECEIVE_TIMESTAMPS frame)
-      {"",
-       { 0x83, 0x17, 0x83, 0x07 }},
-       // largest acked
-       {"Unable to read largest acked.",
-        { kVarInt62TwoBytes + 0x12, 0x34 }},   // = 4660
-       // Zero delta time.
-       {"Unable to read ack delay time.",
-        { kVarInt62OneByte + 0x00 }},
-       // number of additional ack blocks
-       {"Unable to read ack block count.",
-        { kVarInt62OneByte + 0x00 }},
-       // first ack block length.
-       {"Unable to read first ack block length.",
-        { kVarInt62OneByte + 0x00 }},  // 1st block length = 1
-
-       // Receive Timestamps (2 ranges; first range has 0 timestamps).
-       { "Unable to read receive timestamp range count.",
-         { kVarInt62OneByte + 0x02 }},
-       // Timestamp range 1 (empty).
-       { "Unable to read receive timestamp delta largest acked.",
-         { kVarInt62OneByte + 0x00 }},
-       { "Unable to read receive timestamp count.",
-         { kVarInt62OneByte + 0x00 }},
-       // Timestamp range 2 (two packets).
-       { "Unable to read receive timestamp delta largest acked.",
-         { kVarInt62OneByte + 0x02 }},
-       { "Unable to read receive timestamp count.",
-         { kVarInt62OneByte + 0x02 }},
-       { "Unable to read receive timestamp delta.",
-         { kVarInt62OneByte + 0x20 }},
-       { "Unable to read receive timestamp delta.",
-         { kVarInt62OneByte + 0x05 }},
-  };
-  // clang-format on
-
-  std::unique_ptr<QuicEncryptedPacket> encrypted(
-      AssemblePacketFromFragments(packet_ietf));
-
+  framer_.set_local_receive_timestamps_exponent(1);
   framer_.set_local_max_receive_timestamps_per_ack(1000);
-  EXPECT_TRUE(framer_.ProcessPacket(*encrypted));
-  EXPECT_THAT(framer_.error(), IsQuicNoError());
-  ASSERT_TRUE(visitor_.header_.get());
-  const QuicAckFrame& frame = *visitor_.ack_frames_[0];
 
-  EXPECT_THAT(frame.received_packet_times,
-              ContainerEq(PacketTimeVector{
-                  {LargestAcked(frame) - 2, CreationTimePlus(0x20)},
-                  {LargestAcked(frame) - 3, CreationTimePlus(0x1b)},
-              }));
+  auto make_packet = [this](unsigned char packet_number_last_byte,
+                            std::vector<unsigned char> delta_bytes) {
+    // clang-format off
+    PacketFragments packet_ietf = {
+        {"", { 0x43 }},
+        {"", { 0xFE, 0xDC, 0xBA, 0x98, 0x76, 0x54, 0x32, 0x10 }},
+        {"", { 0x12, 0x34, 0x56, packet_number_last_byte }},
+        // IETF_ACK_RECEIVE_TIMESTAMPS
+        {"", { 0x83, 0x17, 0x83, 0x07 }},
+        {"", { kVarInt62TwoBytes + 0x12, 0x34 }},
+        {"", { kVarInt62OneByte + 0x00 }},
+        {"", { kVarInt62OneByte + 0x00 }},
+        {"", { kVarInt62OneByte + 0x00 }},
+        // Receive Timestamps: 1 range, delta largest acked 0, count 1.
+        {"", { kVarInt62OneByte + 0x01 }},
+        {"", { kVarInt62OneByte + 0x00 }},
+        {"", { kVarInt62OneByte + 0x00 }},
+        {"", std::move(delta_bytes)},
+    };
+    // clang-format on
+    return AssemblePacketFromFragments(packet_ietf);
+  };
+
+  // Encoded delta 2^61 - 1 (0x1fffffffffffffff) decodes to 2^62 - 2 us <=
+  // 2^62 - 1 us, which is valid.
+  std::unique_ptr<QuicEncryptedPacket> valid_packet(
+      make_packet(0x78, {0xdf, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff}));
+  ASSERT_TRUE(framer_.ProcessPacket(*valid_packet));
+  ASSERT_EQ(1u, visitor_.ack_frames_.size());
+  EXPECT_THAT(
+      visitor_.ack_frames_[0]->received_packet_times,
+      ContainerEq(PacketTimeVector{
+          {QuicPacketNumber(0x1234), CreationTimePlus(0x3ffffffffffffffe)},
+      }));
+
+  // Encoded delta 2^61 (0x2000000000000000) decodes to 2^62 us > 2^62 - 1 us,
+  // which must be rejected as FRAME_ENCODING_ERROR.
+  std::unique_ptr<QuicEncryptedPacket> invalid_packet(
+      make_packet(0x79, {0xe0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}));
+  EXPECT_FALSE(framer_.ProcessPacket(*invalid_packet));
+  EXPECT_THAT(framer_.error(), IsError(QUIC_INVALID_ACK_DATA));
+  EXPECT_TRUE(absl::StartsWith(framer_.detailed_error(),
+                               "Receive timestamp delta too high."));
 }
 
 TEST_P(QuicFramerTest, AckFrameTimeStampDeltaTooHigh) {
@@ -6953,8 +6938,8 @@ TEST_P(QuicFramerTest, BuildAckReceiveTimestampsFrameMultipleRanges) {
       // Timestamp range 1 (three packets).
       // Delta Largest Acknowledged
       kVarInt62OneByte + 0x02,
-      // Timestamp Range Count
-      kVarInt62OneByte + 0x03,
+      // Additional Timestamp Delta Count
+      kVarInt62OneByte + 0x02,
       // Timestamp Delta
       kVarInt62FourBytes + 0x29,
       0xff,
@@ -6969,8 +6954,8 @@ TEST_P(QuicFramerTest, BuildAckReceiveTimestampsFrameMultipleRanges) {
       // Timestamp range 2 (one packet).
       // Delta Largest Acknowledged
       kVarInt62OneByte + 0x0b,
-      // Timestamp Range Count
-      kVarInt62OneByte + 0x01,
+      // Additional Timestamp Delta Count
+      kVarInt62OneByte + 0x00,
       // Timestamp Delta
       kVarInt62TwoBytes + 0x10,
       0x00,
@@ -6978,8 +6963,8 @@ TEST_P(QuicFramerTest, BuildAckReceiveTimestampsFrameMultipleRanges) {
       // Timestamp range 3 (two packets).
       // Delta Largest Acknowledged
       kVarInt62OneByte + 0x15,
-      // Timestamp Range Count
-      kVarInt62OneByte + 0x02,
+      // Additional Timestamp Delta Count
+      kVarInt62OneByte + 0x01,
       // Timestamp Delta
       kVarInt62OneByte + 0x10,
       // Timestamp Delta
@@ -7060,8 +7045,8 @@ TEST_P(QuicFramerTest, BuildAckReceiveTimestampsFramePacketOutOfOrder) {
       // Timestamp range 1 (two packets).
       // Delta Largest Acknowledged
       kVarInt62OneByte + 0x02,
-      // Timestamp Range Count
-      kVarInt62OneByte + 0x02,
+      // Additional Timestamp Delta Count
+      kVarInt62OneByte + 0x01,
       // Timestamp Delta
       kVarInt62FourBytes + 0x29,
       0xff,
@@ -7073,8 +7058,8 @@ TEST_P(QuicFramerTest, BuildAckReceiveTimestampsFramePacketOutOfOrder) {
       // Timestamp range 2 (one packet).
       // Delta Largest Acknowledged
       kVarInt62OneByte + 0x01,
-      // Timestamp Range Count
-      kVarInt62OneByte + 0x01,
+      // Additional Timestamp Delta Count
+      kVarInt62OneByte + 0x00,
       // Timestamp Delta
       kVarInt62TwoBytes + 0x10,
       0x00,
@@ -7082,8 +7067,8 @@ TEST_P(QuicFramerTest, BuildAckReceiveTimestampsFramePacketOutOfOrder) {
       // Timestamp range 3 (one packet).
       // Delta Largest Acknowledged
       kVarInt62OneByte + 0x04,
-      // Timestamp Range Count
-      kVarInt62OneByte + 0x01,
+      // Additional Timestamp Delta Count
+      kVarInt62OneByte + 0x00,
       // Timestamp Delta
       kVarInt62OneByte + 0x10,
   };
@@ -7167,8 +7152,8 @@ TEST_P(QuicFramerTest, BuildAckReceiveTimestampsAndEcnFrame) {
       // Timestamp range 1 (three packets).
       // Delta Largest Acknowledged
       kVarInt62OneByte + 0x02,
-      // Timestamp Range Count
-      kVarInt62OneByte + 0x03,
+      // Additional Timestamp Delta Count
+      kVarInt62OneByte + 0x02,
       // Timestamp Delta
       kVarInt62FourBytes + 0x29,
       0xff,
@@ -7259,8 +7244,8 @@ TEST_P(QuicFramerTest, BuildAckReceiveTimestampsFrameExceedsMaxTimestamps) {
       // Timestamp range 1 (three packets).
       // Delta Largest Acknowledged
       kVarInt62OneByte + 0x00,
-      // Timestamp Range Count
-      kVarInt62OneByte + 0x03,
+      // Additional Timestamp Delta Count
+      kVarInt62OneByte + 0x02,
       // Timestamp Delta
       kVarInt62FourBytes + 0x29,
       0xff,
@@ -7275,8 +7260,8 @@ TEST_P(QuicFramerTest, BuildAckReceiveTimestampsFrameExceedsMaxTimestamps) {
       // Timestamp range 2 (one packet).
       // Delta Largest Acknowledged
       kVarInt62OneByte + 0x09,
-      // Timestamp Range Count
-      kVarInt62OneByte + 0x01,
+      // Additional Timestamp Delta Count
+      kVarInt62OneByte + 0x00,
       // Timestamp Delta
       kVarInt62TwoBytes + 0x10,
       0x00,
@@ -7360,8 +7345,8 @@ TEST_P(QuicFramerTest, BuildAckReceiveTimestampsFrameWithExponentEncoding) {
       // Timestamp range 1 (three packets).
       // Delta Largest Acknowledged
       kVarInt62OneByte + 0x02,
-      // Timestamp Range Count
-      kVarInt62OneByte + 0x04,
+      // Additional Timestamp Delta Count
+      kVarInt62OneByte + 0x03,
       // Timestamp Delta
       kVarInt62FourBytes + 0x00,
       0x02,
@@ -7377,8 +7362,8 @@ TEST_P(QuicFramerTest, BuildAckReceiveTimestampsFrameWithExponentEncoding) {
       // Timestamp range 2 (one packet).
       // Delta Largest Acknowledged
       kVarInt62OneByte + 0x0b,
-      // Timestamp Range Count
-      kVarInt62OneByte + 0x02,
+      // Additional Timestamp Delta Count
+      kVarInt62OneByte + 0x01,
       // Timestamp Delta
       kVarInt62TwoBytes + 0x11,
       0x00,
@@ -14465,24 +14450,11 @@ TEST_P(QuicFramerTest, PacketHeaderWithVariableLengthConnectionId) {
 }
 
 TEST_P(QuicFramerTest, MultiplePacketNumberSpaces) {
-  framer_.EnableMultiplePacketNumberSpacesSupport();
+  if (!framer_.version().IsIetfQuic()) {
+    return;
+  }
 
   // clang-format off
-  unsigned char long_header_packet[] = {
-       // public flags (long header with packet type ZERO_RTT_PROTECTED and
-       // 4-byte packet number)
-       0xD3,
-       // version
-       QUIC_VERSION_BYTES,
-       // destination connection ID length
-       0x50,
-       // destination connection ID
-       0xFE, 0xDC, 0xBA, 0x98, 0x76, 0x54, 0x32, 0x10,
-       // packet number
-       0x12, 0x34, 0x56, 0x78,
-       // padding frame
-       0x00,
-   };
   unsigned char long_header_packet_ietf[] = {
        // public flags (long header with packet type ZERO_RTT_PROTECTED and
        // 4-byte packet number)
@@ -14504,23 +14476,13 @@ TEST_P(QuicFramerTest, MultiplePacketNumberSpaces) {
   };
   // clang-format on
 
-  if (framer_.version().IsIetfQuic()) {
-    framer_.InstallDecrypter(ENCRYPTION_ZERO_RTT,
-                             std::make_unique<TestDecrypter>());
-    framer_.RemoveDecrypter(ENCRYPTION_INITIAL);
-  } else {
-    framer_.SetDecrypter(ENCRYPTION_ZERO_RTT,
-                         std::make_unique<TestDecrypter>());
-  }
-  if (!VersionIsIetfQuic(framer_.transport_version())) {
-    EXPECT_TRUE(framer_.ProcessPacket(QuicEncryptedPacket(
-        AsChars(long_header_packet), std::size(long_header_packet), false)));
-  } else {
-    ReviseFirstByteByVersion(long_header_packet_ietf);
-    EXPECT_TRUE(framer_.ProcessPacket(
-        QuicEncryptedPacket(AsChars(long_header_packet_ietf),
-                            std::size(long_header_packet_ietf), false)));
-  }
+  framer_.InstallDecrypter(ENCRYPTION_ZERO_RTT,
+                           std::make_unique<TestDecrypter>());
+  framer_.RemoveDecrypter(ENCRYPTION_INITIAL);
+  ReviseFirstByteByVersion(long_header_packet_ietf);
+  EXPECT_TRUE(framer_.ProcessPacket(
+      QuicEncryptedPacket(AsChars(long_header_packet_ietf),
+                          std::size(long_header_packet_ietf), false)));
 
   EXPECT_THAT(framer_.error(), IsQuicNoError());
   EXPECT_FALSE(
@@ -14547,14 +14509,9 @@ TEST_P(QuicFramerTest, MultiplePacketNumberSpaces) {
 
   QuicEncryptedPacket short_header_encrypted(
       AsChars(short_header_packet), std::size(short_header_packet), false);
-  if (framer_.version().IsIetfQuic()) {
-    framer_.InstallDecrypter(ENCRYPTION_FORWARD_SECURE,
-                             std::make_unique<TestDecrypter>());
-    framer_.RemoveDecrypter(ENCRYPTION_ZERO_RTT);
-  } else {
-    framer_.SetDecrypter(ENCRYPTION_FORWARD_SECURE,
-                         std::make_unique<TestDecrypter>());
-  }
+  framer_.InstallDecrypter(ENCRYPTION_FORWARD_SECURE,
+                           std::make_unique<TestDecrypter>());
+  framer_.RemoveDecrypter(ENCRYPTION_ZERO_RTT);
   EXPECT_TRUE(framer_.ProcessPacket(short_header_encrypted));
 
   EXPECT_THAT(framer_.error(), IsQuicNoError());
@@ -14568,11 +14525,10 @@ TEST_P(QuicFramerTest, MultiplePacketNumberSpaces) {
                                    &framer_, APPLICATION_DATA));
 }
 
-TEST_P(QuicFramerTest, RetryPacketRejectedWithMultiplePacketNumberSpaces) {
+TEST_P(QuicFramerTest, RetryPacketRejectedInGoogleQuic) {
   if (framer_.version().IsIetfQuic()) {
     return;
   }
-  framer_.EnableMultiplePacketNumberSpacesSupport();
 
   // clang-format off
   PacketFragments packet = {
