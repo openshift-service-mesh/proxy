@@ -198,6 +198,8 @@ DEFINE_STATIC_QUIC_TAG(BB2U);  // Exit PROBE_UP on
 DEFINE_STATIC_QUIC_TAG(BB2S);  // Exit STARTUP on
                                // min_bytes_in_flight for two
                                // rounds in a row.
+DEFINE_STATIC_QUIC_TAG(B3NP);  // For BBRv3, disable precautionary
+                               // bandwidth probing.
 DEFINE_STATIC_QUIC_TAG(NTLP);  // No tail loss probe
 DEFINE_STATIC_QUIC_TAG(1TLP);  // 1 tail loss probe
 DEFINE_STATIC_QUIC_TAG(1RTO);  // Send 1 packet upon RTO
@@ -523,6 +525,8 @@ DEFINE_STATIC_QUIC_TAG(CHP2);  // 2-packet padding to CHLO.
 DEFINE_STATIC_QUIC_TAG(BCFR);  // Bundle CRYPTO frames when retransmitting.
 DEFINE_STATIC_QUIC_TAG(SAOW);  // Send ACKs after OnCanWrite.
 DEFINE_STATIC_QUIC_TAG(CPLP);  // Coalesce PING with last packet.
+DEFINE_STATIC_QUIC_TAG(PHSR);  // Prioritize handshake over stream
+                               // retransmissions.
 
 // Stats collection tags
 DEFINE_STATIC_QUIC_TAG(EPID);  // Endpoint identifier.

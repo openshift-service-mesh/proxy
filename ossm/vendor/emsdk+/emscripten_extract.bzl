@@ -83,3 +83,46 @@ emscripten_extract = rule(
     },
     toolchains = [TAR_TOOLCHAIN_TYPE],
 )
+
+def _node_extract_impl(ctx):
+    member = ctx.attr.member
+    out = ctx.actions.declare_file("nodejs/" + member.split("/")[-1])
+    bsdtar = ctx.toolchains[TAR_TOOLCHAIN_TYPE]
+
+    args = ctx.actions.args()
+    args.add("--extract")
+    args.add("--file", ctx.file.archive)
+    args.add("-C", out.dirname)
+    args.add("--strip-components", str(len(member.split("/")) - 1))
+    args.add(member)
+    ctx.actions.run(
+        executable = bsdtar.tarinfo.binary,
+        inputs = depset([ctx.file.archive], transitive = [bsdtar.default.files]),
+        outputs = [out],
+        arguments = [args],
+        mnemonic = "EmscriptenNodeExtract",
+        progress_message = "Extracting %s" % ctx.file.archive.short_path,
+        toolchain = TAR_TOOLCHAIN_TYPE,
+    )
+    return [DefaultInfo(files = depset([out]))]
+
+node_extract = rule(
+    implementation = _node_extract_impl,
+    attrs = {
+        "archive": attr.label(
+            allow_single_file = True,
+            mandatory = True,
+            doc = "Downloaded Node.js release archive (tar.xz or zip).",
+        ),
+        "member": attr.string(
+            mandatory = True,
+            doc = "Path of the node binary in the archive.",
+        ),
+    },
+    doc = """Extract the node binary from a downloaded Node.js release archive.
+
+The toolchain only runs `node`: nothing else in the release (npm, corepack, the
+headers) is used, so only the binary is extracted, in a build action.
+""",
+    toolchains = [TAR_TOOLCHAIN_TYPE],
+)

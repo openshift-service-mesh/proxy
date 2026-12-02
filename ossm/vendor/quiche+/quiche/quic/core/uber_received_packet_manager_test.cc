@@ -58,10 +58,15 @@ EncryptionLevel GetEncryptionLevel(PacketNumberSpace packet_number_space) {
 class UberReceivedPacketManagerTest : public QuicTest {
  protected:
   UberReceivedPacketManagerTest() {
-    manager_ = std::make_unique<UberReceivedPacketManager>(&stats_);
+    manager_ = std::make_unique<UberReceivedPacketManager>(
+        &stats_, Perspective::IS_CLIENT, /*is_ietf_quic=*/false);
     clock_.AdvanceTime(QuicTime::Delta::FromSeconds(1));
     rtt_stats_.UpdateRtt(kMinRttMs, QuicTime::Delta::Zero(), QuicTime::Zero());
-    manager_->set_receive_timestamp_basis(clock_.ApproximateNow());
+  }
+
+  void CreateManagerWithMultiplePacketNumberSpaces(Perspective perspective) {
+    manager_ = std::make_unique<UberReceivedPacketManager>(
+        &stats_, perspective, /*is_ietf_quic=*/true);
   }
 
   void RecordPacketReceipt(uint64_t packet_number) {
@@ -87,7 +92,7 @@ class UberReceivedPacketManagerTest : public QuicTest {
   }
 
   bool HasPendingAck() {
-    if (!manager_->supports_multiple_packet_number_spaces()) {
+    if (!manager_->is_ietf_quic()) {
       return manager_->GetAckTimeout(APPLICATION_DATA).IsInitialized();
     }
     return manager_->GetEarliestAckTimeout().IsInitialized();
@@ -111,7 +116,7 @@ class UberReceivedPacketManagerTest : public QuicTest {
 
   void CheckAckTimeout(QuicTime time) {
     QUICHE_DCHECK(HasPendingAck());
-    if (!manager_->supports_multiple_packet_number_spaces()) {
+    if (!manager_->is_ietf_quic()) {
       QUICHE_DCHECK(manager_->GetAckTimeout(APPLICATION_DATA) == time);
       if (time <= clock_.ApproximateNow()) {
         // ACK timeout expires, send an ACK.
@@ -158,7 +163,7 @@ TEST_F(UberReceivedPacketManagerTest, DontWaitForPacketsBefore) {
 }
 
 TEST_F(UberReceivedPacketManagerTest, GetUpdatedAckFrame) {
-  manager_->EnableMultiplePacketNumberSpacesSupport(Perspective::IS_CLIENT);
+  CreateManagerWithMultiplePacketNumberSpaces(Perspective::IS_CLIENT);
   manager_->SaveReceiveTimestamps(1000);
 
   QuicTime two_ms =
@@ -236,7 +241,7 @@ TEST_F(UberReceivedPacketManagerTest, LimitAckRanges) {
 }
 
 TEST_F(UberReceivedPacketManagerTest, IgnoreOutOfOrderTimestamps) {
-  manager_->EnableMultiplePacketNumberSpacesSupport(Perspective::IS_CLIENT);
+  CreateManagerWithMultiplePacketNumberSpaces(Perspective::IS_CLIENT);
   manager_->SaveReceiveTimestamps(1000);
 
   EXPECT_FALSE(manager_->IsAckFrameUpdated());
@@ -475,7 +480,7 @@ TEST_F(UberReceivedPacketManagerTest, SendDelayedAckDecimationEighthRtt) {
 
 TEST_F(UberReceivedPacketManagerTest,
        DontWaitForPacketsBeforeMultiplePacketNumberSpaces) {
-  manager_->EnableMultiplePacketNumberSpacesSupport(Perspective::IS_CLIENT);
+  CreateManagerWithMultiplePacketNumberSpaces(Perspective::IS_CLIENT);
   EXPECT_FALSE(
       manager_->GetLargestObserved(ENCRYPTION_HANDSHAKE).IsInitialized());
   EXPECT_FALSE(
@@ -505,7 +510,7 @@ TEST_F(UberReceivedPacketManagerTest,
 }
 
 TEST_F(UberReceivedPacketManagerTest, AckSendingDifferentPacketNumberSpaces) {
-  manager_->EnableMultiplePacketNumberSpacesSupport(Perspective::IS_SERVER);
+  CreateManagerWithMultiplePacketNumberSpaces(Perspective::IS_SERVER);
   EXPECT_FALSE(HasPendingAck());
   EXPECT_FALSE(manager_->IsAckFrameUpdated());
 
@@ -561,7 +566,7 @@ TEST_F(UberReceivedPacketManagerTest, AckSendingDifferentPacketNumberSpaces) {
 
 TEST_F(UberReceivedPacketManagerTest,
        AckTimeoutForPreviouslyUndecryptablePackets) {
-  manager_->EnableMultiplePacketNumberSpacesSupport(Perspective::IS_SERVER);
+  CreateManagerWithMultiplePacketNumberSpaces(Perspective::IS_SERVER);
   EXPECT_FALSE(HasPendingAck());
   EXPECT_FALSE(manager_->IsAckFrameUpdated());
 
@@ -588,7 +593,7 @@ TEST_F(UberReceivedPacketManagerTest,
 }
 
 TEST_F(UberReceivedPacketManagerTest, ImmediateAckFrameTriggersAck) {
-  manager_->EnableMultiplePacketNumberSpacesSupport(Perspective::IS_CLIENT);
+  CreateManagerWithMultiplePacketNumberSpaces(Perspective::IS_CLIENT);
   EXPECT_FALSE(HasPendingAck());
   RecordPacketReceipt(1, clock_.ApproximateNow());
   manager_->OnImmediateAckFrame();
@@ -605,14 +610,18 @@ TEST_F(UberReceivedPacketManagerTest, ImmediateAckFrameTriggersAck) {
 
 TEST_F(UberReceivedPacketManagerTest,
        SaveTimestampsOnlyForApplicationDataPacketNumberSpace) {
-  manager_->EnableMultiplePacketNumberSpacesSupport(Perspective::IS_SERVER);
+  CreateManagerWithMultiplePacketNumberSpaces(Perspective::IS_SERVER);
   manager_->SaveReceiveTimestamps(1000);
 
-  const QuicTime basis = clock_.ApproximateNow();
-  const QuicTime initial_time = basis + QuicTime::Delta::FromMilliseconds(1);
-  const QuicTime handshake_time = basis + QuicTime::Delta::FromMilliseconds(2);
-  const QuicTime zero_rtt_time = basis + QuicTime::Delta::FromMilliseconds(3);
-  const QuicTime one_rtt_time = basis + QuicTime::Delta::FromMilliseconds(4);
+  const QuicTime start_time = clock_.ApproximateNow();
+  const QuicTime initial_time =
+      start_time + QuicTime::Delta::FromMilliseconds(1);
+  const QuicTime handshake_time =
+      start_time + QuicTime::Delta::FromMilliseconds(2);
+  const QuicTime zero_rtt_time =
+      start_time + QuicTime::Delta::FromMilliseconds(3);
+  const QuicTime one_rtt_time =
+      start_time + QuicTime::Delta::FromMilliseconds(4);
   RecordPacketReceipt(ENCRYPTION_INITIAL, 1, initial_time);
   RecordPacketReceipt(ENCRYPTION_HANDSHAKE, 1, handshake_time);
   // 0-RTT packets are still recorded, since the ACKs for 0-RTT packets are sent
@@ -620,16 +629,21 @@ TEST_F(UberReceivedPacketManagerTest,
   RecordPacketReceipt(ENCRYPTION_ZERO_RTT, 1, zero_rtt_time);
   RecordPacketReceipt(ENCRYPTION_FORWARD_SECURE, 2, one_rtt_time);
 
+  // Basis is initialized from the first recorded packet in APPLICATION_DATA
+  // (zero_rtt_time) minus 1 second.
+  const QuicTime expected_basis =
+      zero_rtt_time - QuicTime::Delta::FromSeconds(1);
   EXPECT_THAT(manager_->GetAckFrame(INITIAL_DATA).received_packet_times,
               IsEmpty());
   EXPECT_THAT(manager_->GetAckFrame(HANDSHAKE_DATA).received_packet_times,
               IsEmpty());
   EXPECT_THAT(
       manager_->GetAckFrame(APPLICATION_DATA).received_packet_times,
-      ElementsAre(Pair(QuicPacketNumber(1),
-                       *QuicReceiveTime::FromLocalTime(zero_rtt_time, basis)),
-                  Pair(QuicPacketNumber(2),
-                       *QuicReceiveTime::FromLocalTime(one_rtt_time, basis))));
+      ElementsAre(
+          Pair(QuicPacketNumber(1),
+               *QuicReceiveTime::FromLocalTime(zero_rtt_time, expected_basis)),
+          Pair(QuicPacketNumber(2),
+               *QuicReceiveTime::FromLocalTime(one_rtt_time, expected_basis))));
 }
 
 }  // namespace
