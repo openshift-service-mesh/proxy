@@ -1,1 +1,0 @@
-PATH = '/tmp/tmp.LdCBEtEhXr/external/envoy'
