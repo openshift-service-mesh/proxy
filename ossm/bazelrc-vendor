@@ -156,9 +156,7 @@ build --override_repository=v8=%workspace%/ossm/vendor/v8
 build --override_repository=xds=%workspace%/ossm/vendor/xds
 build --override_repository=xxhash=%workspace%/ossm/vendor/xxhash
 build --override_repository=yaml-cpp=%workspace%/ossm/vendor/yaml-cpp
-build --override_repository=yq=%workspace%/ossm/vendor/yq
 build --override_repository=yq.bzl=%workspace%/ossm/vendor/yq.bzl
-build --override_repository=yq_linux_amd64=%workspace%/ossm/vendor/yq_linux_amd64
 build --override_repository=yq_toolchains=%workspace%/ossm/vendor/yq_toolchains
 build --override_repository=zipkin-api=%workspace%/ossm/vendor/zipkin-api
 build --override_repository=zlib-ng=%workspace%/ossm/vendor/zlib-ng

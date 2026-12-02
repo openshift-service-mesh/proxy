@@ -49,6 +49,7 @@ http_archive(
         "//ossm/patches:use-cmake-from-host.patch",
         "//ossm/patches:enable-luajit2-repo.patch",
         "//ossm/patches:ppc64le-openssl.patch",
+        "//ossm/patches:parse-ci-config-without-yq.patch",
     ],
     patch_args = ["-p1"],
 )
