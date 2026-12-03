@@ -1,7 +1,9 @@
 diff --git a/bazel/repo.bzl b/bazel/repo.bzl
 --- a/bazel/repo.bzl
 +++ b/bazel/repo.bzl
-@@ -68,20 +68,29 @@ def _envoy_repo_impl(repository_ctx):
+@@ -61,22 +61,31 @@
+     """
+ 
      # parse container information for use in RBE
 -    json_result = repository_ctx.execute([
 -        repository_ctx.path(repository_ctx.attr.yq),
@@ -12,15 +14,6 @@ diff --git a/bazel/repo.bzl b/bazel/repo.bzl
 -        fail("yq failed: {}".format(json_result.stderr))
 -    repository_ctx.file("ci-config.json", json_result.stdout)
 -    config_data = json.decode(repository_ctx.read("ci-config.json"))
--    repository_ctx.file("containers.bzl", CONTAINERS.format(
--        repo = config_data["build-image"]["repo"],
--        repo_gcr = config_data["build-image"]["repo-gcr"],
--        sha = config_data["build-image"]["sha"],
--        sha_gcc = config_data["build-image"]["sha-gcc"],
--        sha_mobile = config_data["build-image"]["sha-mobile"],
--        sha_worker = config_data["build-image"]["sha-worker"],
--        tag = config_data["build-image"]["tag"],
--    ))
 +    # Parse the CI config in Starlark so that no architecture-specific yq
 +    # binary is required. Backport of Envoy 1.31's bazel/repo.bzl
 +    # (envoy@9d21c4ceafcc7533e52649fac4a6482ff7e9ec51).
@@ -39,21 +32,27 @@ diff --git a/bazel/repo.bzl b/bazel/repo.bzl
 +            parts = line.strip().split(": ", 1)
 +            if len(parts) == 2:
 +                build_image[parts[0]] = parts[1]
-+    repository_ctx.file("containers.bzl", CONTAINERS.format(
+     repository_ctx.file("containers.bzl", CONTAINERS.format(
+-        repo = config_data["build-image"]["repo"],
+-        repo_gcr = config_data["build-image"]["repo-gcr"],
+-        sha = config_data["build-image"]["sha"],
+-        sha_mobile = config_data["build-image"]["sha-mobile"],
+-        sha_worker = config_data["build-image"]["sha-worker"],
+-        tag = config_data["build-image"]["tag"],
 +        repo = build_image["repo"],
 +        repo_gcr = build_image["repo-gcr"],
 +        sha = build_image["sha"],
-+        sha_gcc = build_image["sha-gcc"],
 +        sha_mobile = build_image["sha-mobile"],
 +        sha_worker = build_image["sha-worker"],
 +        tag = build_image["tag"],
-+    ))
+     ))
      repo_version_path = repository_ctx.path(repository_ctx.attr.envoy_version)
-@@ -335,7 +344,6 @@ _envoy_repo = repository_rule(
+     api_version_path = repository_ctx.path(repository_ctx.attr.envoy_api_version)
+@@ -336,7 +345,6 @@
          "envoy_version": attr.label(default = "@envoy//:VERSION.txt"),
          "envoy_api_version": attr.label(default = "@envoy//:API_VERSION.txt"),
          "envoy_ci_config": attr.label(default = "@envoy//:.github/config.yml"),
 -        "yq": attr.label(default = "@yq"),
      },
-     environ = ["BAZEL_LLVM_PATH", "BAZEL_USE_HOST_SYSROOT", "BAZEL_USE_LIBSTDCPP"],
+     environ = ["BAZEL_GCC_PATH", "BAZEL_LLVM_PATH", "BAZEL_USE_HOST_SYSROOT", "BAZEL_USE_LIBSTDCPP"],
  )
