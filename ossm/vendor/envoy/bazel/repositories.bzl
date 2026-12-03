@@ -785,6 +785,7 @@ def _v8():
             "@envoy//bazel:v8_atomic_ref.patch",
             "@envoy//bazel:v8_novtune.patch",
             "@envoy//bazel:v8_ppc64le.patch",
+            "@envoy//bazel:v8_jump_table_ppc_s390.patch",
             # https://issues.chromium.org/issues/423403090
             "@envoy//bazel:v8_python.patch",
         ],

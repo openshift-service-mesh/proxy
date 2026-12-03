@@ -49,6 +49,7 @@ http_archive(
         "//ossm/patches:enable-luajit2-repo.patch",
         "//ossm/patches:use-python-from-host.patch",
         "//ossm/patches:ppc64le-openssl.patch",
+        "//ossm/patches:v8-jump-table-ppc-s390.patch",
     ],
     patch_args = ["-p1"],
 )
