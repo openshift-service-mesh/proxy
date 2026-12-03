@@ -30,7 +30,8 @@ public:
     Approximate, // Memory usage is available, but variances form canonical expected.
   };
 
-  MemoryTest() : memory_at_construction_(Memory::Stats::totalCurrentlyAllocated()) {}
+  // The mode is read before the baseline, as working it out allocates.
+  MemoryTest() : mode_(mode()), memory_at_construction_(Memory::Stats::totalCurrentlyAllocated()) {}
 
   /**
    * @return the memory execution testability mode for the current compiler, architecture,
@@ -47,27 +48,45 @@ public:
     // Note also that tools like ubsan may report this as an unsigned integer
     // underflow, if run with -fsanitize=unsigned-integer-overflow, though
     // strictly speaking this is legal and well-defined for unsigned integers.
+    //
+    // Without a supported allocator (tcmalloc) there is no meaningful measurement: jemalloc's
+    // stats.allocated moves with its caches and arenas, so callers asserting on exact deltas
+    // would see noise rather than their own allocations.
+    if (mode_ == Mode::Disabled) {
+      return 0;
+    }
     return Memory::Stats::totalCurrentlyAllocated() - memory_at_construction_;
   }
 
 private:
+  const Mode mode_;
   const size_t memory_at_construction_;
 };
 
 // Compares the memory consumed against an exact expected value, but only on
-// canonical platforms, or when the expected value is zero. Canonical platforms
-// currently include only for 'release' tests in ci. On other platforms an info
-// log is emitted, indicating that the test is being skipped.
+// canonical platforms, or when the expected value is zero and memory usage can
+// be measured. Canonical platforms currently include only for 'release' tests in
+// ci. On other platforms an info log is emitted, indicating that the test is
+// being skipped.
+//
+// The zero case is not checked where memory usage cannot be measured (see
+// `MemoryTest::mode()`). In particular, with jemalloc the total changes when a
+// thread cache is refilled, so an allocation that is freed again can still be
+// reported as consumed memory, depending on what the process allocated before.
 #define EXPECT_MEMORY_EQ(consumed_bytes, expected_value)                                           \
   do {                                                                                             \
-    if (expected_value == 0 || ::Envoy::Memory::TestUtil::MemoryTest::mode() ==                    \
-                                   ::Envoy::Memory::TestUtil::MemoryTest::Mode::Canonical) {       \
-      EXPECT_EQ(consumed_bytes, expected_value);                                                   \
+    /* Read the memory consumed first: `MemoryTest::mode()` allocates. */                          \
+    const auto memory_test_consumed_bytes = consumed_bytes;                                        \
+    const auto memory_test_mode = ::Envoy::Memory::TestUtil::MemoryTest::mode();                   \
+    if ((expected_value == 0 &&                                                                    \
+         memory_test_mode != ::Envoy::Memory::TestUtil::MemoryTest::Mode::Disabled) ||             \
+        memory_test_mode == ::Envoy::Memory::TestUtil::MemoryTest::Mode::Canonical) {              \
+      EXPECT_EQ(memory_test_consumed_bytes, expected_value) << #consumed_bytes;                    \
     } else {                                                                                       \
       ENVOY_LOG_MISC(info,                                                                         \
                      "Skipping exact memory test of actual={} versus expected={} "                 \
                      "bytes as platform is non-canonical",                                         \
-                     consumed_bytes, expected_value);                                              \
+                     memory_test_consumed_bytes, expected_value);                                  \
     }                                                                                              \
   } while (false)
 

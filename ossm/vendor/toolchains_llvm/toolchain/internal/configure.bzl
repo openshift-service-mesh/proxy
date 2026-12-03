@@ -753,6 +753,8 @@ native_binary(
     )
 
 def _is_hermetic_or_exists(rctx, path, sysroot_path):
+    # Match system_module_map's expansion before checking local include paths.
+    path = path.removeprefix("%workspace%/")
     path = path.replace("%sysroot%", sysroot_path).replace("//", "/")
     if not path.startswith("/"):
         return True
