@@ -1,27 +1,44 @@
-"""Release binary integrity hashes.
-
-This file contents are entirely replaced during release publishing, by .github/workflows/release_prep.sh
-so that the integrity of the prebuilt tools is included in the release artifact.
-
-The checked in content is only here to allow load() statements in the sources to resolve, and permit local testing.
-"""
-
-# An arbitrary version of protobuf that includes pre-built binaries.
-# See /examples/example_without_cc_toolchain which uses this for testing.
-# TODO: add some automation to update this version occasionally.
-_TEST_VERSION = "v35.1"
-_TEST_SHAS = dict()
-
-# Add a couple platforms which are commonly used for testing.
-_TEST_SHAS["protoc-35.1-linux-aarch_64.zip"] = "01bf9d08808c7f96678b63f4bd8efa559bb4f83d5a7a270d5edaf507f9d5d9cf"
-_TEST_SHAS["protoc-35.1-linux-ppcle_64.zip"] = "92da6d454ca3c30b0acf9bd3613dde973a179855742b1ca2859f30a4555cd6e5"
-_TEST_SHAS["protoc-35.1-linux-s390_64.zip"] = "5e18c78635ebc1fe7c0929754d5a8718b8e1cc05c1365a1a31ed6231b59e7f9f"
-_TEST_SHAS["protoc-35.1-linux-x86_32.zip"] = "5bc75055633c906881c2c32de927d160ec415d0de70ed0a3acc3dd4fed0427b8"
-_TEST_SHAS["protoc-35.1-linux-x86_64.zip"] = "6930ebf62bd4ea607b98fff052596c6ee564b9835b4ce172c75a3f53ae9d91b7"
-_TEST_SHAS["protoc-35.1-osx-aarch_64.zip"] = "193289af0470c6a1aada357d4fba0bbf8d78bfaac8b5e42ca30af2ef75583de2"
-_TEST_SHAS["protoc-35.1-osx-x86_64.zip"] = "537d73604a344ded6fc94e98e07e529d4fe3e4a0b09e59905353950fafc2a1f7"
-_TEST_SHAS["protoc-35.1-win32.zip"] = "e0c1b5be94c0de8ecd1f4d509bdfb344e6464e68ada27c039113dd474b318c51"
-_TEST_SHAS["protoc-35.1-win64.zip"] = "5d3ff218d7d91eea95f7569bcb5a98f3030f8996d44151279d9772edcff76082"
-
-RELEASE_VERSION = _TEST_VERSION
-RELEASED_BINARY_INTEGRITY = _TEST_SHAS
+"""Pre-computed during release"""
+RELEASE_VERSION = "v37.0-rc3"
+RELEASED_BINARY_INTEGRITY = {
+  "protoc-37.0-rc-3-linux-aarch_64.zip": {
+    "url": "https://github.com/protocolbuffers/protobuf/releases/download/v37.0-rc3/protoc-37.0-rc-3-linux-aarch_64.zip",
+    "sha256": "a5e0277e9887316e94da46400b4789739a2106435eef1f0dc3989eba2aea66d2",
+  },
+  "protoc-37.0-rc-3-linux-ppcle_64.zip": {
+    "url": "https://github.com/protocolbuffers/protobuf/releases/download/v37.0-rc3/protoc-37.0-rc-3-linux-ppcle_64.zip",
+    "sha256": "7fbbd7cfec78aba0aec45b4c4153db8e09d71069dadf879ed83fd4477cffb5e4",
+  },
+  "protoc-37.0-rc-3-linux-s390_64.zip": {
+    "url": "https://github.com/protocolbuffers/protobuf/releases/download/v37.0-rc3/protoc-37.0-rc-3-linux-s390_64.zip",
+    "sha256": "973591d0d39aa81e1bbc8fe0a57cf00f1c79370508625cc72dfff7ce465e755f",
+  },
+  "protoc-37.0-rc-3-linux-x86_32.zip": {
+    "url": "https://github.com/protocolbuffers/protobuf/releases/download/v37.0-rc3/protoc-37.0-rc-3-linux-x86_32.zip",
+    "sha256": "a2d25681a90d69808a9981912a8dc4597825a09c9818e1a00a5eabe789b88ba7",
+  },
+  "protoc-37.0-rc-3-linux-x86_64.zip": {
+    "url": "https://github.com/protocolbuffers/protobuf/releases/download/v37.0-rc3/protoc-37.0-rc-3-linux-x86_64.zip",
+    "sha256": "9eb77da9cf67f23f470608db80058f522c9787974346a7652ab39a10a91a5a91",
+  },
+  "protoc-37.0-rc-3-osx-aarch_64.zip": {
+    "url": "https://github.com/protocolbuffers/protobuf/releases/download/v37.0-rc3/protoc-37.0-rc-3-osx-aarch_64.zip",
+    "sha256": "97fd50d07133b517683ef2d7dff2716c408516d68287737b2c9f832c09fe3177",
+  },
+  "protoc-37.0-rc-3-osx-universal_binary.zip": {
+    "url": "https://github.com/protocolbuffers/protobuf/releases/download/v37.0-rc3/protoc-37.0-rc-3-osx-universal_binary.zip",
+    "sha256": "560a1060fcffa6f7ba731febdc750879d3787e6fd541bdbf9f50d55412694c92",
+  },
+  "protoc-37.0-rc-3-osx-x86_64.zip": {
+    "url": "https://github.com/protocolbuffers/protobuf/releases/download/v37.0-rc3/protoc-37.0-rc-3-osx-x86_64.zip",
+    "sha256": "efd4798039400e003603929047e9bcc729ca373e192562eb5843afe5a5f75a27",
+  },
+  "protoc-37.0-rc-3-win32.zip": {
+    "url": "https://github.com/protocolbuffers/protobuf/releases/download/v37.0-rc3/protoc-37.0-rc-3-win32.zip",
+    "sha256": "f444de2d0705be831bd46dee7f7a898b415c90ed4253cbc1768d4b180b91b533",
+  },
+  "protoc-37.0-rc-3-win64.zip": {
+    "url": "https://github.com/protocolbuffers/protobuf/releases/download/v37.0-rc3/protoc-37.0-rc-3-win64.zip",
+    "sha256": "539581b666309b93ce6d401ede054cb53e2b1ea71a2777e68df1aaff06ea6a42",
+  },
+}

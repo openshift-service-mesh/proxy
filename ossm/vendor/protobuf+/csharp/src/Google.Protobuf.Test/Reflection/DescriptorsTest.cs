@@ -13,7 +13,10 @@ using NUnit.Framework;
 using ProtobufUnittest;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
+using System.Reflection;
+using System.Threading.Tasks;
 using UnitTest.Issues.TestProtos;
 using static Google.Protobuf.Reflection.FeatureSet.Types;
 using proto2 = Google.Protobuf.TestProtos.Proto2;
@@ -27,12 +30,164 @@ namespace Google.Protobuf.Reflection
     public class DescriptorsTest
     {
         [Test]
+        [NonParallelizable]
+        public void FileDescriptor_ConcurrentExtensionCaching()
+        {
+            var cachingEnabled = typeof(FileDescriptor).GetField(
+                "extensionCachingEnabled",
+                BindingFlags.NonPublic | BindingFlags.Static
+            );
+            var originalCachingEnabled = cachingEnabled.GetValue(null);
+            try
+            {
+                // The performance test disables this process-wide cache.
+                cachingEnabled.SetValue(null, true);
+                var prefix = Guid.NewGuid().ToString("N");
+                var generatedInfo = new GeneratedClrTypeInfo(null, null, null);
+                var extensionDescriptor = UnittestCustomOptionsProto3Reflection.Descriptor;
+                var dependencies = Enumerable
+                    .Range(0, 4096)
+                    .Select(i =>
+                        FileDescriptor.FromGeneratedCode(
+                            new FileDescriptorProto
+                            {
+                                Name = $"{prefix}_{i}.proto",
+                                Dependency = { extensionDescriptor.Name },
+                            }.ToByteArray(),
+                            new[] { extensionDescriptor },
+                            generatedInfo
+                        )
+                    )
+                    .ToArray();
+
+                Parallel.For(
+                    0,
+                    dependencies.Length,
+                    i =>
+                    {
+                        // Exercise both distinct cache misses and concurrent access to shared dependencies.
+                        var fileDependencies = new[] { dependencies[i], dependencies[i / 2] }
+                            .Distinct()
+                            .ToArray();
+                        var proto = new FileDescriptorProto
+                        {
+                            Name = $"{prefix}_dependent_{i}.proto",
+                            Dependency = { fileDependencies.Select(dependency => dependency.Name) },
+                            Options = new FileOptions(),
+                        };
+                        proto.Options.SetExtension(
+                            UnittestCustomOptionsProto3Extensions.FileOpt1,
+                            (ulong)i + 1
+                        );
+                        var descriptor = FileDescriptor.FromGeneratedCode(
+                            proto.ToByteArray(),
+                            fileDependencies,
+                            generatedInfo
+                        );
+                        CollectionAssert.AreEqual(fileDependencies, descriptor.Dependencies);
+                        Assert.AreEqual(
+                            (ulong)i + 1,
+                            descriptor
+                                .GetOptions()
+                                .GetExtension(UnittestCustomOptionsProto3Extensions.FileOpt1)
+                        );
+                    }
+                );
+
+                // Separate instances of the same file must still share cached extensions by name.
+                var duplicateDependency = FileDescriptor.FromGeneratedCode(
+                    new FileDescriptorProto
+                    {
+                        Name = dependencies[0].Name,
+                        Dependency = { extensionDescriptor.Name },
+                    }.ToByteArray(),
+                    new[] { extensionDescriptor },
+                    generatedInfo
+                );
+                var getExtensions = typeof(FileDescriptor).GetMethod(
+                    "GetAllDependedExtensions",
+                    BindingFlags.NonPublic | BindingFlags.Static
+                );
+                Assert.AreNotSame(dependencies[0], duplicateDependency);
+                Assert.AreSame(
+                    getExtensions.Invoke(null, new object[] { dependencies[0] }),
+                    getExtensions.Invoke(null, new object[] { duplicateDependency })
+                );
+            }
+            finally
+            {
+                cachingEnabled.SetValue(null, originalCachingEnabled);
+            }
+        }
+
+        [Test]
         public void FileDescriptor_GeneratedCode()
         {
             TestFileDescriptor(
                 UnittestProto3Reflection.Descriptor,
                 UnittestImportProto3Reflection.Descriptor,
                 UnittestImportPublicProto3Reflection.Descriptor);
+        }
+
+        /// <summary>
+        /// Performance test comparing descriptor loading WITH vs WITHOUT extension caching.
+        /// 
+        /// This test uses TWO separate proto sets to measure both scenarios in a single execution:
+        /// - unittest_deep_dependencies_cached: Example message (WITH caching - default)
+        /// - unittest_deep_dependencies_notcached: ExampleNotcached message (WITHOUT caching)
+        /// 
+        /// Both proto sets have identical structure (WIDTH=6, DEPTH=6, 33 files total) but different
+        /// package names, allowing accurate measurement of caching performance in one test run.
+        /// </summary>
+        [Test]
+        public void FileDescriptor_ExtensionCachingPerformance()
+        {
+            // ========== Part 1: Test WITH caching (default behavior) ==========
+#if DEBUG
+            FileDescriptor.ResetCounters();
+#endif
+
+            var stopwatchWithCache = Stopwatch.StartNew();
+            // Access the Descriptor property to trigger static initialization if not already done.
+            // The first access to any member of the generated Reflection class triggers the static
+            // constructor which calls FileDescriptor.FromGeneratedCode(), and that's when traversal happens.
+            var descriptor = UnittestDeepDependenciesCached.Example.Descriptor;
+            var exampleWithCache = new UnittestDeepDependenciesCached.Example();
+            stopwatchWithCache.Stop();
+
+#if DEBUG
+            var traversalsWithCache = FileDescriptor.GetAllDependedExtensionsCount;
+
+            // Verify caching is working: should have minimal redundant traversals
+            Assert.Less(traversalsWithCache, 100, 
+                $"Should have very few redundant traversals with cache, but got {traversalsWithCache}");
+#endif
+
+            // ========== Part 2: Test WITHOUT caching ==========
+            FileDescriptor.DisableExtensionCaching();
+#if DEBUG
+            FileDescriptor.ResetCounters();
+#endif
+
+            var stopwatchNoCache = Stopwatch.StartNew();
+            // Force descriptor initialization by accessing it - this is when extension traversal happens
+            var descriptorNoCache = UnittestDeepDependenciesNotCached.ExampleNotCached.Descriptor;
+            var exampleNoCache = new UnittestDeepDependenciesNotCached.ExampleNotCached();
+            stopwatchNoCache.Stop();
+
+#if DEBUG
+            var traversalsWithoutCache = FileDescriptor.GetAllDependedExtensionsCount;
+            
+            // Verify the problem: massive redundant traversals
+            Assert.Greater(traversalsWithoutCache, 8000, 
+                $"Should have thousands of redundant traversals without cache, but got {traversalsWithoutCache}");
+
+            var improvement = (double) traversalsWithoutCache / Math.Max(1, traversalsWithCache);
+ 
+            Assert.Greater(improvement, 1000, $"Traversals Improvement = WITHOUT cache: {traversalsWithoutCache:N0} / WITH cache: {traversalsWithCache:N0} = {improvement:F0}x should be > 1000x !");
+#endif
+            Assert.Greater(stopwatchNoCache.Elapsed, stopwatchWithCache.Elapsed, $"Traversals time: WITHOUT cache: {stopwatchNoCache.Elapsed} should be > WITH cache: {stopwatchWithCache.Elapsed} !");
+
         }
 
         [Test]

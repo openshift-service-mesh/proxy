@@ -60,7 +60,7 @@ class MessageLite;
 template <typename Key, typename T>
 class Map;
 namespace internal {
-struct RepeatedFieldBase;
+class RepeatedFieldBase;
 class ExtensionSet;
 }  // namespace internal
 
@@ -70,10 +70,10 @@ class ReflectionTester;  // defined in test_util.h
 
 namespace internal {
 
-
 struct ArenaTestPeer;        // defined in arena_test_util.h
 class InternalMetadata;      // defined in metadata_lite.h
-class LazyField;             // defined in lazy_field.h
+template <typename MessageType>
+class ByTemplate;            // defined in static_message_factory.h
 class EpsCopyInputStream;    // defined in parse_context.h
 class UntypedMapBase;        // defined in map.h
 class RepeatedPtrFieldBase;  // defined in repeated_ptr_field.h
@@ -83,6 +83,14 @@ SerialArena* PROTOBUF_NULLABLE GetSerialArena(Arena* PROTOBUF_NULLABLE);
 
 template <typename Type>
 class GenericTypeHandler;  // defined in repeated_field.h
+
+// Returns true if the message is on an arena. As a free function, we can call
+// it in contexts where `MessageLite` is incomplete. Use this instead of
+// `message.GetArena() == nullptr`.
+bool HasArena(const MessageLite& message);
+
+// Defined in message_lite.h
+Arena* PROTOBUF_NULLABLE GetArena(const MessageLite& message);
 
 // This struct maps field types to the types that we will use to represent them
 // when allocated on an arena. This is necessary because fields no longer own an
@@ -177,7 +185,7 @@ struct ABSL_ATTRIBUTE_WARN_UNUSED ArenaOptions final {
   // individual arena allocation request occurs with a size larger than this
   // maximum). Requested block sizes increase up to this value, then remain
   // here.
-  size_t max_block_size = internal::AllocationPolicy::kDefaultMaxBlockSize;
+  size_t max_block_size = internal::AllocationPolicy::DefaultMaxBlockSize();
 
   // An initial block of memory for the arena to use, or nullptr for none. If
   // provided, the block must live at least as long as the arena itself. The
@@ -270,7 +278,8 @@ class PROTOBUF_EXPORT PROTOBUF_ALIGNAS(8)
   template <typename T>
   class
       ABSL_MUST_USE_RESULT
-          ABSL_ATTRIBUTE_TRIVIAL_ABI ABSL_NULLABILITY_COMPATIBLE UniquePtr;
+          ABSL_ATTRIBUTE_TRIVIAL_ABI ABSL_NULLABILITY_COMPATIBLE
+          PROTOBUF_NULL_AFTER_MOVE UniquePtr;
 
   // A smart pointer type for holding objects that are statically known to be
   // owned by an `Arena`. Even though it is a smart pointer, `Ptr` does not
@@ -286,7 +295,7 @@ class PROTOBUF_EXPORT PROTOBUF_ALIGNAS(8)
   //    would.
   //  - `Ptr` has no `reset()`. It can be assigned from another `Ptr`.
   template <typename T>
-  class ABSL_MUST_USE_RESULT ABSL_ATTRIBUTE_TRIVIAL_ABI Ptr;
+  class [[nodiscard]] ABSL_ATTRIBUTE_TRIVIAL_ABI Ptr;
 
   // Default constructor with sensible default options, tuned for average
   // use-cases.
@@ -427,9 +436,9 @@ class PROTOBUF_EXPORT PROTOBUF_ALIGNAS(8)
   PROTOBUF_FUTURE_ADD_EARLY_NODISCARD PROTOBUF_NDEBUG_INLINE static T*
       PROTOBUF_NONNULL
       CreateArray(Arena* PROTOBUF_NULLABLE arena, size_t num_elements) {
-    static_assert(std::is_trivially_default_constructible<T>::value,
+    static_assert(std::is_trivially_default_constructible_v<T>,
                   "CreateArray requires a trivially constructible type");
-    static_assert(std::is_trivially_destructible<T>::value,
+    static_assert(std::is_trivially_destructible_v<T>,
                   "CreateArray requires a trivially destructible type");
     ABSL_CHECK_LE(num_elements,
                   // Max rounded down to the 8 byte alignment.
@@ -478,8 +487,8 @@ class PROTOBUF_EXPORT PROTOBUF_ALIGNAS(8)
     // Collapsing all template instantiations to one for generic Message reduces
     // code size, using the virtual destructor instead.
     using TypeToUse =
-        std::conditional_t<std::is_convertible<T*, MessageLite*>::value,
-                           MessageLite, T>;
+        std::conditional_t<std::is_convertible_v<T*, MessageLite*>, MessageLite,
+                           T>;
     if (object != nullptr) {
       impl_.AddCleanup(static_cast<TypeToUse*>(object),
                        &internal::arena_delete_object<TypeToUse>);
@@ -514,8 +523,7 @@ class PROTOBUF_EXPORT PROTOBUF_ALIGNAS(8)
     // A SFINAE friendly trait that probes for `U` but always evalues to
     // `Arena*`.
     template <typename U>
-    using EnableIfArena =
-        typename std::enable_if<std::is_same<Arena*, U>::value, Arena*>::type;
+    using EnableIfArena = std::enable_if_t<std::is_same_v<Arena*, U>, Arena*>;
 
     // Use go/ranked-overloads for dispatching.
     struct Rank0 {};
@@ -688,7 +696,7 @@ class PROTOBUF_EXPORT PROTOBUF_ALIGNAS(8)
 
   template <typename T, typename... Args>
   static constexpr auto GetConstructType() {
-    return std::is_base_of<MessageLite, T>::value
+    return std::is_base_of_v<MessageLite, T>
                ? decltype(ProbeConstructType<T>(std::declval<Args>()...))::value
                : ConstructType::kUnknown;
   }
@@ -731,15 +739,13 @@ class PROTOBUF_EXPORT PROTOBUF_ALIGNAS(8)
     }
   }
 
-  template <typename T, bool trivial = std::is_trivially_destructible<T>::value>
+  template <typename T>
   PROTOBUF_NDEBUG_INLINE void* PROTOBUF_NONNULL AllocateInternal() {
-    if (trivial) {
+    if constexpr (is_destructor_skippable<T>::value) {
       return AllocateAligned(sizeof(T), alignof(T));
     } else {
-      // We avoid instantiating arena_destruct_object<T> in the trivial case.
-      constexpr auto dtor = &internal::cleanup::arena_destruct_object<
-          std::conditional_t<trivial, std::string, T>>;
-      return AllocateAlignedWithCleanup(sizeof(T), alignof(T), dtor);
+      return AllocateAlignedWithCleanup(
+          sizeof(T), alignof(T), &internal::cleanup::arena_destruct_object<T>);
     }
   }
 
@@ -765,9 +771,7 @@ class PROTOBUF_EXPORT PROTOBUF_ALIGNAS(8)
   PROTOBUF_NDEBUG_INLINE T* PROTOBUF_NONNULL DoCreateMessage(Args&&... args) {
     using ArenaRepT = typename internal::FieldArenaRep<T>::Type;
     auto* arena_repr = InternalHelper<ArenaRepT>::ConstructOnArena(
-        AllocateInternal<ArenaRepT,
-                         is_destructor_skippable<ArenaRepT>::value>(),
-        *this, std::forward<Args>(args)...);
+        AllocateInternal<ArenaRepT>(), *this, std::forward<Args>(args)...);
     // Note that we can't static_cast arena_repr to T* here, since T might be a
     // member of ArenaRepT.
     return internal::FieldArenaRep<T>::Get(arena_repr);
@@ -833,7 +837,8 @@ class PROTOBUF_EXPORT PROTOBUF_ALIGNAS(8)
   template <typename Type>
   friend class internal::GenericTypeHandler;
   friend class internal::InternalMetadata;    // For user_arena().
-  friend class internal::LazyField;           // For DefaultConstruct.
+  template <typename>
+  friend class internal::ByTemplate;          // For DefaultConstruct.
   friend class internal::EpsCopyInputStream;  // For parser performance
   friend class internal::TcParser;            // For parser performance
   friend class MessageLite;
@@ -920,6 +925,7 @@ template <typename T>
 class
     ABSL_MUST_USE_RESULT
         ABSL_ATTRIBUTE_TRIVIAL_ABI ABSL_NULLABILITY_COMPATIBLE
+        PROTOBUF_NULL_AFTER_MOVE
             Arena::UniquePtr final : internal::ArenaPtrCmpBase {
  public:
   using pointer = T*;
@@ -1058,7 +1064,7 @@ class
 };
 
 template <typename T>
-class ABSL_MUST_USE_RESULT ABSL_ATTRIBUTE_TRIVIAL_ABI Arena::Ptr final
+class [[nodiscard]] ABSL_ATTRIBUTE_TRIVIAL_ABI Arena::Ptr final
     : internal::ArenaPtrCmpBase {
  public:
   using pointer = T*;
@@ -1188,7 +1194,7 @@ PROTOBUF_NOINLINE void* PROTOBUF_NONNULL Arena::CopyConstruct(
 }
 
 template <>
-inline void* PROTOBUF_NONNULL Arena::AllocateInternal<std::string, false>() {
+inline void* PROTOBUF_NONNULL Arena::AllocateInternal<std::string>() {
   return impl_.AllocateFromStringBlock();
 }
 
@@ -1215,6 +1221,20 @@ inline SerialArena* PROTOBUF_NULLABLE
 GetSerialArena(const MessageLite* PROTOBUF_NONNULL elem) {
   const auto* dependent_elem = (delay, ..., elem);
   return GetSerialArena(dependent_elem->GetArena());
+}
+
+inline Arena* PROTOBUF_NULLABLE GetArena(Arena* PROTOBUF_NULLABLE arena) {
+  return arena;
+}
+
+// Using a template to make member access type dependent and delay it until
+// instantiation when `MessageLite` will be complete.
+// Not really a generic function.
+template <auto... delay>
+inline Arena* PROTOBUF_NULLABLE
+GetArena(const MessageLite* PROTOBUF_NONNULL elem) {
+  const auto* dependent_elem = (delay, ..., elem);
+  return dependent_elem->GetArena();
 }
 
 // This class is used to define `DestructorSkippable_` for some containing type

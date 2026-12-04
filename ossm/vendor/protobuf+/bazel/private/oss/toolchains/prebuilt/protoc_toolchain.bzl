@@ -22,12 +22,10 @@ def _prebuilt_protoc_repo_impl(rctx):
         RELEASE_VERSION,
         rctx.attr.platform,
     )
+    artifact = RELEASED_BINARY_INTEGRITY[filename]
     rctx.download_and_extract(
-        url = "https://github.com/protocolbuffers/protobuf/releases/download/{}/{}".format(
-            RELEASE_VERSION,
-            filename,
-        ),
-        sha256 = RELEASED_BINARY_INTEGRITY[filename],
+        url = artifact["url"],
+        sha256 = artifact["sha256"],
     )
 
     rctx.file("BUILD.bazel", """\
@@ -43,6 +41,12 @@ proto_toolchain(
 """.format(
         protoc_label = "bin/protoc.exe" if rctx.attr.platform.startswith("win") else "bin/protoc",
     ))
+
+    # Bazel <8.3.0 lacks rctx.repo_metadata
+    if not hasattr(rctx, "repo_metadata"):
+        return None
+
+    return rctx.repo_metadata(reproducible = True)
 
 prebuilt_protoc_repo = repository_rule(
     doc = "Download a pre-built protoc and create a concrete toolchains for it",

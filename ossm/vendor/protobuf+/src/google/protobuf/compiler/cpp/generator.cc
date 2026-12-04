@@ -103,16 +103,6 @@ bool CppGenerator::GenerateImpl(const FileDescriptor* file,
 
   std::string basename = StripProto(file->name());
 
-  auto generate_reserved_static_reflection_header = [&basename,
-                                                     &generator_context]() {
-    auto output = absl::WrapUnique(generator_context->Open(
-        absl::StrCat(basename, ".proto.static_reflection.h")));
-    io::Printer(output.get()).Emit(R"cc(
-      // Reserved for future use.
-    )cc");
-  };
-  // Suppress maybe unused warning.
-  (void)generate_reserved_static_reflection_header;
 
   if (MaybeBootstrap(file_options, generator_context, file_options.bootstrap,
                      &basename)) {
@@ -122,6 +112,10 @@ bool CppGenerator::GenerateImpl(const FileDescriptor* file,
   absl::Status validation_result = ValidateFeatures(file);
   if (!validation_result.ok()) {
     *error = std::string(validation_result.message());
+    return false;
+  }
+
+  if (!ValidateCcNamespace(file, error)) {
     return false;
   }
 
@@ -259,9 +253,10 @@ absl::Status CppGenerator::ValidateFeatures(const FileDescriptor* file) const {
     const FeatureSet& resolved_features = GetResolvedSourceFeatures(field);
     const pb::CppFeatures& unresolved_features =
         GetUnresolvedSourceFeatures(field, pb::cpp);
+
     if (field.enum_type() != nullptr &&
         resolved_features.GetExtension(::pb::cpp).legacy_closed_enum() &&
-        resolved_features.field_presence() == FeatureSet::IMPLICIT) {
+        !field.has_presence() && !field.is_repeated()) {
       status = absl::FailedPreconditionError(
           absl::StrCat("Field ", field.full_name(),
                        " has a closed enum type with implicit presence."));

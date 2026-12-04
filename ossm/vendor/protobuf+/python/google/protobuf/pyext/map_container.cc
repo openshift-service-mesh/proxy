@@ -14,8 +14,10 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 
+#include "absl/strings/string_view.h"
 #include "google/protobuf/map.h"
 #include "google/protobuf/map_field.h"
 #include "google/protobuf/message.h"
@@ -46,13 +48,18 @@ class MapReflectionFriend {
   static int MessageMapSetItem(PyObject* _self, PyObject* key, PyObject* v);
   static PyObject* ScalarMapToStr(PyObject* _self);
   static PyObject* MessageMapToStr(PyObject* _self);
+
+  static Message* PromoteConstMapValueMessage(Message* parent_message,
+                                              const FieldDescriptor* field,
+                                              const Message* message);
+  static void MakeMapFieldDirty(Message* message, const FieldDescriptor* field);
 };
 
 struct MapIterator {
   // clang-format off
   PyObject_HEAD
 
-  std::unique_ptr<::google::protobuf::MapIterator> iter;
+  std::unique_ptr<::google::protobuf::ConstMapIterator> iter;
   // clang-format on
 
   // A pointer back to the container, so we can notice changes to the version.
@@ -78,31 +85,13 @@ struct MapIterator {
   uint64_t version;
 };
 
+const Message* MapContainer::GetReadOnlyMessage() { return parent->message; }
+
 Message* MapContainer::GetMutableMessage() {
-  cmessage::AssureWritable(parent);
-  return parent->message;
+  return cmessage::AssureWritable(parent);
 }
 
-// Consumes a reference on the Python string object.
-static bool PyStringToSTL(PyObject* py_string, std::string* stl_string) {
-  char* value;
-  Py_ssize_t value_len;
-
-  if (!py_string) {
-    return false;
-  }
-  if (PyBytes_AsStringAndSize(py_string, &value, &value_len) < 0) {
-    Py_DECREF(py_string);
-    return false;
-  } else {
-    stl_string->assign(value, value_len);
-    Py_DECREF(py_string);
-    return true;
-  }
-}
-
-static bool PythonToMapKey(MapContainer* self, PyObject* obj, MapKey* key,
-                           std::string* key_string) {
+static bool PythonToMapKey(MapContainer* self, PyObject* obj, MapKey* key) {
   const FieldDescriptor* field_descriptor =
       self->parent_field_descriptor->message_type()->map_key();
   switch (field_descriptor->cpp_type()) {
@@ -132,10 +121,12 @@ static bool PythonToMapKey(MapContainer* self, PyObject* obj, MapKey* key,
       break;
     }
     case FieldDescriptor::CPPTYPE_STRING: {
-      if (!PyStringToSTL(CheckString(obj, field_descriptor), key_string)) {
+      std::optional<absl::string_view> key_view =
+          CheckString(obj, field_descriptor);
+      if (!key_view.has_value()) {
         return false;
       }
-      key->SetStringValue(*key_string);
+      key->SetStringValue(*key_view);
       break;
     }
     default:
@@ -171,7 +162,8 @@ static PyObject* MapKeyToPython(MapContainer* self, const MapKey& key) {
 
 // This is only used for ScalarMap, so we don't need to handle the
 // CPPTYPE_MESSAGE case.
-PyObject* MapValueRefToPython(MapContainer* self, const MapValueRef& value) {
+PyObject* MapValueRefToPython(MapContainer* self,
+                              const MapValueConstRef& value) {
   const FieldDescriptor* field_descriptor =
       self->parent_field_descriptor->message_type()->map_value();
   switch (field_descriptor->cpp_type()) {
@@ -244,12 +236,12 @@ static bool PythonToMapValueRef(MapContainer* self, PyObject* obj,
       return true;
     }
     case FieldDescriptor::CPPTYPE_STRING: {
-      std::string str;
-      if (!PyStringToSTL(CheckString(obj, field_descriptor), &str)) {
-        return false;
+      std::optional<absl::string_view> value =
+          CheckString(obj, field_descriptor);
+      if (value.has_value()) {
+        value_ref->SetStringValue(*value);
       }
-      value_ref->SetStringValue(str);
-      return true;
+      return value.has_value();
     }
     case FieldDescriptor::CPPTYPE_ENUM: {
       PROTOBUF_CHECK_GET_INT32(obj, value, false);
@@ -294,9 +286,11 @@ Py_ssize_t MapReflectionFriend::Length(PyObject* _self) {
 PyObject* Clear(PyObject* _self) {
   MapContainer* self = GetMap(_self);
   Message* message = self->GetMutableMessage();
+  if (message == nullptr) return nullptr;
   const Reflection* reflection = message->GetReflection();
 
   reflection->ClearField(message, self->parent_field_descriptor);
+  self->version++;
 
   Py_RETURN_NONE;
 }
@@ -319,6 +313,7 @@ PyObject* MapReflectionFriend::MergeFrom(PyObject* _self, PyObject* arg) {
   }
   MapContainer* other_map = GetMap(arg);
   Message* message = self->GetMutableMessage();
+  if (message == nullptr) return nullptr;
   const Message* other_message = other_map->parent->message;
   const Reflection* reflection = message->GetReflection();
   const Reflection* other_reflection = other_message->GetReflection();
@@ -336,10 +331,9 @@ int MapReflectionFriend::Contains(PyObject* _self, PyObject* key) {
 
   const Message* message = self->parent->message;
   const Reflection* reflection = message->GetReflection();
-  std::string map_key_string;
   MapKey map_key;
 
-  if (!PythonToMapKey(self, key, &map_key, &map_key_string)) {
+  if (!PythonToMapKey(self, key, &map_key)) {
     return -1;
   }
 
@@ -379,22 +373,39 @@ PyObject* MapReflectionFriend::ScalarMapGetItem(PyObject* _self,
                                                 PyObject* key) {
   MapContainer* self = GetMap(_self);
 
-  Message* message = self->GetMutableMessage();
-  const Reflection* reflection = message->GetReflection();
-  std::string map_key_string;
   MapKey map_key;
-  MapValueRef value;
 
-  if (!PythonToMapKey(self, key, &map_key, &map_key_string)) {
+  if (!PythonToMapKey(self, key, &map_key)) {
     return nullptr;
   }
-
-  if (reflection->InsertOrLookupMapValue(message, self->parent_field_descriptor,
-                                         map_key, &value)) {
-    self->version++;
+  // 1. Read-only lookup without mutation if key exists.
+  const Message* message = self->GetReadOnlyMessage();
+  const Reflection* reflection = message->GetReflection();
+  MapValueConstRef value;
+  if (reflection->LookupMapValue(*message, self->parent_field_descriptor,
+                                 map_key, &value)) {
+    return MapValueRefToPython(self, value);
   }
 
-  return MapValueRefToPython(self, value);
+  // 2. Frozen path: read-only lookup failed and message is frozen.
+  if (self->parent->state == MESSAGE_FROZEN) {
+    return SetMessageFrozenError();
+  }
+
+  // 3. Mutable path: insert default value for missing key.
+  if (Message* mutable_message = self->GetMutableMessage();
+      mutable_message != nullptr) {
+    MapValueRef mutable_value;
+    const Reflection* mutable_reflection = mutable_message->GetReflection();
+    if (mutable_reflection->InsertOrLookupMapValue(
+            mutable_message, self->parent_field_descriptor, map_key,
+            &mutable_value)) {
+      self->version++;
+    }
+    return MapValueRefToPython(self, mutable_value);
+  }
+
+  return nullptr;
 }
 
 int MapReflectionFriend::ScalarMapSetItem(PyObject* _self, PyObject* key,
@@ -402,12 +413,12 @@ int MapReflectionFriend::ScalarMapSetItem(PyObject* _self, PyObject* key,
   MapContainer* self = GetMap(_self);
 
   Message* message = self->GetMutableMessage();
+  if (message == nullptr) return -1;
   const Reflection* reflection = message->GetReflection();
-  std::string map_key_string;
   MapKey map_key;
   MapValueRef value;
 
-  if (!PythonToMapKey(self, key, &map_key, &map_key_string)) {
+  if (!PythonToMapKey(self, key, &map_key)) {
     return -1;
   }
 
@@ -505,11 +516,12 @@ PyObject* MapReflectionFriend::ScalarMapToStr(PyObject* _self) {
   ScopedPyObjectPtr value;
 
   MapContainer* self = GetMap(_self);
-  Message* message = self->GetMutableMessage();
+  const Message* message = self->GetReadOnlyMessage();
   const Reflection* reflection = message->GetReflection();
-  for (google::protobuf::MapIterator it =
-           reflection->MapBegin(message, self->parent_field_descriptor);
-       it != reflection->MapEnd(message, self->parent_field_descriptor); ++it) {
+  for (google::protobuf::ConstMapIterator it =
+           reflection->ConstMapBegin(message, self->parent_field_descriptor);
+       it != reflection->ConstMapEnd(message, self->parent_field_descriptor);
+       ++it) {
     key.reset(MapKeyToPython(self, it.GetKey()));
     if (key == nullptr) {
       return nullptr;
@@ -579,11 +591,12 @@ static MessageMapContainer* GetMessageMap(PyObject* obj) {
   return reinterpret_cast<MessageMapContainer*>(obj);
 }
 
-static PyObject* GetCMessage(MessageMapContainer* self, Message* message) {
-  // Get or create the CMessage object corresponding to this message.
+// Get or create the CMessage object corresponding to this message.
+static PyObject* GetCMessage(MessageMapContainer* self, const Message* message,
+                             MessageMutabilityState state) {
   return self->parent
       ->BuildSubMessageFromPointer(self->parent_field_descriptor, message,
-                                   self->message_class)
+                                   self->message_class, state)
       ->AsPyObject();
 }
 
@@ -625,13 +638,13 @@ int MapReflectionFriend::MessageMapSetItem(PyObject* _self, PyObject* key,
 
   MessageMapContainer* self = GetMessageMap(_self);
   Message* message = self->GetMutableMessage();
+  if (message == nullptr) return -1;
   const Reflection* reflection = message->GetReflection();
-  std::string map_key_string;
   MapKey map_key;
 
   self->version++;
 
-  if (!PythonToMapKey(self, key, &map_key, &map_key_string)) {
+  if (!PythonToMapKey(self, key, &map_key)) {
     return -1;
   }
 
@@ -647,9 +660,11 @@ int MapReflectionFriend::MessageMapSetItem(PyObject* _self, PyObject* key,
     // otherwise we just discard the C++ value.
     if (CMessage* released =
             self->parent->MaybeReleaseSubMessage(sub_message)) {
-      Message* msg = released->message;
-      released->message = msg->New();
-      msg->GetReflection()->Swap(msg, released->message);
+      Message* msg = cmessage::AssureWritable(released);
+      if (msg == nullptr) return 0;
+      Message* new_msg = msg->New();
+      released->message = new_msg;
+      msg->GetReflection()->Swap(msg, new_msg);
     }
 
     // Delete key from map.
@@ -661,26 +676,53 @@ int MapReflectionFriend::MessageMapSetItem(PyObject* _self, PyObject* key,
   }
 }
 
+// For mutable messages, subscript access has get-or-create semantics: looking
+// up an existing entry or inserting a new default entry, returning a
+// MESSAGE_MUTABLE wrapper. For frozen messages, mutation is disallowed, so
+// subscript access is a read-only lookup returning a MESSAGE_FROZEN wrapper for
+// existing keys, or raising a FrozenInstanceError if the key is not present.
 PyObject* MapReflectionFriend::MessageMapGetItem(PyObject* _self,
                                                  PyObject* key) {
   MessageMapContainer* self = GetMessageMap(_self);
 
-  Message* message = self->GetMutableMessage();
-  const Reflection* reflection = message->GetReflection();
-  std::string map_key_string;
   MapKey map_key;
-  MapValueRef value;
 
-  if (!PythonToMapKey(self, key, &map_key, &map_key_string)) {
+  if (!PythonToMapKey(self, key, &map_key)) {
     return nullptr;
   }
 
-  if (reflection->InsertOrLookupMapValue(message, self->parent_field_descriptor,
-                                         map_key, &value)) {
-    self->version++;
+  // 1. Read-only lookup without mutation if key exists.
+  const Message* message = self->GetReadOnlyMessage();
+  const Reflection* reflection = message->GetReflection();
+  MapValueConstRef value;
+  if (reflection->LookupMapValue(*message, self->parent_field_descriptor,
+                                 map_key, &value)) {
+    MessageMutabilityState state = self->parent->state == MESSAGE_FROZEN
+                                       ? MESSAGE_FROZEN
+                                       : MESSAGE_UNPROMOTED;
+    return GetCMessage(self, &value.GetMessageValue(), state);
   }
 
-  return GetCMessage(self, value.MutableMessageValue());
+  // 2. Frozen path: read-only lookup failed and message is frozen.
+  if (self->parent->state == MESSAGE_FROZEN) {
+    return SetMessageFrozenError();
+  }
+
+  // 3. Mutable path: insert default submessage for missing key.
+  if (Message* mutable_message = self->GetMutableMessage();
+      mutable_message != nullptr) {
+    const Reflection* mutable_reflection = mutable_message->GetReflection();
+    MapValueRef mutable_value;
+    if (mutable_reflection->InsertOrLookupMapValue(
+            mutable_message, self->parent_field_descriptor, map_key,
+            &mutable_value)) {
+      self->version++;
+    }
+    return GetCMessage(self, mutable_value.MutableMessageValue(),
+                       MESSAGE_MUTABLE);
+  }
+
+  return nullptr;
 }
 
 PyObject* MapReflectionFriend::MessageMapToStr(PyObject* _self) {
@@ -692,16 +734,23 @@ PyObject* MapReflectionFriend::MessageMapToStr(PyObject* _self) {
   ScopedPyObjectPtr value;
 
   MessageMapContainer* self = GetMessageMap(_self);
-  Message* message = self->GetMutableMessage();
+  const Message* message = self->GetReadOnlyMessage();
   const Reflection* reflection = message->GetReflection();
-  for (google::protobuf::MapIterator it =
-           reflection->MapBegin(message, self->parent_field_descriptor);
-       it != reflection->MapEnd(message, self->parent_field_descriptor); ++it) {
+  // Wrap const map messages as MESSAGE_UNPROMOTED so string formatting does not
+  // mutate parent state, while ensuring any subsequent write will promote the
+  // parent hierarchy (including lazy fields) via AssureWritable.
+  MessageMutabilityState state = self->parent->state == MESSAGE_FROZEN
+                                     ? MESSAGE_FROZEN
+                                     : MESSAGE_UNPROMOTED;
+  for (google::protobuf::ConstMapIterator it =
+           reflection->ConstMapBegin(message, self->parent_field_descriptor);
+       it != reflection->ConstMapEnd(message, self->parent_field_descriptor);
+       ++it) {
     key.reset(MapKeyToPython(self, it.GetKey()));
     if (key == nullptr) {
       return nullptr;
     }
-    value.reset(GetCMessage(self, it.MutableValueRef()->MutableMessageValue()));
+    value.reset(GetCMessage(self, &it.GetValueRef().GetMessageValue(), state));
     if (value == nullptr) {
       return nullptr;
     }
@@ -710,6 +759,27 @@ PyObject* MapReflectionFriend::MessageMapToStr(PyObject* _self) {
     }
   }
   return PyObject_Repr(dict.get());
+}
+
+Message* MapReflectionFriend::PromoteConstMapValueMessage(
+    Message* parent_message, const FieldDescriptor* field,
+    const Message* message) {
+  // -----------------------------------------------------------------------
+  // NOTE: THIS IS AN IMPLEMENTATION DETAIL.
+  // This is not part of the public contract but we can take advantage of it
+  // here for performance.
+  // -----------------------------------------------------------------------
+  // Elements in map fields already point to stable allocated Message objects in
+  // the parent's container. We mark the map dirty, but we don't need to mark
+  // the individual message dirty.
+  // -----------------------------------------------------------------------
+  MakeMapFieldDirty(parent_message, field);
+  return const_cast<Message*>(message);
+}
+
+void MapReflectionFriend::MakeMapFieldDirty(Message* message,
+                                            const FieldDescriptor* field) {
+  (void)message->GetReflection()->MutableMapData(message, field)->MutableMap();
 }
 
 static PyObject* MessageMapSetdefault(PyObject* self, PyObject* args) {
@@ -818,11 +888,11 @@ PyObject* MapReflectionFriend::GetIterator(PyObject* _self) {
   iter->parent = self->parent;
 
   if (MapReflectionFriend::Length(_self) > 0) {
-    Message* message = self->GetMutableMessage();
+    const Message* message = self->GetReadOnlyMessage();
     const Reflection* reflection = message->GetReflection();
 
-    iter->iter.reset(new ::google::protobuf::MapIterator(
-        reflection->MapBegin(message, self->parent_field_descriptor)));
+    iter->iter = std::make_unique<::google::protobuf::ConstMapIterator>(
+        reflection->ConstMapBegin(message, self->parent_field_descriptor));
   }
 
   return obj.release();
@@ -831,8 +901,6 @@ PyObject* MapReflectionFriend::GetIterator(PyObject* _self) {
 PyObject* MapReflectionFriend::IterNext(PyObject* _self) {
   MapIterator* self = GetIter(_self);
 
-  // This won't catch mutations to the map performed by MergeFrom(); no easy way
-  // to address that.
   if (self->version != self->container->version) {
     return PyErr_Format(PyExc_RuntimeError, "Map modified during iteration.");
   }
@@ -844,11 +912,11 @@ PyObject* MapReflectionFriend::IterNext(PyObject* _self) {
     return nullptr;
   }
 
-  Message* message = self->container->GetMutableMessage();
+  const Message* message = self->container->GetReadOnlyMessage();
   const Reflection* reflection = message->GetReflection();
 
-  if (*self->iter ==
-      reflection->MapEnd(message, self->container->parent_field_descriptor)) {
+  if (*self->iter == reflection->ConstMapEnd(
+                         message, self->container->parent_field_descriptor)) {
     return nullptr;
   }
 
@@ -962,6 +1030,17 @@ bool InitMapContainers() {
       reinterpret_cast<PyTypeObject*>(Py_AddClassWithRegister(
           &MessageMapContainer_Type_spec, mutable_mapping.get(), methods));
   return true;
+}
+
+Message* PromoteConstMapValueMessage(Message* parent_message,
+                                     const FieldDescriptor* field,
+                                     const Message* message) {
+  return MapReflectionFriend::PromoteConstMapValueMessage(parent_message, field,
+                                                          message);
+}
+
+void MakeMapFieldDirty(Message* message, const FieldDescriptor* field) {
+  return MapReflectionFriend::MakeMapFieldDirty(message, field);
 }
 
 }  // namespace python

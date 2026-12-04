@@ -13,6 +13,7 @@
 #include <Python.h>
 #include <frameobject.h>
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -26,8 +27,10 @@
 #include "google/protobuf/dynamic_message.h"
 #include "google/protobuf/internal_feature_helper.h"
 #include "google/protobuf/io/coded_stream.h"
+#include "google/protobuf/breaking_changes.h"
 #include "google/protobuf/pyext/descriptor_containers.h"
 #include "google/protobuf/pyext/descriptor_pool.h"
+#include "google/protobuf/pyext/free_threading_mutex.h"
 #include "google/protobuf/pyext/message.h"
 #include "google/protobuf/pyext/message_factory.h"
 #include "google/protobuf/pyext/scoped_pyobject_ptr.h"
@@ -67,6 +70,9 @@ static PyObject* PyFrame_GetGlobals(PyFrameObject* frame) {
   return frame->f_globals;
 }
 #endif
+
+// Must be included last.
+#include "google/protobuf/port_def.inc"
 
 namespace google {
 namespace protobuf {
@@ -226,7 +232,7 @@ bool Reparse(PyMessageFactory* message_factory, const Message& from,
   (void)from.SerializeToString(&serialized);
   io::CodedInputStream input(
       reinterpret_cast<const uint8_t*>(serialized.c_str()), serialized.size());
-  input.SetExtensionRegistry(message_factory->pool->pool,
+  input.SetExtensionRegistry(message_factory->pool->pool->get(),
                              message_factory->message_factory);
   bool success = to->ParseFromCodedStream(&input);
   if (!success) {
@@ -243,13 +249,16 @@ bool Reparse(PyMessageFactory* message_factory, const Message& from,
 //
 // Always returns a new reference.
 static PyObject* GetOrBuildMessageInDefaultPool(
-    absl::flat_hash_map<const void*, PyObject*>& cache, const void* key,
-    const Message& message) {
+    absl::flat_hash_map<const void*, PyObject*>& cache,
+    FreeThreadingMutex* cache_mutex, const void* key, const Message& message) {
   // First search in the cache.
-  if (cache.find(key) != cache.end()) {
-    PyObject* value = cache[key];
-    Py_INCREF(value);
-    return value;
+  {
+    FreeThreadingLockGuard lock(*cache_mutex);
+    if (cache.find(key) != cache.end()) {
+      PyObject* value = cache[key];
+      Py_INCREF(value);
+      return value;
+    }
   }
 
   // Similar to the C++ implementation, we return a message object from the
@@ -288,21 +297,36 @@ static PyObject* GetOrBuildMessageInDefaultPool(
   }
   CMessage* cmsg = reinterpret_cast<CMessage*>(value.get());
 
+  Message* cmsg_message = cmessage::AssureWritable(cmsg);
+  if (cmsg_message == nullptr) {
+    return nullptr;
+  }
+
   const Reflection* reflection = message.GetReflection();
   const UnknownFieldSet& unknown_fields(reflection->GetUnknownFields(message));
   if (unknown_fields.empty()) {
-    cmsg->message->CopyFrom(message);
+    cmsg_message->CopyFrom(message);
   } else {
     // Reparse options string!  XXX call cmessage::MergeFromString
-    if (!Reparse(message_factory, message, cmsg->message)) {
+    if (!Reparse(message_factory, message, cmsg_message)) {
       PyErr_Format(PyExc_ValueError, "Error reparsing Options message");
       return nullptr;
     }
   }
 
+  cmsg->state = MESSAGE_FROZEN;
+
   // Cache the result.
-  Py_INCREF(value.get());
-  cache[key] = value.get();
+  {
+    FreeThreadingLockGuard lock(*cache_mutex);
+    if (cache.find(key) != cache.end()) {
+      PyObject* existing_value = cache[key];
+      Py_INCREF(existing_value);
+      return existing_value;
+    }
+    Py_INCREF(value.get());
+    cache[key] = value.get();
+  }
 
   return value.release();
 }
@@ -313,7 +337,8 @@ static PyObject* GetOrBuildOptions(const DescriptorClass* descriptor) {
   PyDescriptorPool* caching_pool =
       GetDescriptorPool_FromPool(GetFileDescriptor(descriptor)->pool());
   return GetOrBuildMessageInDefaultPool(*caching_pool->descriptor_options,
-                                        descriptor, descriptor->options());
+                                        caching_pool->cache_mutex, descriptor,
+                                        descriptor->options());
 }
 
 template <class DescriptorClass>
@@ -328,7 +353,8 @@ static PyObject* GetFeaturesImpl(const DescriptorClass* descriptor) {
   PyDescriptorPool* caching_pool =
       GetDescriptorPool_FromPool(GetFileDescriptor(descriptor)->pool());
   return GetOrBuildMessageInDefaultPool(*caching_pool->descriptor_features,
-                                        descriptor, features);
+                                        caching_pool->cache_mutex, descriptor,
+                                        features);
 }
 
 // Copy the C++ descriptor to a Python message.
@@ -346,9 +372,12 @@ static PyObject* CopyToPythonProto(const DescriptorClass* descriptor,
                  std::string(self_descriptor->full_name()).c_str());
     return nullptr;
   }
-  cmessage::AssureWritable(message);
+  Message* mutable_message = cmessage::AssureWritable(message);
+  if (mutable_message == nullptr) {
+    return nullptr;
+  }
   DescriptorProtoClass* descriptor_message =
-      static_cast<DescriptorProtoClass*>(message->message);
+      static_cast<DescriptorProtoClass*>(mutable_message);
   descriptor->CopyTo(descriptor_message);
   // Custom options might in unknown extensions. Reparse
   // the descriptor_message. Can't skip reparse when options unknown
@@ -389,16 +418,11 @@ namespace descriptor {
 // Creates or retrieve a Python descriptor of the specified type.
 // Objects are interned: the same descriptor will return the same object if it
 // was kept alive.
-// 'was_created' is an optional pointer to a bool, and is set to true if a new
-// object was allocated.
 // Always return a new reference.
-template <class DescriptorClass>
+template <class DescriptorClass, class InitFunc>
 PyObject* NewInternedDescriptor(PyTypeObject* type,
                                 const DescriptorClass* descriptor,
-                                bool* was_created) {
-  if (was_created) {
-    *was_created = false;
-  }
+                                InitFunc init_func) {
   if (descriptor == nullptr) {
     PyErr_BadInternalCall();
     return nullptr;
@@ -419,20 +443,24 @@ PyObject* NewInternedDescriptor(PyTypeObject* type,
             GetDescriptorPool_FromPool(GetFileDescriptor(descriptor)->pool());
         if (pool == nullptr) {
           // Don't DECREF, the object is not fully initialized.
-          PyObject_Del(py_descriptor);
+          PyObject_GC_Del(py_descriptor);
           return nullptr;
         }
         Py_INCREF(pool);
         py_descriptor->pool = pool;
 
-        PyObject_GC_Track(py_descriptor);
+        init_func(reinterpret_cast<PyObject*>(py_descriptor));
 
-        if (was_created) {
-          *was_created = true;
-        }
+        PyObject_GC_Track(py_descriptor);
 
         return reinterpret_cast<PyObject*>(py_descriptor);
       });
+}
+
+template <class DescriptorClass>
+PyObject* NewInternedDescriptor(PyTypeObject* type,
+                                const DescriptorClass* descriptor) {
+  return NewInternedDescriptor(type, descriptor, [](PyObject*) {});
 }
 
 static void Dealloc(PyObject* pself) {
@@ -614,7 +642,10 @@ static PyObject* GetExtensionRanges(PyBaseDescriptor* self, void* closure) {
     const Descriptor::ExtensionRange* range = descriptor->extension_range(i);
     PyObject* start = PyLong_FromLong(range->start_number());
     PyObject* end = PyLong_FromLong(range->end_number());
-    PyList_SetItem(range_list, i, PyTuple_Pack(2, start, end));
+    PyObject* tuple = PyTuple_Pack(2, start, end);
+    Py_DECREF(start);
+    Py_DECREF(end);
+    PyList_SetItem(range_list, i, tuple);
   }
 
   return range_list;
@@ -776,7 +807,7 @@ PyTypeObject PyMessageDescriptor_Type = {
 PyObject* PyMessageDescriptor_FromDescriptor(
     const Descriptor* message_descriptor) {
   return descriptor::NewInternedDescriptor(&PyMessageDescriptor_Type,
-                                           message_descriptor, nullptr);
+                                           message_descriptor);
 }
 
 const Descriptor* PyMessageDescriptor_AsDescriptor(PyObject* obj) {
@@ -1116,7 +1147,7 @@ PyTypeObject PyFieldDescriptor_Type = {
 PyObject* PyFieldDescriptor_FromDescriptor(
     const FieldDescriptor* field_descriptor) {
   return descriptor::NewInternedDescriptor(&PyFieldDescriptor_Type,
-                                           field_descriptor, nullptr);
+                                           field_descriptor);
 }
 
 const FieldDescriptor* PyFieldDescriptor_AsDescriptor(PyObject* obj) {
@@ -1283,7 +1314,7 @@ PyTypeObject PyEnumDescriptor_Type = {
 PyObject* PyEnumDescriptor_FromDescriptor(
     const EnumDescriptor* enum_descriptor) {
   return descriptor::NewInternedDescriptor(&PyEnumDescriptor_Type,
-                                           enum_descriptor, nullptr);
+                                           enum_descriptor);
 }
 
 const EnumDescriptor* PyEnumDescriptor_AsDescriptor(PyObject* obj) {
@@ -1411,7 +1442,7 @@ PyTypeObject PyEnumValueDescriptor_Type = {
 PyObject* PyEnumValueDescriptor_FromDescriptor(
     const EnumValueDescriptor* enumvalue_descriptor) {
   return descriptor::NewInternedDescriptor(&PyEnumValueDescriptor_Type,
-                                           enumvalue_descriptor, nullptr);
+                                           enumvalue_descriptor);
 }
 
 namespace file_descriptor {
@@ -1607,17 +1638,15 @@ PyObject* PyFileDescriptor_FromDescriptor(
 
 PyObject* PyFileDescriptor_FromDescriptorWithSerializedPb(
     const FileDescriptor* file_descriptor, PyObject* serialized_pb) {
-  bool was_created;
   PyObject* py_descriptor = descriptor::NewInternedDescriptor(
-      &PyFileDescriptor_Type, file_descriptor, &was_created);
+      &PyFileDescriptor_Type, file_descriptor, [serialized_pb](PyObject* obj) {
+        PyFileDescriptor* cfile_descriptor =
+            reinterpret_cast<PyFileDescriptor*>(obj);
+        Py_XINCREF(serialized_pb);
+        cfile_descriptor->serialized_pb = serialized_pb;
+      });
   if (py_descriptor == nullptr) {
     return nullptr;
-  }
-  if (was_created) {
-    PyFileDescriptor* cfile_descriptor =
-        reinterpret_cast<PyFileDescriptor*>(py_descriptor);
-    Py_XINCREF(serialized_pb);
-    cfile_descriptor->serialized_pb = serialized_pb;
   }
   // TODO: In the case of a cached object, check that serialized_pb
   // is the same as before.
@@ -1761,7 +1790,7 @@ PyTypeObject PyOneofDescriptor_Type = {
 PyObject* PyOneofDescriptor_FromDescriptor(
     const OneofDescriptor* oneof_descriptor) {
   return descriptor::NewInternedDescriptor(&PyOneofDescriptor_Type,
-                                           oneof_descriptor, nullptr);
+                                           oneof_descriptor);
 }
 
 namespace service_descriptor {
@@ -1898,7 +1927,7 @@ PyTypeObject PyServiceDescriptor_Type = {
 PyObject* PyServiceDescriptor_FromDescriptor(
     const ServiceDescriptor* service_descriptor) {
   return descriptor::NewInternedDescriptor(&PyServiceDescriptor_Type,
-                                           service_descriptor, nullptr);
+                                           service_descriptor);
 }
 
 const ServiceDescriptor* PyServiceDescriptor_AsDescriptor(PyObject* obj) {
@@ -2039,7 +2068,7 @@ PyTypeObject PyMethodDescriptor_Type = {
 PyObject* PyMethodDescriptor_FromDescriptor(
     const MethodDescriptor* method_descriptor) {
   return descriptor::NewInternedDescriptor(&PyMethodDescriptor_Type,
-                                           method_descriptor, nullptr);
+                                           method_descriptor);
 }
 
 // Add a enum values to a type dictionary.
@@ -2116,3 +2145,5 @@ bool InitDescriptor() {
 }  // namespace python
 }  // namespace protobuf
 }  // namespace google
+
+#include "google/protobuf/port_undef.inc"

@@ -16,7 +16,10 @@ bzl_library(
     name = "defaults",
     srcs = ["defaults.bzl"],
     visibility = ["//visibility:public"],
-    deps = ["//bazel/common:proto_info_bzl"],
+    deps = [
+        "//bazel/common:proto_info_bzl",
+        "//bazel/private:toolchain_helpers_bzl",
+    ],
 )
 
 # Aggregate all the features owned by the Protobuf repo.
@@ -27,7 +30,7 @@ compile_edition_defaults(
         "//java/core:java_features_proto",
         "//src/google/protobuf:cpp_features_proto",
     ],
-    maximum_edition = "2024",
+    maximum_edition = "2026",
     minimum_edition = "2023",
     # Test with HEAD protoc for any behavior change, other usages don't need this.
     protoc = "//src/google/protobuf/compiler:protoc_minimal",
@@ -39,6 +42,26 @@ compile_edition_defaults(
     srcs = ["//src/google/protobuf:unittest_features_proto"],
     maximum_edition = "2023",
     minimum_edition = "2023",
+    # Test with HEAD protoc for any behavior change, other usages don't need this.
+    protoc = "//src/google/protobuf/compiler:protoc_minimal",
+)
+
+compile_edition_defaults(
+    name = "test_defaults_2024",
+    testonly = True,
+    srcs = ["//src/google/protobuf:unittest_features_proto"],
+    maximum_edition = "2024",
+    minimum_edition = "2024",
+    # Test with HEAD protoc for any behavior change, other usages don't need this.
+    protoc = "//src/google/protobuf/compiler:protoc_minimal",
+)
+
+compile_edition_defaults(
+    name = "test_defaults_2026",
+    testonly = True,
+    srcs = ["//src/google/protobuf:unittest_features_proto"],
+    maximum_edition = "2026",
+    minimum_edition = "2026",
     # Test with HEAD protoc for any behavior change, other usages don't need this.
     protoc = "//src/google/protobuf/compiler:protoc_minimal",
 )
@@ -166,6 +189,8 @@ cc_test(
     data = [
         ":protobuf_defaults",
         ":test_defaults_2023",
+        ":test_defaults_2024",
+        ":test_defaults_2026",
         ":test_defaults_far_future",
         ":test_defaults_future",
     ],
@@ -378,10 +403,23 @@ cc_proto_library(
     deps = [":test_editions_default_features_proto"],
 )
 
+proto_library(
+    name = "test_editions_2024_default_features_proto",
+    testonly = True,
+    srcs = ["input/test_editions_2024_default_features.proto"],
+)
+
+cc_proto_library(
+    name = "test_editions_2024_default_features_cc_proto",
+    testonly = True,
+    deps = [":test_editions_2024_default_features_proto"],
+)
+
 cc_test(
     name = "generated_files_test",
     srcs = ["generated_files_test.cc"],
     deps = [
+        ":test_editions_2024_default_features_cc_proto",
         ":test_editions_default_features_cc_proto",
         ":test_messages_proto2_editions_cc_proto",
         ":test_messages_proto3_editions_cc_proto",

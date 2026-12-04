@@ -56,7 +56,7 @@ class PROTOC_EXPORT PyiGenerator : public google::protobuf::compiler::CodeGenera
                 std::string* error) const override;
 
   Edition GetMinimumEdition() const override { return Edition::EDITION_PROTO2; }
-  Edition GetMaximumEdition() const override { return Edition::EDITION_2024; }
+  Edition GetMaximumEdition() const override { return Edition::EDITION_2026; }
   std::vector<const FieldDescriptor*> GetFeatureExtensions() const override {
     return {};
   }
@@ -73,7 +73,8 @@ class PROTOC_EXPORT PyiGenerator : public google::protobuf::compiler::CodeGenera
   void PrintEnumValues(const EnumDescriptor& enum_descriptor,
                        bool is_classvar = false) const;
   template <typename DescriptorT>
-  void PrintExtensions(const DescriptorT& descriptor) const;
+  void PrintExtensions(const DescriptorT& descriptor,
+                       bool is_classvar = false) const;
   void PrintMessages() const;
   void PrintMessage(const Descriptor& message_descriptor, bool is_nested) const;
   void PrintServices() const;

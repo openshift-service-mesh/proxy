@@ -21,6 +21,7 @@
 #include <memory>
 #include <string>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "absl/algorithm/container.h"
@@ -29,6 +30,7 @@
 #include "absl/functional/any_invocable.h"
 #include "absl/log/absl_check.h"
 #include "absl/log/absl_log.h"
+#include "absl/numeric/bits.h"
 #include "absl/strings/ascii.h"
 #include "absl/strings/escaping.h"
 #include "absl/strings/match.h"
@@ -42,10 +44,10 @@
 #include "google/protobuf/compiler/cpp/extension.h"
 #include "google/protobuf/compiler/cpp/field.h"
 #include "google/protobuf/compiler/cpp/field_chunk.h"
+#include "google/protobuf/compiler/cpp/field_layout.h"
 #include "google/protobuf/compiler/cpp/helpers.h"
 #include "google/protobuf/compiler/cpp/names.h"
 #include "google/protobuf/compiler/cpp/options.h"
-#include "google/protobuf/compiler/cpp/padding_optimizer.h"
 #include "google/protobuf/compiler/cpp/parse_function_generator.h"
 #include "google/protobuf/compiler/cpp/tracker.h"
 #include "google/protobuf/descriptor.h"
@@ -100,21 +102,6 @@ std::string ConditionalToCheckBitmasks(
   return result + (return_success ? " == 0" : " != 0");
 }
 
-template <typename PredicateT>
-void DebugAssertUniform(const std::vector<const FieldDescriptor*>& fields,
-                        const Options& options, PredicateT&& pred) {
-  ABSL_DCHECK(!fields.empty() && absl::c_all_of(fields, [&](const auto* f) {
-    return pred(f) == pred(fields.front());
-  }));
-}
-
-void DebugAssertUniformLikelyPresence(
-    const std::vector<const FieldDescriptor*>& fields, const Options& options) {
-  DebugAssertUniform(fields, options, [&](const FieldDescriptor* f) {
-    return IsLikelyPresent(f, options);
-  });
-}
-
 // Generates a condition that checks presence of a field. If probability is
 // provided, the condition will be wrapped with
 // PROTOBUF_EXPECT_TRUE_WITH_PROBABILITY.
@@ -166,35 +153,18 @@ std::string GenerateConditionMaybeWithProbabilityForGroup(
       /*is_batch*/ true);
 }
 
-void PrintPresenceCheck(const FieldDescriptor* field,
-                        const std::vector<int>& has_bit_indices, io::Printer* p,
-                        int* cached_has_word_index, const Options& options) {
-  if (!field->options().weak()) {
-    int has_bit_index = has_bit_indices[field->index()];
-    if (*cached_has_word_index != (has_bit_index / 32)) {
-      *cached_has_word_index = (has_bit_index / 32);
-      p->Emit({{"index", *cached_has_word_index}},
-              R"cc(
-                cached_has_bits = $has_bits$[$index$];
-              )cc");
-    }
-    p->Emit({{"condition", GenerateConditionMaybeWithProbabilityForField(
-                               has_bit_index, field, options)}},
-            R"cc(
-              if ($condition$) {
-            )cc");
-  } else {
-    p->Emit(R"cc(
-      if (has_$name$()) {
-    )cc");
-  }
+void PrintPresenceCheckCondition(const FieldDescriptor* field,
+                                 const FieldLayout& field_layout,
+                                 io::Printer* p, const Options& options) {
+  int has_bit_index = field_layout.GetHasBitIndex(field).value();
+  p->Emit({{"condition", GenerateConditionMaybeWithProbabilityForField(
+                             has_bit_index, field, options)}},
+          R"cc($condition$)cc");
 }
 
-struct FieldOrderingByNumber {
-  inline bool operator()(const FieldDescriptor* a,
-                         const FieldDescriptor* b) const {
-    return a->number() < b->number();
-  }
+constexpr auto kCompareFieldsByNumber = [](const FieldDescriptor* a,
+                                           const FieldDescriptor* b) {
+  return a->number() < b->number();
 };
 
 // Sort the fields of the given Descriptor by number into a new[]'d array
@@ -205,17 +175,22 @@ std::vector<const FieldDescriptor*> SortFieldsByNumber(
   for (int i = 0; i < descriptor->field_count(); ++i) {
     fields[i] = descriptor->field(i);
   }
-  std::sort(fields.begin(), fields.end(), FieldOrderingByNumber());
+  absl::c_sort(fields, kCompareFieldsByNumber);
   return fields;
 }
 
-// Functor for sorting extension ranges by their "start" field number.
-struct ExtensionRangeSorter {
-  bool operator()(const Descriptor::ExtensionRange* left,
-                  const Descriptor::ExtensionRange* right) const {
-    return left->start_number() < right->start_number();
+std::vector<const Descriptor::ExtensionRange*> SortExtensionRanges(
+    const Descriptor* descriptor) {
+  std::vector<const Descriptor::ExtensionRange*> ranges(
+      descriptor->extension_range_count());
+  for (int i = 0; i < descriptor->extension_range_count(); ++i) {
+    ranges[i] = descriptor->extension_range(i);
   }
-};
+  absl::c_sort(ranges, [](auto* left, auto* right) {
+    return left->start_number() < right->start_number();
+  });
+  return ranges;
+}
 
 bool IsPOD(const FieldDescriptor* field) {
   if (field->is_repeated() || field->is_extension()) return false;
@@ -241,7 +216,7 @@ bool IsPOD(const FieldDescriptor* field) {
 // run.  This is optimized for the common case that there are very few runs in
 // a message and that most of the eligible fields appear together.
 using RunMap = absl::flat_hash_map<const FieldDescriptor*, size_t>;
-RunMap FindRuns(const std::vector<const FieldDescriptor*>& fields,
+RunMap FindRuns(absl::Span<const FieldDescriptor* const> fields,
                 const std::function<bool(const FieldDescriptor*)>& predicate) {
   RunMap runs;
   const FieldDescriptor* last_start = nullptr;
@@ -304,39 +279,23 @@ void EmitNonDefaultCheckForString(io::Printer* p, absl::string_view prefix,
                                   absl::AnyInvocable<void()> emit_body) {
   ABSL_DCHECK(field->cpp_type() == FieldDescriptor::CPPTYPE_STRING);
   ABSL_DCHECK(IsArenaStringPtr(field, opts));
+  // The merge semantic is "overwrite if present". This statement is emitted
+  // when hasbit is set and src proto field is nonpresent (i.e. an empty
+  // string). Now, the destination string can be either empty or nonempty.
+  // - If dst is empty and pointing to the default instance, allocate a new
+  // empty instance.
+  // - If dst is already pointing to a nondefault instance, do nothing.
+  // This will allow destructors and Clear() to be simpler.
   p->Emit(
       {
           {"condition", [&] { EmitNonDefaultCheck(p, prefix, field, opts); }},
           {"emit_body", [&] { emit_body(); }},
-          {"set_empty_string",
-           [&] {
-             p->Emit(
-                 {
-                     {"prefix", prefix},
-                     {"name", FieldName(field)},
-                     {"field", FieldMemberName(field, split)},
-                 },
-                 // The merge semantic is "overwrite if present". This statement
-                 // is emitted when hasbit is set and src proto field is
-                 // nonpresent (i.e. an empty string). Now, the destination
-                 // string can be either empty or nonempty.
-                 // - If dst is empty and pointing to the default instance,
-                 //   allocate a new empty instance.
-                 // - If dst is already pointing to a nondefault instance,
-                 //   do nothing.
-                 // This will allow destructors and Clear() to be simpler.
-                 R"cc(
-                   if (_this->$field$.IsDefault()) {
-                     _this->_internal_set_$name$("");
-                   }
-                 )cc");
-           }},
       },
       R"cc(
         if ($condition$) {
           $emit_body$;
-        } else {
-          $set_empty_string$;
+        } else if ($this_field$.IsDefault()) {
+          this_._internal_set_$name$("");
         }
       )cc");
 }
@@ -506,22 +465,12 @@ bool MayGroupChunksForHaswordsCheck(const FieldChunk& a, const FieldChunk& b) {
          a.should_split == b.should_split;
 }
 
-// Return the number of bits set in n, a non-negative integer.
-static int popcnt(uint32_t n) {
-  int result = 0;
-  while (n != 0) {
-    result += (n & 1);
-    n = n / 2;
-  }
-  return result;
-}
-
 // Returns true if it emits conditional check against hasbit words. This is
 // useful to skip multiple fields that are unlikely present based on profile
-// (go/pdproto). Assumes that each chunk is limited to one has "byte".
+// (go/pdproto). Assumes that each chunk is limited to one has "word".
 bool MaybeEmitHaswordsCheck(ChunkIterator it, ChunkIterator end,
                             const Options& options,
-                            const std::vector<int>& has_bit_indices,
+                            const FieldLayout& field_layout,
                             int cached_has_word_index, const std::string& from,
                             io::Printer* p) {
   if (!it->has_hasbit || !IsProfileDriven(options) ||
@@ -529,8 +478,8 @@ bool MaybeEmitHaswordsCheck(ChunkIterator it, ChunkIterator end,
     return false;
   }
 
-  auto hasbit_word = [&has_bit_indices](const FieldDescriptor* field) {
-    return has_bit_indices[field->index()] / 32;
+  auto hasbit_word = [&field_layout](const FieldDescriptor* field) {
+    return field_layout.GetHasWordIndex(field).value();
   };
   auto is_same_hasword = [&](const FieldChunk& a, const FieldChunk& b) {
     // Empty fields are assumed to have the same haswords.
@@ -550,7 +499,7 @@ bool MaybeEmitHaswordsCheck(ChunkIterator it, ChunkIterator end,
     for (; it != next; ++it) {
       if (!it->fields.empty()) {
         hasword_masks.push_back({hasbit_word(it->fields.front()),
-                                 GenChunkMask(it, next, has_bit_indices)});
+                                 GenChunkMask(it, next, field_layout)});
         break;
       }
     }
@@ -590,6 +539,93 @@ bool MaybeEmitHaswordsCheck(ChunkIterator it, ChunkIterator end,
   return true;
 }
 
+// Calculates the expected number of branch checks executed for a chunk of
+// `size` fields, where `p_none` is the probability that none of the fields
+// are present.
+//
+// For a single field (`size <= 1`), 1 branch is evaluated for its individual
+// presence check. For `size > 1`, 1 branch is evaluated for the batch presence
+// check, plus `size` subsequent individual branch checks evaluated when the
+// batch check succeeds (with probability `p_any`).
+double ExpectedNumberOfBranchesTaken(size_t size, double p_none) {
+  if (size <= 1) return 1.0;
+
+  double p_any = 1.0 - p_none;
+  return 1.0 + size * p_any;
+}
+
+double GetAbsenceProbability(const FieldDescriptor* field,
+                             const Options& options) {
+  // The default value of 0.0 is chosen for two reasons:
+  // 1. We batch in other generated methods when the PdProto data isn't
+  // available and the value of 0.0f promotes batching.
+  // 2. It has shown the best performance in the protogen_micro benchmark when
+  // compared do 1.0f and 0.5f.
+  return 1.0 - GetPresenceProbability(field, options).value_or(0.0f);
+}
+
+FieldChunk ChunkWithFields(const FieldChunk& chunk,
+                           std::vector<const FieldDescriptor*> fields) {
+  FieldChunk res(chunk.has_hasbit, chunk.is_rarely_present, chunk.should_split);
+  res.fields = std::move(fields);
+  return res;
+}
+
+const FieldChunk* GetPartitionableChunk(const FieldChunk& chunk) {
+  return chunk.has_hasbit ? &chunk : nullptr;
+}
+
+// Greedily partitions the fields sharing a hasbit word into batches to
+// minimize the expected number of branch checks executed.
+template <typename Chunk>
+std::vector<Chunk> PartitionToMinimizeExpectedBranches(const Chunk& chunk,
+                                                       const Options& options) {
+  std::vector<Chunk> result;
+  if (chunk.fields.empty()) return result;
+
+  result.push_back(ChunkWithFields(chunk, {chunk.fields.front()}));
+  double p_none = GetAbsenceProbability(chunk.fields.front(), options);
+
+  for (size_t i = 1; i < chunk.fields.size(); ++i) {
+    const FieldDescriptor* field = chunk.fields[i];
+    double current_cost =
+        ExpectedNumberOfBranchesTaken(result.back().fields.size(), p_none);
+    double p_field_absent = GetAbsenceProbability(field, options);
+    double new_absent = p_none * p_field_absent;
+    double extended_cost = ExpectedNumberOfBranchesTaken(
+        result.back().fields.size() + 1, new_absent);
+
+    // If adding this field to the current batch has a higher expected branches
+    // cost than if the field were alone, start a new chunk.
+    if (extended_cost > current_cost + 1.0) {
+      result.push_back(ChunkWithFields(chunk, {field}));
+      p_none = p_field_absent;
+    } else {
+      result.back().fields.push_back(field);
+      p_none = new_absent;
+    }
+  }
+  return result;
+}
+
+template <typename Chunk>
+std::vector<Chunk> PartitionToMinimizeExpectedBranches(
+    std::vector<Chunk> chunks, const Options& options) {
+  std::vector<Chunk> result;
+
+  for (Chunk& chunk : chunks) {
+    const auto* partitionable = GetPartitionableChunk(chunk);
+    if (partitionable != nullptr && partitionable->fields.size() > 1) {
+      absl::c_move(PartitionToMinimizeExpectedBranches(*partitionable, options),
+                   std::back_inserter(result));
+    } else {
+      result.push_back(std::move(chunk));
+    }
+  }
+
+  return result;
+}
+
 using Sub = ::google::protobuf::io::Printer::Sub;
 std::vector<Sub> ClassVars(const Descriptor* desc, Options opts) {
   std::vector<Sub> vars = {
@@ -602,7 +638,6 @@ std::vector<Sub> ClassVars(const Descriptor* desc, Options opts) {
       // other files.
       {"classtype", QualifiedClassName(desc, opts)},
       {"full_name", desc->full_name()},
-      {"superclass", SuperClassName(desc, opts)},
       // TODO: Enable this everywhere.
       {"nodiscard", opts.opensource_runtime ? "[[nodiscard]]" : ""},
       {"unused",
@@ -639,38 +674,9 @@ MessageGenerator::MessageGenerator(
     : descriptor_(descriptor),
       index_in_file_messages_(index_in_file_messages),
       options_(options),
-      field_generators_(descriptor) {
-
-  if (!message_layout_helper_) {
-    message_layout_helper_ = std::make_unique<PaddingOptimizer>(descriptor);
-  }
-
-  // Compute optimized field order to be used for layout and initialization
-  // purposes.
-  num_weak_fields_ = CollectFieldsExcludingWeakAndOneof(descriptor_, options_,
-                                                        optimized_order_);
-  const size_t initial_size = optimized_order_.size();
-  optimized_order_ =
-      message_layout_helper_->OptimizeLayout(optimized_order_, options_);
-  ABSL_CHECK_EQ(initial_size, optimized_order_.size());
-  // Verify that all split fields are placed at the end in the optimized order.
-  ABSL_CHECK(std::is_sorted(
-      optimized_order_.begin(), optimized_order_.end(),
-      [this](const FieldDescriptor* a, const FieldDescriptor* b) {
-        return static_cast<int>(ShouldSplit(a, options_)) <
-               static_cast<int>(ShouldSplit(b, options_));
-      }));
-
-  // This message has hasbits iff one or more fields need one.
-  for (auto field : optimized_order_) {
-    if (HasHasbit(field, options_)) {
-      if (has_bit_indices_.empty()) {
-        has_bit_indices_.resize(descriptor_->field_count(), kNoHasbit);
-      }
-      has_bit_indices_[field->index()] = max_has_bit_index_++;
-    }
-  }
-  field_generators_.Build(options_, has_bit_indices_);
+      field_generators_(descriptor),
+      field_layout_(FieldLayout::BuildOptimizedLayout(descriptor, options)) {
+  field_generators_.Build(options_, field_layout_);
 
   for (int i = 0; i < descriptor->field_count(); ++i) {
     if (descriptor->field(i)->is_required()) {
@@ -678,14 +684,18 @@ MessageGenerator::MessageGenerator(
     }
   }
 
+  auto get_has_bit_index = [this](const FieldDescriptor* field) {
+    return field_layout_.GetHasBitIndex(field);
+  };
+
   parse_function_generator_ = std::make_unique<ParseFunctionGenerator>(
-      descriptor_, max_has_bit_index_, has_bit_indices_, options_, variables_,
-      index_in_file_messages_);
+      descriptor_, field_layout_.HasHasbits(), get_has_bit_index, options_,
+      variables_, index_in_file_messages_);
 }
 
 bool MessageGenerator::ShouldGenerateEnclosingIf(
     const FieldDescriptor& field) const {
-  if (HasBitIndex(&field) == kNoHasbit) return false;
+  if (!field_layout_.GetHasBitIndex(&field).has_value()) return false;
   // Always check hasbits for repeated fields since likely repeated fields,
   // which aren't assigned hasbits, would bail in the previous check.
   if (field.is_repeated()) return true;
@@ -694,33 +704,13 @@ bool MessageGenerator::ShouldGenerateEnclosingIf(
          field.cpp_type() == FieldDescriptor::CPPTYPE_STRING;
 }
 
-size_t MessageGenerator::HasBitsSize() const {
-  return (max_has_bit_index_ + 31) / 32;
-}
-
 absl::flat_hash_map<absl::string_view, std::string>
 MessageGenerator::HasBitVars(const FieldDescriptor* field) const {
-  int has_bit_index = HasBitIndex(field);
-  ABSL_CHECK_NE(has_bit_index, kNoHasbit);
+  int has_bit_index = field_layout_.GetHasBitIndex(field).value();
   return {
       {"has_array_index", absl::StrCat(has_bit_index / 32)},
       {"has_mask", absl::StrFormat("0x%08xU", 1u << (has_bit_index % 32))},
   };
-}
-
-int MessageGenerator::HasBitIndex(const FieldDescriptor* field) const {
-  return has_bit_indices_.empty() ? kNoHasbit
-                                  : has_bit_indices_[field->index()];
-}
-
-int MessageGenerator::HasByteIndex(const FieldDescriptor* field) const {
-  int hasbit = HasBitIndex(field);
-  return hasbit == kNoHasbit ? kNoHasbit : hasbit / 8;
-}
-
-int MessageGenerator::HasWordIndex(const FieldDescriptor* field) const {
-  int hasbit = HasBitIndex(field);
-  return hasbit == kNoHasbit ? kNoHasbit : hasbit / 32;
 }
 
 void MessageGenerator::AddGenerators(
@@ -738,9 +728,7 @@ void MessageGenerator::AddGenerators(
   }
 }
 
-void MessageGenerator::GenerateFieldAccessorDeclarations(io::Printer* p) {
-  auto v = p->WithVars(MessageVars(descriptor_));
-
+std::vector<const FieldDescriptor*> MessageGenerator::AllFields() const {
   // optimized_fields_ does not contain fields where
   //    field->real_containing_oneof()
   // so we need to iterate over those as well.
@@ -750,15 +738,21 @@ void MessageGenerator::GenerateFieldAccessorDeclarations(io::Printer* p) {
   // able to infer these indices from the k[FIELDNAME]FieldNumber order.
   std::vector<const FieldDescriptor*> ordered_fields;
   ordered_fields.reserve(descriptor_->field_count());
-  ordered_fields.insert(ordered_fields.begin(), optimized_order_.begin(),
-                        optimized_order_.end());
+  auto optimized_order = field_layout_.optimized_order();
+  ordered_fields.insert(ordered_fields.begin(), optimized_order.begin(),
+                        optimized_order.end());
 
   for (auto field : internal::FieldRange(descriptor_)) {
-    if (!field->real_containing_oneof() && !field->options().weak()) {
-      continue;
+    if (field->real_containing_oneof()) {
+      ordered_fields.push_back(field);
     }
-    ordered_fields.push_back(field);
   }
+  return ordered_fields;
+}
+
+void MessageGenerator::GenerateFieldAccessorDeclarations(io::Printer* p) {
+  auto v = p->WithVars(MessageVars(descriptor_));
+  std::vector<const FieldDescriptor*> ordered_fields = AllFields();
 
   if (!ordered_fields.empty()) {
     p->Emit({{
@@ -780,6 +774,7 @@ void MessageGenerator::GenerateFieldAccessorDeclarations(io::Printer* p) {
               };
             )cc");
   }
+
   for (auto field : ordered_fields) {
     auto name = FieldName(field);
 
@@ -791,47 +786,22 @@ void MessageGenerator::GenerateFieldAccessorDeclarations(io::Printer* p) {
              {"sizer",
               [&] {
                 if (!field->is_repeated()) return;
-                p->Emit({Sub("name_size", absl::StrCat(name, "_size"))
-                             .AnnotatedAs(field)},
-                        R"cc(
-                          [[nodiscard]] $deprecated_attr $int $name_size$()
-                              $const_impl$;
-                        )cc");
-
-                p->Emit({Sub("_internal_name_size",
-                             absl::StrCat("_internal_", name, "_size"))
-                             .AnnotatedAs(field)},
-                        R"cc(
-                          private:
-                          int $_internal_name_size$() const;
-
-                          public:
-                        )cc");
+                p->Emit(
+                    {Sub("name_size", absl::StrCat(name, "_size"))
+                         .AnnotatedAs(field)},
+                    R"cc(
+                      [[nodiscard]] $DEPRECATED $int $name_size$() $const_impl$;
+                    )cc");
               }},
              {"hazzer",
               [&] {
                 if (!field->has_presence()) return;
-                p->Emit({Sub("has_name", absl::StrCat("has_", name))
-                             .AnnotatedAs(field)},
-                        R"cc(
-                          [[nodiscard]] $deprecated_attr $bool $has_name$()
-                              $const_impl$;
-                        )cc");
-              }},
-             {"internal_hazzer",
-              [&] {
-                if (!HasInternalHasMethod(field, options_)) {
-                  return;
-                }
-                p->Emit({Sub("_internal_has_name",
-                             absl::StrCat("_internal_has_", name))
-                             .AnnotatedAs(field)},
-                        R"cc(
-                          private:
-                          bool $_internal_has_name$() const;
-
-                          public:
-                        )cc");
+                p->Emit(
+                    {Sub("has_name", absl::StrCat("has_", name))
+                         .AnnotatedAs(field)},
+                    R"cc(
+                      [[nodiscard]] $DEPRECATED $bool $has_name$() $const_impl$;
+                    )cc");
               }},
              {"clearer",
               [&] {
@@ -841,7 +811,7 @@ void MessageGenerator::GenerateFieldAccessorDeclarations(io::Printer* p) {
                                  Semantic::kSet,
                              })},
                         R"cc(
-                          $deprecated_attr $void $clear_name$() $impl$;
+                          $DEPRECATED $void $clear_name$() $impl$;
                         )cc");
               }},
              {"accessors",
@@ -852,7 +822,6 @@ void MessageGenerator::GenerateFieldAccessorDeclarations(io::Printer* p) {
               // $field_comment$
               $sizer$;
               $hazzer$;
-              $internal_hazzer$;
               $clearer$;
               $accessors$;
             )cc");
@@ -924,7 +893,7 @@ void MessageGenerator::GenerateFieldAccessorDeclarations(io::Printer* p) {
               const ABSL_ATTRIBUTE_LIFETIME_BOUND {
         $WeakDescriptorSelfPin$;
         $annotate_extension_get$;
-        return _proto_TypeTraits::Get(GetArena(), id.number(), $extensions$,
+        return _proto_TypeTraits::Get(*this, id.number(), $extensions$,
                                       id.default_value());
       }
 
@@ -936,7 +905,7 @@ void MessageGenerator::GenerateFieldAccessorDeclarations(io::Printer* p) {
           ABSL_ATTRIBUTE_LIFETIME_BOUND {
         $WeakDescriptorSelfPin$;
         $annotate_extension_mutable$;
-        return _proto_TypeTraits::Mutable(GetArena(), id.number(), _field_type,
+        return _proto_TypeTraits::Mutable(*this, id.number(), _field_type,
                                           &$extensions$);
       }
 
@@ -947,8 +916,7 @@ void MessageGenerator::GenerateFieldAccessorDeclarations(io::Printer* p) {
                                            _field_type, _is_packed>& id,
           typename _proto_TypeTraits::Singular::ConstType value) {
         $WeakDescriptorSelfPin$;
-        _proto_TypeTraits::Set(GetArena(), id.number(), _field_type, value,
-                               &$extensions$);
+        _proto_TypeTraits::Set(*this, id.number(), _field_type, value, &$extensions$);
         $annotate_extension_set$;
       }
 
@@ -959,8 +927,8 @@ void MessageGenerator::GenerateFieldAccessorDeclarations(io::Printer* p) {
                                            _field_type, _is_packed>& id,
           typename _proto_TypeTraits::Singular::MutableType value) {
         $WeakDescriptorSelfPin$;
-        _proto_TypeTraits::SetAllocated(GetArena(), id.number(), _field_type,
-                                        value, &$extensions$);
+        _proto_TypeTraits::SetAllocated(*this, id.number(), _field_type, value,
+                                        &$extensions$);
         $annotate_extension_set$;
       }
       template <typename _proto_TypeTraits, $pbi$::FieldType _field_type,
@@ -971,7 +939,7 @@ void MessageGenerator::GenerateFieldAccessorDeclarations(io::Printer* p) {
           typename _proto_TypeTraits::Singular::MutableType value) {
         $WeakDescriptorSelfPin$;
         _proto_TypeTraits::UnsafeArenaSetAllocated(
-            GetArena(), id.number(), _field_type, value, &$extensions$);
+            *this, id.number(), _field_type, value, &$extensions$);
         $annotate_extension_set$;
       }
       template <typename _proto_TypeTraits, $pbi$::FieldType _field_type,
@@ -981,7 +949,7 @@ void MessageGenerator::GenerateFieldAccessorDeclarations(io::Printer* p) {
                        $Msg$, _proto_TypeTraits, _field_type, _is_packed>& id) {
         $WeakDescriptorSelfPin$;
         $annotate_extension_release$;
-        return _proto_TypeTraits::Release(GetArena(), id.number(), _field_type,
+        return _proto_TypeTraits::Release(*this, id.number(), _field_type,
                                           &$extensions$);
       }
       template <typename _proto_TypeTraits, $pbi$::FieldType _field_type,
@@ -993,7 +961,7 @@ void MessageGenerator::GenerateFieldAccessorDeclarations(io::Printer* p) {
         $WeakDescriptorSelfPin$;
         $annotate_extension_release$;
         return _proto_TypeTraits::UnsafeArenaRelease(
-            GetArena(), id.number(), _field_type, &$extensions$);
+            *this, id.number(), _field_type, &$extensions$);
       }
 
       template <typename _proto_TypeTraits, $pbi$::FieldType _field_type,
@@ -1054,7 +1022,7 @@ void MessageGenerator::GenerateFieldAccessorDeclarations(io::Printer* p) {
           ABSL_ATTRIBUTE_LIFETIME_BOUND {
         $WeakDescriptorSelfPin$;
         typename _proto_TypeTraits::Repeated::MutableType to_add =
-            _proto_TypeTraits::Add(GetArena(), id.number(), _field_type,
+            _proto_TypeTraits::Add(*this, id.number(), _field_type,
                                    &$extensions$);
         $annotate_repeated_extension_add_mutable$;
         return to_add;
@@ -1067,7 +1035,7 @@ void MessageGenerator::GenerateFieldAccessorDeclarations(io::Printer* p) {
                                            _field_type, _is_packed>& id,
           typename _proto_TypeTraits::Repeated::ConstType value) {
         $WeakDescriptorSelfPin$;
-        _proto_TypeTraits::Add(GetArena(), id.number(), _field_type, _is_packed,
+        _proto_TypeTraits::Add(*this, id.number(), _field_type, _is_packed,
                                value, &$extensions$);
         $annotate_repeated_extension_add$;
       }
@@ -1095,7 +1063,7 @@ void MessageGenerator::GenerateFieldAccessorDeclarations(io::Printer* p) {
         $WeakDescriptorSelfPin$;
         $annotate_repeated_extension_list_mutable$;
         return _proto_TypeTraits::MutableRepeated(
-            GetArena(), id.number(), _field_type, _is_packed, &$extensions$);
+            *this, id.number(), _field_type, _is_packed, &$extensions$);
       }
     )cc");
 
@@ -1123,20 +1091,56 @@ void MessageGenerator::GenerateFieldAccessorDeclarations(io::Printer* p) {
   }
 }
 
+void MessageGenerator::GenerateFieldAccessorPrivateHelpers(io::Printer* p) {
+  auto v = p->WithVars(MessageVars(descriptor_));
+  std::vector<const FieldDescriptor*> ordered_fields = AllFields();
+
+  for (auto* field : ordered_fields) {
+    auto name = FieldName(field);
+
+    auto v = p->WithVars(FieldVars(field, options_));
+    auto t = p->WithVars(MakeTrackerCalls(field, options_));
+    p->Emit(
+        {{"field_comment", FieldComment(field, options_)},
+         {"internal_sizer",
+          [&] {
+            if (!field->is_repeated()) return;
+            p->Emit({Sub("_internal_name_size",
+                         absl::StrCat("_internal_", name, "_size"))
+                         .AnnotatedAs(field)},
+                    R"cc(
+                      int $_internal_name_size$() const;
+                    )cc");
+          }},
+         {"internal_hazzer",
+          [&] {
+            if (!HasInternalHasMethod(field, options_)) {
+              return;
+            }
+            p->Emit(
+                {Sub("_internal_has_name", absl::StrCat("_internal_has_", name))
+                     .AnnotatedAs(field)},
+                R"cc(
+                  bool $_internal_has_name$() const;
+                )cc");
+          }},
+         {"private_accessors",
+          [&] {
+            field_generators_.get(field).GeneratePrivateAccessorDeclarations(p);
+          }}},
+        R"cc(
+          // $field_comment$
+          $internal_sizer$;
+          $internal_hazzer$;
+          $private_accessors$;
+        )cc");
+  }
+}
+
 void MessageGenerator::GenerateSingularFieldHasBits(
     const FieldDescriptor* field, io::Printer* p) {
   auto t = p->WithVars(MakeTrackerCalls(field, options_));
-  if (field->options().weak()) {
-    p->Emit(
-        R"cc(
-          inline bool $Msg$::has_$name$() const {
-            $WeakDescriptorSelfPin$;
-            $annotate_has$;
-            return $weak_field_map$.Has($number$);
-          }
-        )cc");
-    return;
-  }
+
   if (GetFieldHasbitMode(field, options_) == HasbitMode::kTrueHasbit) {
     auto v = p->WithVars(HasBitVars(field));
     p->Emit(
@@ -1149,7 +1153,7 @@ void MessageGenerator::GenerateSingularFieldHasBits(
                  // information to the compiler, we allow it to eliminate
                  // unnecessary null checks later on.
                  p->Emit(
-                     R"cc(PROTOBUF_ASSUME(!value || $field$ != nullptr);)cc");
+                     R"cc(PROTOBUF_ASSUME(!value || $field_$ != nullptr);)cc");
                }
              }}
              .WithSuffix(";")},
@@ -1341,46 +1345,38 @@ void MessageGenerator::EmitCheckAndUpdateByteSizeForField(
                              /*with_enclosing_braces_always=*/true);
     return;
   }
-  if (field->options().weak()) {
-    p->Emit({{"emit_body", [&] { emit_body(); }}},
-            R"cc(
-              if (has_$name$()) {
-                $emit_body$;
-              }
-            )cc");
-    return;
-  }
 
-  int has_bit_index = has_bit_indices_[field->index()];
-  p->Emit(
-      {{"condition", GenerateConditionMaybeWithProbabilityForField(
-                         has_bit_index, field, options_)},
-       {"check_nondefault_and_emit_body",
-        [&] {
-          // Note that it's possible that the field has explicit presence.
-          // In that case, nondefault check will not be emitted but
-          // emit_body will still be emitted.
-          MayEmitIfNonDefaultCheck(p, "this_.", field, options_,
-                                   std::move(emit_body),
-                                   /*with_enclosing_braces_always=*/false);
-        }}},
-      R"cc(
-        if ($condition$) {
-          $check_nondefault_and_emit_body$;
-        }
-      )cc");
+  int has_bit_index = field_layout_.GetHasBitIndex(field).value();
+  p->Emit({{"condition", GenerateConditionMaybeWithProbabilityForField(
+                             has_bit_index, field, options_)},
+           {"check_nondefault_and_emit_body",
+            [&] {
+              // Note that it's possible that the field has explicit presence.
+              // In that case, nondefault check will not be emitted but
+              // emit_body will still be emitted.
+              MayEmitIfNonDefaultCheck(p, "this_.", field, options_,
+                                       std::move(emit_body),
+                                       /*with_enclosing_braces_always=*/false);
+            }}},
+          R"cc(
+            if ($condition$) {
+              $check_nondefault_and_emit_body$;
+            }
+          )cc");
 }
 
 void MessageGenerator::MaybeEmitUpdateCachedHasbits(
     const FieldDescriptor* field, io::Printer* p,
     int& cached_has_word_index) const {
-  if (!HasHasbit(field, options_) || field->options().weak()) return;
+  if (!HasHasbit(field, options_)) {
+    return;
+  }
 
-  int has_bit_index = has_bit_indices_[field->index()];
+  int has_word_index = field_layout_.GetHasWordIndex(field).value();
 
-  if (cached_has_word_index == (has_bit_index / 32)) return;
+  if (cached_has_word_index == has_word_index) return;
 
-  cached_has_word_index = (has_bit_index / 32);
+  cached_has_word_index = has_word_index;
   p->Emit({{"index", cached_has_word_index}},
           R"cc(
             cached_has_bits = this_.$has_bits$[$index$];
@@ -1427,7 +1423,7 @@ void MessageGenerator::GenerateFieldAccessorDefinitions(io::Printer* p) {
     if (field->is_repeated()) {
       p->Emit(R"cc(
         inline int $Msg$::_internal_$name_internal$_size() const {
-          return _internal_$name_internal$().size();
+          return static_cast<int>(_internal_$name_internal$().size());
         }
         inline int $Msg$::$name$_size() const {
           $WeakDescriptorSelfPin$;
@@ -1460,7 +1456,6 @@ void MessageGenerator::GenerateAnnotationDecl(io::Printer* p) {
 }
 
 void MessageGenerator::GenerateMapEntryClassDefinition(io::Printer* p) {
-  Formatter format(p);
   absl::flat_hash_map<absl::string_view, std::string> vars;
   CollectMapInfo(options_, descriptor_, &vars);
   ABSL_CHECK(HasDescriptorMethods(descriptor_->file(), options_));
@@ -1473,34 +1468,26 @@ void MessageGenerator::GenerateMapEntryClassDefinition(io::Printer* p) {
         }},
        {"decl_annotate", [&] { GenerateAnnotationDecl(p); }},
        {"alias_parse_table_type",
-        [&] { parse_function_generator_->GenerateAliasParseTableType(p); }},
-       {"parse_decls",
-        [&] { parse_function_generator_->GenerateDataDecls(p); }}},
+        [&] { parse_function_generator_->GenerateAliasParseTableType(p); }}},
       R"cc(
         class $unused $$Msg$ final
             : public $pbi$::MapEntry<$key_cpp$, $val_cpp$,
                                      $pbi$::WireFormatLite::$key_wire_type$,
                                      $pbi$::WireFormatLite::$val_wire_type$> {
-         public:
-          using SuperType =
+          using Super_ =
               $pbi$::MapEntry<$key_cpp$, $val_cpp$,
                               $pbi$::WireFormatLite::$key_wire_type$,
                               $pbi$::WireFormatLite::$val_wire_type$>;
+
+         public:
           $Msg$();
           template <typename = void>
           explicit constexpr $Msg$($pbi$::ConstantInitialized,
                                    const $pbi$::ClassData* $nonnull$
                                        class_data);
           explicit $Msg$($pb$::Arena* $nullable$ arena);
-          static constexpr const void* $nonnull$ internal_message_globals() {
-            return &$globals$;
-          }
 
           $decl_verify_func$;
-
-          static constexpr auto InternalGenerateClassData_(
-              const $pb$::MessageLite& prototype,
-              const $pbi$::TcParseTableBase* $nullable$ tc_table = nullptr);
 
          private:
           friend class $pb$::MessageLite;
@@ -1509,17 +1496,37 @@ void MessageGenerator::GenerateMapEntryClassDefinition(io::Printer* p) {
           friend $globals_type$;
 
           $alias_parse_table_type$;
-          static constexpr ParseTableT_ InternalGenerateParseTable_(
-              const $pbi$::ClassData* $nonnull$ class_data);
-          $parse_decls$;
           $decl_annotate$;
 
+          class _Internal;
+
           const $pbi$::ClassData* $nonnull$ GetClassData() const PROTOBUF_FINAL;
-          static void* $nonnull$ PlacementNew_(
-              //~
-              const void* $nonnull$, void* $nonnull$ mem,
-              $pb$::Arena* $nullable$ arena);
-          static constexpr auto InternalNewImpl_();
+        };
+      )cc");
+
+  p->Emit(
+      {{"has_bit",
+        [&] {
+          if (!field_layout_.HasHasbits()) return;
+          p->Emit(R"cc(
+            using HasBits = decltype(::std::declval<$Msg$>().$has_bits$);
+            static constexpr ::int32_t kHasBitsOffset =
+                8 * PROTOBUF_FIELD_OFFSET($Msg$, _impl_._has_bits_);
+          )cc");
+        }}},
+      R"cc(
+        class $Msg$::_Internal {
+         public:
+          $has_bit$;
+
+          static constexpr $Msg$::ParseTableT_ GenerateParseTable(
+              const $pbi$::ClassData* $nonnull$ class_data);
+          static constexpr auto GenerateClassData();
+
+          static void* $nonnull$ PlacementNew(const void* $nonnull$,
+                                              void* $nonnull$ mem,
+                                              $pb$::Arena* $nullable$ arena);
+          static constexpr auto NewImpl();
         };
       )cc");
 }
@@ -1529,7 +1536,7 @@ void MessageGenerator::GenerateImplDefinition(io::Printer* p) {
   // Prepare decls for _cached_size_ and _has_bits_.  Their position in the
   // output will be determined later.
   bool need_to_emit_cached_size = true;
-  const size_t sizeof_has_bits = HasBitsSize();
+  const size_t sizeof_has_bits = field_layout_.HasBitsSize();
 
   // To minimize padding, data members are divided into three sections:
   // (1) members assumed to align to 8 bytes
@@ -1556,7 +1563,7 @@ void MessageGenerator::GenerateImplDefinition(io::Printer* p) {
         }},
        {"has_bits",
         [&] {
-          if (has_bit_indices_.empty()) return;
+          if (!field_layout_.HasHasbits()) return;
 
           // _has_bits_ is frequently accessed, so to reduce code size and
           // improve speed, it should be close to the start of the object.
@@ -1575,10 +1582,18 @@ void MessageGenerator::GenerateImplDefinition(io::Printer* p) {
        {"field_members",
         [&] {
           // Emit some private and static members
-          for (auto field : optimized_order_) {
+          for (auto field : field_layout_.optimized_order()) {
             field_generators_.get(field).GenerateStaticMembers(p);
             if (!ShouldSplit(field, options_)) {
               field_generators_.get(field).GeneratePrivateMembers(p);
+            }
+          }
+        }},
+       {"secondary_field_members",
+        [&] {
+          for (auto field : field_layout_.optimized_order()) {
+            if (!ShouldSplit(field, options_)) {
+              field_generators_.get(field).GenerateSecondaryPrivateMembers(p);
             }
           }
         }},
@@ -1587,7 +1602,7 @@ void MessageGenerator::GenerateImplDefinition(io::Printer* p) {
           if (!ShouldSplit(descriptor_, options_)) return;
           p->Emit({{"split_field",
                     [&] {
-                      for (auto field : optimized_order_) {
+                      for (auto field : field_layout_.optimized_order()) {
                         if (!ShouldSplit(field, options_)) continue;
                         field_generators_.get(field).GeneratePrivateMembers(p);
                       }
@@ -1650,14 +1665,7 @@ void MessageGenerator::GenerateImplDefinition(io::Printer* p) {
                     $uint32$ _oneof_case_[$count$];
                   )cc");
         }},
-       {"weak_field_map",
-        [&] {
-          if (num_weak_fields_ == 0) return;
 
-          p->Emit(R"cc(
-            $pbi$::WeakFieldMap _weak_field_map_;
-          )cc");
-        }},
        {"union_impl",
         [&] {
           // Only create the _impl_ field if it contains data.
@@ -1693,7 +1701,7 @@ void MessageGenerator::GenerateImplDefinition(io::Printer* p) {
           //~ Members assumed to align to 4 bytes:
           $cached_size_if_no_hasbits$;
           $oneof_case$;
-          $weak_field_map$;
+          $secondary_field_members$;
           //~ For detecting when concurrent accessor calls cause races.
           PROTOBUF_TSAN_DECLARE_MEMBER
         };
@@ -1808,13 +1816,27 @@ void MessageGenerator::GenerateClassDefinition(io::Printer* p) {
   Formatter format(p);
 
   if (IsMapEntryMessage(descriptor_)) {
-    GenerateMapEntryClassDefinition(p);
     return;
   }
 
   auto annotation = p->WithAnnotations({{"Msg", descriptor_}});
   p->Emit(
-      {{"decl_dtor",
+      {Sub{"superclass",
+           [&] {
+             if (!HasDescriptorMethods(descriptor_->file(), options_)) {
+               p->Emit(R"cc($pb$::MessageLite)cc");
+               return;
+             }
+             auto simple_base = SimpleBaseClass(descriptor_, options_);
+             if (simple_base.empty()) {
+               p->Emit(R"cc($pb$::Message)cc");
+             } else {
+               p->Emit({{"simple_base", simple_base}},
+                       R"cc($pbi$::$simple_base$)cc");
+             }
+           }}
+           .WithSuffix(""),
+       {"decl_dtor",
         [&] {
           if (HasSimpleBaseClass(descriptor_, options_)) return;
 
@@ -1833,7 +1855,7 @@ void MessageGenerator::GenerateClassDefinition(io::Printer* p) {
           }
 
           p->Emit(R"cc(
-            $nodiscard $static const $pb$::Descriptor* $nonnull$ descriptor() {
+            $nodiscard$ static const $pb$::Descriptor* $nonnull$ descriptor() {
               return GetDescriptor();
             }
           )cc");
@@ -1913,9 +1935,9 @@ void MessageGenerator::GenerateClassDefinition(io::Printer* p) {
               // instances when the source of the merge/copy is known
               // to be the same class as the destination.
               p->Emit(R"cc(
-                using $superclass$::CopyFrom;
+                using Super_::CopyFrom;
                 void CopyFrom(const $Msg$& from);
-                using $superclass$::MergeFrom;
+                using Super_::MergeFrom;
                 void MergeFrom(const $Msg$& from) { $Msg$::MergeImpl(*this, from); }
 
                 private:
@@ -1926,10 +1948,10 @@ void MessageGenerator::GenerateClassDefinition(io::Printer* p) {
               )cc");
             } else {
               p->Emit(R"cc(
-                using $superclass$::CopyFrom;
-                inline void CopyFrom(const $Msg$& from) { $superclass$::CopyImpl(*this, from); }
-                using $superclass$::MergeFrom;
-                void MergeFrom(const $Msg$& from) { $superclass$::MergeImpl(*this, from); }
+                using Super_::CopyFrom;
+                void CopyFrom(const $Msg$& from) { Super_::CopyImpl(*this, from); }
+                using Super_::MergeFrom;
+                void MergeFrom(const $Msg$& from) { Super_::MergeImpl(*this, from); }
 
                 public:
               )cc");
@@ -1976,26 +1998,33 @@ void MessageGenerator::GenerateClassDefinition(io::Printer* p) {
             // virtual overrides. This reduces the number of functions in the
             // binary in both modes.
             p->Emit(R"cc(
-              ABSL_ATTRIBUTE_REINITIALIZES void Clear() PROTOBUF_FINAL;
-#if defined(PROTOBUF_CUSTOM_VTABLE)
               private:
-              $nodiscard $static ::size_t ByteSizeLong(const $pb$::MessageLite& msg);
-              $nodiscard $static $uint8$* $nonnull$ _InternalSerialize(
-                  const $pb$::MessageLite& msg, $uint8$* $nonnull$ target,
+              static void Clear($pb$::MessageLite& msg);
+              $nodiscard $static::size_t ByteSizeLong(const $pb$::MessageLite& msg);
+              $nodiscard $static $uint8$* $nullable$ _InternalSerialize(
+                  const $pb$::MessageLite& msg, $uint8$* $nullable$ target,
                   $pb$::io::EpsCopyOutputStream* $nonnull$ stream);
 
               public:
-              $nodiscard $::size_t ByteSizeLong() const { return ByteSizeLong(*this); }
-              $nodiscard $$uint8$* $nonnull$ _InternalSerialize(
-                  $uint8$* $nonnull$ target,
-                  $pb$::io::EpsCopyOutputStream* $nonnull$ stream) const {
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+              ABSL_ATTRIBUTE_REINITIALIZES PROTOBUF_ALWAYS_INLINE void Clear() {
+                Clear(*this);
+              }
+              PROTOBUF_ALWAYS_INLINE $nodiscard $::size_t ByteSizeLong() const {
+                return ByteSizeLong(*this);
+              }
+              PROTOBUF_ALWAYS_INLINE $nodiscard $$uint8$* $nullable$
+              _InternalSerialize($uint8$* $nullable$ target,
+                                 $pb$::io::EpsCopyOutputStream* $nonnull$
+                                     stream) const {
                 return _InternalSerialize(*this, target, stream);
               }
 #else   // PROTOBUF_CUSTOM_VTABLE
+              ABSL_ATTRIBUTE_REINITIALIZES void Clear() final;
               $nodiscard $::size_t ByteSizeLong() const final;
-              $nodiscard $$uint8$* $nonnull$ _InternalSerialize(
+              $nodiscard $$uint8$* $nullable$ _InternalSerialize(
                   //~
-                  $uint8$* $nonnull$ target,
+                  $uint8$* $nullable$ target,
                   $pb$::io::EpsCopyOutputStream* $nonnull$ stream) const final;
 #endif  // PROTOBUF_CUSTOM_VTABLE
             )cc");
@@ -2097,6 +2126,11 @@ void MessageGenerator::GenerateClassDefinition(io::Printer* p) {
           // Generate accessor methods for all fields.
           GenerateFieldAccessorDeclarations(p);
         }},
+       {"decl_field_accessors_private_helpers",
+        [&] {
+          // Generate private helper methods for all fields.
+          GenerateFieldAccessorPrivateHelpers(p);
+        }},
        {"decl_extension_ids",
         [&] {
           // Declare extension identifiers.
@@ -2111,8 +2145,7 @@ void MessageGenerator::GenerateClassDefinition(io::Printer* p) {
         [&] {
           for (auto field : internal::FieldRange(descriptor_)) {
             // set_has_***() generated in all oneofs.
-            if (!field->is_repeated() && !field->options().weak() &&
-                field->real_containing_oneof()) {
+            if (!field->is_repeated() && field->real_containing_oneof()) {
               p->Emit({{"field_name", FieldName(field)}}, R"cc(
                 void set_has_$field_name$();
               )cc");
@@ -2131,7 +2164,6 @@ void MessageGenerator::GenerateClassDefinition(io::Printer* p) {
         }},
        {"alias_parse_table_type",
         [&] { parse_function_generator_->GenerateAliasParseTableType(p); }},
-       {"decl_data", [&] { parse_function_generator_->GenerateDataDecls(p); }},
        {"post_loop_handler",
         [&] {
           if (!NeedsPostLoopHandler(descriptor_, options_)) return;
@@ -2142,7 +2174,6 @@ void MessageGenerator::GenerateClassDefinition(io::Printer* p) {
           )cc");
         }},
        {"decl_impl", [&] { GenerateImplDefinition(p); }},
-       {"classdata_type", ClassDataType(descriptor_, options_)},
        {"msg_globals", MsgGlobalsInstanceName(descriptor_, options_)},
        {"split_friend",
         [&] {
@@ -2157,8 +2188,10 @@ void MessageGenerator::GenerateClassDefinition(io::Printer* p) {
       R"cc(
         class $dllexport_decl $ $unused $$Msg$ final : public $superclass$
         /* @@protoc_insertion_point(class_definition:$full_name$) */ {
+          using Super_ = $superclass$;
+
          public:
-          inline $Msg$() : $Msg$(nullptr) {}
+          $Msg$() : $Msg$(nullptr) {}
           $decl_dtor$;
 
 #if defined(PROTOBUF_CUSTOM_VTABLE)
@@ -2177,13 +2210,13 @@ void MessageGenerator::GenerateClassDefinition(io::Printer* p) {
                                    const $pbi$::ClassData* $nonnull$
                                        class_data);
 
-          inline $Msg$(const $Msg$& from) : $Msg$(nullptr, from) {}
-          inline $Msg$($Msg$&& from) noexcept : $Msg$(nullptr, ::std::move(from)) {}
-          inline $Msg$& operator=(const $Msg$& from) {
+          $Msg$(const $Msg$& from) : $Msg$(nullptr, from) {}
+          $Msg$($Msg$&& from) noexcept : $Msg$(nullptr, ::std::move(from)) {}
+          $Msg$& operator=(const $Msg$& from) {
             CopyFrom(from);
             return *this;
           }
-          inline $Msg$& operator=($Msg$&& from) noexcept {
+          $Msg$& operator=($Msg$&& from) noexcept {
             if (this == &from) return *this;
             if ($pbi$::CanMoveWithInternalSwap(GetArena(), from.GetArena())) {
               InternalSwap(&from);
@@ -2194,13 +2227,13 @@ void MessageGenerator::GenerateClassDefinition(io::Printer* p) {
           }
           $decl_verify_func$;
 
-          $nodiscard $inline const $unknown_fields_type$& unknown_fields() const
+          $nodiscard $const $unknown_fields_type$& unknown_fields() const
               ABSL_ATTRIBUTE_LIFETIME_BOUND {
             $annotate_unknown_fields$;
             return $unknown_fields$;
           }
-          $nodiscard $inline $unknown_fields_type$* $nonnull$
-          mutable_unknown_fields() ABSL_ATTRIBUTE_LIFETIME_BOUND {
+          $nodiscard $$unknown_fields_type$* $nonnull$ mutable_unknown_fields()
+              ABSL_ATTRIBUTE_LIFETIME_BOUND {
             $annotate_mutable_unknown_fields$;
             return $mutable_unknown_fields$;
           }
@@ -2214,7 +2247,7 @@ void MessageGenerator::GenerateClassDefinition(io::Printer* p) {
           static constexpr int kIndexInFileMessages = $index_in_file_messages$;
           $decl_any_methods$;
           friend void swap($Msg$& a, $Msg$& b) { a.Swap(&b); }
-          inline void Swap($Msg$* $nonnull$ other) {
+          void Swap($Msg$* $nonnull$ other) {
             if (other == this) return;
             if ($pbi$::CanUseInternalSwap(GetArena(), other->GetArena())) {
               InternalSwap(other);
@@ -2232,20 +2265,13 @@ void MessageGenerator::GenerateClassDefinition(io::Printer* p) {
 
           $nodiscard $$Msg$* $nonnull$
           New($pb$::Arena* $nullable$ arena = nullptr) const {
-            return $superclass$::DefaultConstruct<$Msg$>(arena);
+            return Super_::DefaultConstruct<$Msg$>(arena);
           }
           $generated_methods$;
           $internal_field_number$;
           $decl_non_simple_base$;
-          //~ Friend the template function GetAnyMessageName<T>() so that it can
-          //~ call this FullMessageName() method.
-          //~ NOTE: parentheses around the symbol GetAnyMessageName is required
-          //~       for compiler to resolve the symbol correctly and interpret
-          //~       it as a function (instead of trying to find the symbol under
-          //~       the absl::string_view namespace).
+
          private:
-          template <typename T>
-          friend ::absl::string_view($pbi$::GetAnyMessageName)();
           static ::absl::string_view FullMessageName() { return "$full_name$"; }
           $decl_annotate$;
 
@@ -2259,20 +2285,12 @@ void MessageGenerator::GenerateClassDefinition(io::Printer* p) {
           }
           $arena_dtor$;
           const $pbi$::ClassData* $nonnull$ GetClassData() const PROTOBUF_FINAL;
-          static void* $nonnull$ PlacementNew_(
-              //~
-              const void* $nonnull$, void* $nonnull$ mem,
-              $pb$::Arena* $nullable$ arena);
-          static constexpr auto InternalNewImpl_();
 
          public:
           //~ We need this in the public section to call it from the initializer
           //~ of T_class_data_. However, since it is `constexpr` and has an
           //~ `auto` return type it is not callable from outside the .pb.cc
           //~ without a definition so it is effectively private.
-          static constexpr auto InternalGenerateClassData_(
-              const MessageLite& prototype,
-              const $pbi$::TcParseTableBase* $nullable$ tc_table = nullptr);
 
           $get_metadata$;
           $decl_split_methods$;
@@ -2287,15 +2305,10 @@ void MessageGenerator::GenerateClassDefinition(io::Printer* p) {
           // @@protoc_insertion_point(class_scope:$full_name$)
           //~ Generate private members.
          private:
-          //~ TODO: Remove hack to track field access and remove
-          //~ this class.
           class _Internal;
           $decl_set_has$;
           $decl_oneof_has$;
           $alias_parse_table_type$;
-          static constexpr ParseTableT_ InternalGenerateParseTable_(
-              const $pbi$::ClassData* $nonnull$ class_data);
-          $decl_data$;
           $post_loop_handler$;
 
           friend class $pb$::MessageLite;
@@ -2305,6 +2318,9 @@ void MessageGenerator::GenerateClassDefinition(io::Printer* p) {
           friend class $pb$::Arena::InternalHelper;
           using InternalArenaConstructable_ = void;
           using DestructorSkippable_ = void;
+
+          $decl_field_accessors_private_helpers$;
+
           $decl_impl$;
           $split_friend$;
           //~ The TableStruct struct needs access to the private parts, in
@@ -2376,18 +2392,17 @@ void MessageGenerator::GenerateClassMethods(io::Printer* p) {
              {"class_data", [&] { GenerateClassData(p); }}},
             R"cc(
 #if defined(PROTOBUF_CUSTOM_VTABLE)
-              $Msg$::$Msg$() : SuperType($Msg$_get_class_data()) {}
+              $Msg$::$Msg$() : Super_(&$globals$.class_data) {}
               $Msg$::$Msg$($pb$::Arena* $nullable$ arena)
-                  : SuperType(arena, $Msg$_get_class_data()) {}
+                  : Super_(arena, &$globals$.class_data) {}
 #else   // PROTOBUF_CUSTOM_VTABLE
-              $Msg$::$Msg$() : SuperType() {}
-              $Msg$::$Msg$($pb$::Arena* $nullable$ arena) : SuperType(arena) {}
+              $Msg$::$Msg$() : Super_() {}
+              $Msg$::$Msg$($pb$::Arena* $nullable$ arena) : Super_(arena) {}
 #endif  // PROTOBUF_CUSTOM_VTABLE
               $annotate_accessors$;
               $verify$;
               $class_data$;
             )cc");
-    parse_function_generator_->GenerateDataDefinitions(p);
     return;
   }
   if (IsAnyMessage(descriptor_)) {
@@ -2435,7 +2450,6 @@ void MessageGenerator::GenerateClassMethods(io::Printer* p) {
   }
 
   GenerateClassData(p);
-  parse_function_generator_->GenerateDataDefinitions(p);
 
   if (HasGeneratedMethods(descriptor_->file(), options_)) {
     GenerateClear(p);
@@ -2464,9 +2478,9 @@ void MessageGenerator::GenerateClassMethods(io::Printer* p) {
               void $Msg$::PrepareSplitMessageForWrite() {
                 if (ABSL_PREDICT_TRUE(IsSplitMessageDefault())) {
                   ABSL_DCHECK_NE(this, &default_instance());
-                  void* chunk = $pbi$::CreateSplitMessageGeneric(
-                      GetArena(), &$split_default$, sizeof(Impl_::Split));
-                  $split$ = reinterpret_cast<Impl_::Split*>(chunk);
+                  $pbi$::CreateSplitMessageGeneric(
+                      GetArena(), reinterpret_cast<void**>(&$split$),
+                      sizeof(Impl_::Split));
                 }
               }
             )cc");
@@ -2493,7 +2507,7 @@ void MessageGenerator::GenerateClassMethods(io::Printer* p) {
               // Same as the base class, but it avoids virtual dispatch.
               p->Emit(R"cc(
                 $pb$::Metadata $Msg$::GetMetadata() const {
-                  return $superclass$::GetMetadataImpl(GetClassData()->full());
+                  return Super_::GetMetadataImpl($globals$.class_data);
                 }
               )cc");
             }},
@@ -2508,7 +2522,7 @@ void MessageGenerator::GenerateClassMethods(io::Printer* p) {
                             MessageLite* $nonnull$ msg,
                             const char* $nullable$ ptr,
                             ::_pbi::ParseContext* $nonnull$ ctx) {
-                          $Msg$* _this = static_cast<$Msg$*>(msg);
+                          $Msg$& this_ = *static_cast<$Msg$*>(msg);
                           $annotate_deserialize$;
                           $required$;
                           return ptr;
@@ -2550,11 +2564,11 @@ size_t MessageGenerator::GenerateOffsets(io::Printer* p) {
   };
 
   const bool has_has_bits =
-      !has_bit_indices_.empty() || IsMapEntryMessage(descriptor_);
+      field_layout_.HasHasbits() || IsMapEntryMessage(descriptor_);
   const bool has_extensions = descriptor_->extension_range_count() > 0;
   const bool has_oneofs = descriptor_->real_oneof_decl_count() > 0;
-  const bool has_weak_fields = num_weak_fields_ > 0;
-  // NOTE: We can cleanup two bits from old donated logic.
+  // NOTE: We can cleanup three bits from old logic.
+  const bool has_weak_fields = false;
   const bool has_inline_strings = false;
   const bool has_split = ShouldSplit(descriptor_, options_);
 
@@ -2575,9 +2589,7 @@ size_t MessageGenerator::GenerateOffsets(io::Printer* p) {
   if (has_oneofs) {
     format("PROTOBUF_FIELD_OFFSET($classtype$, $oneof_case$[0]),\n");
   }
-  if (has_weak_fields) {
-    format("PROTOBUF_FIELD_OFFSET($classtype$, $weak_field_map$),\n");
-  }
+
   if (has_split) {
     format(
         "PROTOBUF_FIELD_OFFSET($classtype$, $split$),\n"
@@ -2592,11 +2604,7 @@ size_t MessageGenerator::GenerateOffsets(io::Printer* p) {
   for (auto field : internal::FieldRange(descriptor_)) {
     // TODO: We should not have an entry in the offset table for fields
     // that do not use them.
-    if (field->options().weak()) {
-      // Mark the field to prevent unintentional access through reflection.
-      // Don't use the top bit because that is for unused fields.
-      format("::_pbi::kInvalidFieldOffsetTag");
-    } else if (field->real_containing_oneof()) {
+    if (field->real_containing_oneof()) {
       format("PROTOBUF_FIELD_OFFSET($classtype$, _impl_.$1$_)",
              field->real_containing_oneof()->name());
     } else {
@@ -2617,14 +2625,14 @@ size_t MessageGenerator::GenerateOffsets(io::Printer* p) {
     // offset.
 
     if (ShouldSplit(field, options_)) {
-      format(" | ::_pbi::kSplitFieldOffsetMask");
+      format(" | ::_pbi::kSplitFieldOffsetTag");
     }
     if (IsEagerlyVerifiedLazy(field, options_)) {
-      format(" | ::_pbi::kLazyMask");
+      format(" | ::_pbi::kLazyOffsetTag");
     } else if (IsStringInlined(field, options_)) {
-      format(" | ::_pbi::kInlinedMask");
+      format(" | ::_pbi::kInlinedOffsetTag");
     } else if (IsMicroString(field, options_)) {
-      format(" | ::_pbi::kMicroStringMask");
+      format(" | ::_pbi::kMicroStringOffsetTag");
     }
     format(",\n");
   }
@@ -2641,20 +2649,15 @@ size_t MessageGenerator::GenerateOffsets(io::Printer* p) {
     format(
         "0,\n"
         "1,\n");
-  } else if (!has_bit_indices_.empty()) {
-    entries += has_bit_indices_.size();
-    for (size_t i = 0; i < has_bit_indices_.size(); ++i) {
-      const std::string index =
-          has_bit_indices_[i] >= 0 ? absl::StrCat(has_bit_indices_[i]) : "~0u";
-      format("$1$,\n", index);
-    }
+  } else if (field_layout_.HasHasbits()) {
+    field_layout_.PrintHasBitIndicesForSchema(p, entries);
   }
 
   return entries;
 }
 
 void MessageGenerator::GenerateZeroInitFields(io::Printer* p) const {
-  using Iterator = decltype(optimized_order_.begin());
+  using Iterator = decltype(field_layout_.optimized_order().begin());
   const FieldDescriptor* first = nullptr;
   auto emit_pending_zero_fields = [&](Iterator end) {
     if (first != nullptr) {
@@ -2674,17 +2677,18 @@ void MessageGenerator::GenerateZeroInitFields(io::Printer* p) const {
                                sizeof($Impl$::$last$_));
                 )cc");
       } else {
-        p->Emit({{"field", FieldMemberName(first, false)}},
+        p->Emit({{"field_", FieldMemberName(first, false)}},
                 R"cc(
-                  $field$ = {};
+                  $field_$ = {};
                 )cc");
       }
       first = nullptr;
     }
   };
 
-  auto it = optimized_order_.begin();
-  auto end = optimized_order_.end();
+  const auto optimized_order = field_layout_.optimized_order();
+  auto it = optimized_order.begin();
+  auto end = optimized_order.end();
   for (; it != end && !ShouldSplit(*it, options_); ++it) {
     auto const& generator = field_generators_.get(*it);
     if (generator.has_trivial_zero_default()) {
@@ -2742,18 +2746,16 @@ void MessageGenerator::GenerateImplMemberInit(io::Printer* p,
   };
 
   auto init_has_bits = [&] {
-    if (!has_bit_indices_.empty()) {
+    if (field_layout_.HasHasbits()) {
       if (init_type == InitType::kArenaCopy) {
         separator();
         p->Emit("_has_bits_{from._has_bits_}");
       }
-      separator();
-      p->Emit("_cached_size_{0}");
     }
   };
 
   auto init_fields = [&] {
-    for (auto* field : optimized_order_) {
+    for (auto* field : field_layout_.optimized_order()) {
       if (ShouldSplit(field, options_)) continue;
 
       auto const& generator = field_generators_.get(field);
@@ -2793,13 +2795,6 @@ void MessageGenerator::GenerateImplMemberInit(io::Printer* p,
     }
   };
 
-  auto init_cached_size_if_no_hasbits = [&] {
-    if (has_bit_indices_.empty()) {
-      separator();
-      p->Emit("_cached_size_{0}");
-    }
-  };
-
   auto init_oneof_cases = [&] {
     if (int count = descriptor_->real_oneof_decl_count()) {
       separator();
@@ -2817,26 +2812,13 @@ void MessageGenerator::GenerateImplMemberInit(io::Printer* p,
     }
   };
 
-  auto init_weak_field_map = [&] {
-    if (num_weak_fields_ && init_type != InitType::kConstexpr) {
-      separator();
-      if (init_type == InitType::kArenaCopy) {
-        p->Emit("_weak_field_map_{visibility, arena, from._weak_field_map_}");
-      } else {
-        p->Emit("_weak_field_map_{visibility, arena}");
-      }
-    }
-  };
-
   // Initialization order of the various fields inside `_impl_(...)`
   init_extensions();
   init_has_bits();
   init_fields();
   init_split();
   init_oneofs();
-  init_cached_size_if_no_hasbits();
   init_oneof_cases();
-  init_weak_field_map();
 }
 
 void MessageGenerator::GenerateSharedConstructorCode(io::Printer* p) {
@@ -2865,7 +2847,7 @@ void MessageGenerator::GenerateInitDefaultSplitInstance(io::Printer* p) {
   auto v = p->WithVars(ClassVars(descriptor_, options_));
   auto t = p->WithVars(MakeTrackerCalls(descriptor_, options_));
   p->Emit("\n");
-  for (const auto* field : optimized_order_) {
+  for (const auto* field : field_layout_.optimized_order()) {
     if (ShouldSplit(field, options_)) {
       field_generators_.get(field).GenerateConstexprAggregateInitializer(p);
     }
@@ -2874,32 +2856,26 @@ void MessageGenerator::GenerateInitDefaultSplitInstance(io::Printer* p) {
 
 void MessageGenerator::GenerateSharedDestructorCode(io::Printer* p) {
   if (HasSimpleBaseClass(descriptor_, options_)) return;
-  auto emit_field_dtors = [&](bool split_fields) {
-    // Write the destructors for each field except oneof members.
-    // optimized_order_ does not contain oneof fields.
-    for (const auto* field : optimized_order_) {
-      if (ShouldSplit(field, options_) != split_fields) continue;
-      field_generators_.get(field).GenerateDestructorCode(p);
-    }
-  };
   p->Emit(
       {
           {"has_bit_consistency",
            [&] { GenerateCheckHasBitConsistency(p, "this_."); }},
-          {"field_dtors", [&] { emit_field_dtors(/* split_fields= */ false); }},
+          {"field_dtors",
+           [&] {
+             // Write the destructors for each field except oneof members.
+             // optimized_order_ does not contain oneof fields.
+             for (const auto* field : field_layout_.optimized_order()) {
+               if (ShouldSplit(field, options_)) continue;
+               field_generators_.get(field).GenerateDestructorCode(p);
+             }
+           }},
           {"split_field_dtors",
            [&] {
              if (!ShouldSplit(descriptor_, options_)) return;
              p->Emit(
-                 {
-                     {"split_field_dtors_impl",
-                      [&] { emit_field_dtors(/* split_fields= */ true); }},
-                 },
                  R"cc(
                    if (ABSL_PREDICT_FALSE(!this_.IsSplitMessageDefault())) {
-                     auto* $cached_split_ptr$ = this_.$split$;
-                     $split_field_dtors_impl$;
-                     delete $cached_split_ptr$;
+                     _Internal::DestroySplit(this_);
                    }
                  )cc");
            }},
@@ -2914,27 +2890,20 @@ void MessageGenerator::GenerateSharedDestructorCode(io::Printer* p) {
                        )cc");
              }
            }},
-          {"weak_fields_dtor",
-           [&] {
-             if (num_weak_fields_ == 0) return;
-             // Generate code to destruct oneofs. Clearing should do the work.
-             p->Emit(R"cc(
-               this_.$weak_field_map$.ClearAll();
-             )cc");
-           }},
+
           {"impl_dtor", [&] { p->Emit("this_._impl_.~Impl_();\n"); }},
       },
       R"cc(
-        inline void $Msg$::SharedDtor(MessageLite& self) {
+        PROTOBUF_NO_CUSTOM_VTABLE_INLINE void $Msg$::SharedDtor(
+            MessageLite& self) {
           $Msg$& this_ = static_cast<$Msg$&>(self);
           $has_bit_consistency$;
           this_._internal_metadata_.Delete<$unknown_fields_type$>();
-          $DCHK$(this_.GetArena() == nullptr);
+          $DCHK$(!::_pbi::HasArena(this_));
           $WeakDescriptorSelfPin$;
           $field_dtors$;
           $split_field_dtors$;
           $oneof_field_dtors$;
-          $weak_fields_dtor$;
           $impl_dtor$;
         }
       )cc");
@@ -2955,13 +2924,13 @@ void MessageGenerator::GenerateArenaDestructorCode(io::Printer* p) {
   auto emit_field_dtors = [&](bool split_fields) {
     // Write the destructors for each field except oneof members.
     // optimized_order_ does not contain oneof fields.
-    for (const auto* field : optimized_order_) {
+    for (const auto* field : field_layout_.optimized_order()) {
       if (ShouldSplit(field, options_) != split_fields) continue;
       field_generators_.get(field).GenerateArenaDestructorCode(p);
     }
   };
   bool needs_arena_dtor_split = false;
-  for (const auto* field : optimized_order_) {
+  for (const auto* field : field_layout_.optimized_order()) {
     if (!ShouldSplit(field, options_)) continue;
     if (field_generators_.get(field).NeedsArenaDestructor() >
         ArenaDtorNeeds::kNone) {
@@ -2972,7 +2941,7 @@ void MessageGenerator::GenerateArenaDestructorCode(io::Printer* p) {
 
   // This code is placed inside a static method, rather than an ordinary one,
   // since that simplifies Arena's destructor list (ordinary function pointers
-  // rather than member function pointers). _this is the object being
+  // rather than member function pointers). this_ is the object being
   // destructed.
   p->Emit(
       {
@@ -2989,7 +2958,7 @@ void MessageGenerator::GenerateArenaDestructorCode(io::Printer* p) {
                       [&] { emit_field_dtors(/* split_fields= */ true); }},
                  },
                  R"cc(
-                   if (ABSL_PREDICT_FALSE(!_this->IsSplitMessageDefault())) {
+                   if (ABSL_PREDICT_FALSE(!this_.IsSplitMessageDefault())) {
                      $split_field_dtors_impl$;
                    }
                  )cc");
@@ -3005,7 +2974,7 @@ void MessageGenerator::GenerateArenaDestructorCode(io::Printer* p) {
       },
       R"cc(
         void $Msg$::ArenaDtor(void* $nonnull$ object) {
-          $Msg$* _this = reinterpret_cast<$Msg$*>(object);
+          $Msg$& this_ = *reinterpret_cast<$Msg$*>(object);
           $field_dtors$;
           $split_field_dtors$;
           $oneof_field_dtors$;
@@ -3019,28 +2988,19 @@ void MessageGenerator::GenerateConstexprConstructor(io::Printer* p) {
   Formatter format(p);
 
   if (IsMapEntryMessage(descriptor_) || !HasImplData(descriptor_, options_)) {
-    p->Emit(
-        {{"base",
-          [&] {
-            if (IsMapEntryMessage(descriptor_)) {
-              p->Emit("$Msg$::MapEntry");
-            } else {
-              p->Emit("$superclass$");
-            }
-          }}},
-        R"cc(
-          //~ Templatize constexpr constructor as a workaround for a bug in
-          //~ gcc 12 (warning in gcc 13).
-          template <typename>
-          constexpr $Msg$::$Msg$(::_pbi::ConstantInitialized,
-                                 const ::_pbi::ClassData* $nonnull$ class_data)
-              : $base$(
+    p->Emit(R"cc(
+      //~ Templatize constexpr constructor as a workaround for a bug in
+      //~ gcc 12 (warning in gcc 13).
+      template <typename>
+      constexpr $Msg$::$Msg$(::_pbi::ConstantInitialized,
+                             const ::_pbi::ClassData* $nonnull$ class_data)
+          : Super_(
 #if defined(PROTOBUF_CUSTOM_VTABLE)
-                    class_data
+                class_data
 #endif  // PROTOBUF_CUSTOM_VTABLE
-                ) {
-          }
-        )cc");
+            ) {
+      }
+    )cc");
     return;
   }
 
@@ -3063,7 +3023,7 @@ void MessageGenerator::GenerateConstexprConstructor(io::Printer* p) {
         template <typename>
         constexpr $Msg$::$Msg$(::_pbi::ConstantInitialized,
                                const ::_pbi::ClassData* $nonnull$ class_data)
-            : $superclass$(
+            : Super_(
 #if defined(PROTOBUF_CUSTOM_VTABLE)
                   class_data
 #endif  // PROTOBUF_CUSTOM_VTABLE
@@ -3077,7 +3037,6 @@ bool MessageGenerator::CanUseTrivialCopy() const {
   if (ShouldSplit(descriptor_, options_)) return false;
   if (HasSimpleBaseClass(descriptor_, options_)) return false;
   if (descriptor_->extension_range_count() > 0) return false;
-  if (num_weak_fields_ > 0) return false;
 
   // If all fields are trivially copyable then we can use the trivial copy
   // constructor of Impl_
@@ -3089,32 +3048,29 @@ bool MessageGenerator::CanUseTrivialCopy() const {
 }
 
 void MessageGenerator::GenerateCopyInitFields(io::Printer* p) const {
-  auto begin = optimized_order_.begin();
-  auto end = optimized_order_.end();
+  const auto optimized_order = field_layout_.optimized_order();
+  auto begin = optimized_order.begin();
+  auto end = optimized_order.end();
   const FieldDescriptor* first = nullptr;
 
-  auto emit_pending_copy_fields = [&](decltype(end) itend, bool split) {
+  auto emit_pending_copy_fields = [&](decltype(end) itend) {
     if (first != nullptr) {
       const FieldDescriptor* last = itend[-1];
       if (first != last) {
-        p->Emit({{"first", FieldName(first)},
-                 {"last", FieldName(last)},
-                 {"Impl", split ? "Impl_::Split" : "Impl_"},
-                 {"pdst", split ? "_impl_._split_" : "&_impl_"},
-                 {"psrc", split ? "from._impl_._split_" : "&from._impl_"}},
+        p->Emit({{"first", FieldName(first)}, {"last", FieldName(last)}},
                 R"cc(
-                  ::memcpy(reinterpret_cast<char*>($pdst$) +
-                               offsetof($Impl$, $first$_),
-                           reinterpret_cast<const char*>($psrc$) +
-                               offsetof($Impl$, $first$_),
-                           offsetof($Impl$, $last$_) -
-                               offsetof($Impl$, $first$_) +
-                               sizeof($Impl$::$last$_));
+                  ::memcpy(reinterpret_cast<char*>(&_impl_) +
+                               offsetof(Impl_, $first$_),
+                           reinterpret_cast<const char*>(&from._impl_) +
+                               offsetof(Impl_, $first$_),
+                           offsetof(Impl_, $last$_) -
+                               offsetof(Impl_, $first$_) +
+                               sizeof(Impl_::$last$_));
                 )cc");
       } else {
-        p->Emit({{"field", FieldMemberName(first, split)}},
+        p->Emit(FieldVars(first, options_),
                 R"cc(
-                  $field$ = from.$field$;
+                  $field_$ = $from_field$;
                 )cc");
       }
       first = nullptr;
@@ -3123,21 +3079,21 @@ void MessageGenerator::GenerateCopyInitFields(io::Printer* p) const {
 
   int has_bit_word_index = -1;
   auto load_has_bits = [&](const FieldDescriptor* field) {
-    if (has_bit_indices_.empty()) return;
-    int has_bit_index = has_bit_indices_[field->index()];
-    if (has_bit_word_index != has_bit_index / 32) {
+    if (!field_layout_.HasHasbits()) return;
+    int has_word_index = field_layout_.GetHasWordIndex(field).value();
+    if (has_bit_word_index != has_word_index) {
       p->Emit({{"declare", has_bit_word_index < 0 ? "::uint32_t " : ""},
-               {"index", has_bit_index / 32}},
+               {"index", has_word_index}},
               "$declare$cached_has_bits = _impl_._has_bits_[$index$];\n");
-      has_bit_word_index = has_bit_index / 32;
+      has_bit_word_index = has_word_index;
     }
   };
 
   auto has_message = [&](const FieldDescriptor* field) {
-    if (has_bit_indices_.empty()) {
-      p->Emit("from.$field$ != nullptr");
+    if (!field_layout_.HasHasbits()) {
+      p->Emit("$from_field$ != nullptr");
     } else {
-      int has_bit_index = has_bit_indices_[field->index()];
+      int has_bit_index = field_layout_.GetHasBitIndex(field).value();
       p->Emit({{"condition", GenerateConditionMaybeWithProbabilityForField(
                                  has_bit_index, field, options_)}},
               "$condition$");
@@ -3149,9 +3105,9 @@ void MessageGenerator::GenerateCopyInitFields(io::Printer* p) const {
     p->Emit({{"has_msg", [&] { has_message(field); }},
              {"submsg", FieldMessageTypeName(field, options_)}},
             R"cc(
-              $field$ = ($has_msg$)
-                            ? $superclass$::CopyConstruct(arena, *from.$field$)
-                            : nullptr;
+              $field_$ = ($has_msg$)
+                             ? Super_::CopyConstruct(arena, *$from_field$)
+                             : nullptr;
             )cc");
   };
 
@@ -3163,38 +3119,18 @@ void MessageGenerator::GenerateCopyInitFields(io::Printer* p) const {
 
       // Non trivial field values are copy constructed
       if (!gen.has_trivial_value() || gen.should_split()) {
-        emit_pending_copy_fields(it, false);
+        emit_pending_copy_fields(it);
         continue;
       }
 
       if (gen.is_message()) {
-        emit_pending_copy_fields(it, false);
+        emit_pending_copy_fields(it);
         emit_copy_message(field);
       } else if (first == nullptr) {
         first = field;
       }
     }
-    emit_pending_copy_fields(end, false);
-  };
-
-  auto generate_copy_split_fields = [&] {
-    for (auto it = begin; it != end; ++it) {
-      const auto& gen = field_generators_.get(*it);
-      auto v = p->WithVars(FieldVars(*it, options_));
-
-      if (!gen.should_split()) {
-        emit_pending_copy_fields(it, true);
-        continue;
-      }
-
-      if (gen.is_trivial()) {
-        if (first == nullptr) first = *it;
-      } else {
-        emit_pending_copy_fields(it, true);
-        gen.GenerateCopyConstructorCode(p);
-      }
-    }
-    emit_pending_copy_fields(end, true);
+    emit_pending_copy_fields(end);
   };
 
   auto generate_copy_oneof_fields = [&]() {
@@ -3207,7 +3143,6 @@ void MessageGenerator::GenerateCopyInitFields(io::Printer* p) const {
               for (const auto* field : internal::FieldRange(oneof)) {
                 p->Emit(
                     {{"Name", UnderscoresToCamelCase(field->name(), true)},
-                     {"field", FieldMemberName(field, /*split=*/false)},
                      {"body",
                       [&] {
                         field_generators_.get(field).GenerateOneofCopyConstruct(
@@ -3245,13 +3180,11 @@ void MessageGenerator::GenerateCopyInitFields(io::Printer* p) const {
           )cc");
 
   if (ShouldSplit(descriptor_, options_)) {
-    p->Emit({{"copy_split_fields", generate_copy_split_fields}},
-            R"cc(
-              if (ABSL_PREDICT_FALSE(!from.IsSplitMessageDefault())) {
-                PrepareSplitMessageForWrite();
-                $copy_split_fields$;
-              }
-            )cc");
+    p->Emit(R"cc(
+      if (ABSL_PREDICT_FALSE(!from.IsSplitMessageDefault())) {
+        _Internal::MergeSplit(this_, from);
+      }
+    )cc");
   }
 }
 
@@ -3315,13 +3248,12 @@ void MessageGenerator::GenerateArenaEnabledCopyConstructor(io::Printer* p) {
                 //~ force alignment
                 const $Msg$& from)
 #if defined(PROTOBUF_CUSTOM_VTABLE)
-                : $superclass$(arena, $Msg$_get_class_data()) {
+                : Super_(arena, &$globals$.class_data) {
 
 #else   // PROTOBUF_CUSTOM_VTABLE
-                : $superclass$(arena) {
+                : Super_(arena) {
 #endif  // PROTOBUF_CUSTOM_VTABLE
-              $Msg$* const _this = this;
-              (void)_this;
+              $Msg$& this_ [[maybe_unused]] = *this;
               _internal_metadata_.MergeFrom<$unknown_fields_type$>(
                   from._internal_metadata_);
               $copy_construct_impl$;
@@ -3337,7 +3269,6 @@ void MessageGenerator::GenerateArenaEnabledCopyConstructor(io::Printer* p) {
 void MessageGenerator::GenerateStructors(io::Printer* p) {
   p->Emit(
       {
-          {"superclass", SuperClassName(descriptor_, options_)},
           {"ctor_body",
            [&] {
              if (HasSimpleBaseClass(descriptor_, options_)) return;
@@ -3359,9 +3290,9 @@ void MessageGenerator::GenerateStructors(io::Printer* p) {
       R"cc(
         $Msg$::$Msg$($pb$::Arena* $nullable$ arena)
 #if defined(PROTOBUF_CUSTOM_VTABLE)
-            : $superclass$(arena, $Msg$_get_class_data()) {
+            : Super_(arena, &$globals$.class_data) {
 #else   // PROTOBUF_CUSTOM_VTABLE
-            : $superclass$(arena) {
+            : Super_(arena) {
 #endif  // PROTOBUF_CUSTOM_VTABLE
           $ctor_body$;
           // @@protoc_insertion_point(arena_constructor:$full_name$)
@@ -3388,9 +3319,9 @@ void MessageGenerator::GenerateStructors(io::Printer* p) {
           //~ Force alignment
           $pb$::Arena* $nullable$ arena, const $Msg$& from)
 #if defined(PROTOBUF_CUSTOM_VTABLE)
-          : $superclass$(arena, $Msg$_get_class_data()),
+          : Super_(arena, &$globals$.class_data),
 #else   // PROTOBUF_CUSTOM_VTABLE
-          : $superclass$(arena),
+          : Super_(arena),
 #endif  // PROTOBUF_CUSTOM_VTABLE
             _impl_(from._impl_) {
         _internal_metadata_.MergeFrom<$unknown_fields_type$>(
@@ -3447,36 +3378,15 @@ void MessageGenerator::GenerateSourceInProto2Namespace(io::Printer* p) {
   }
 }
 
-void MessageGenerator::GenerateClear(io::Printer* p) {
-  if (HasSimpleBaseClass(descriptor_, options_)) return;
-  Formatter format(p);
-
+void MessageGenerator::EmitClearChunks(io::Printer* p, bool is_split) {
   // The maximum number of bytes we will memset to zero without checking their
   // hasbit to see if a zero-init is necessary.
   const int kMaxUnconditionalPrimitiveBytesClear = 4;
 
-  format(
-      "PROTOBUF_NOINLINE void $Msg$::Clear() {\n"
-      "// @@protoc_insertion_point(message_clear_start:$full_name$)\n");
-  format.Indent();
-
-  format("$pbi$::TSanWrite(&_impl_);\n");
-
-  format(
-      // TODO: It would be better to avoid emitting this if it is not used,
-      // rather than emitting a workaround for the resulting warning.
-      "$uint32$ cached_has_bits = 0;\n"
-      "// Prevent compiler warnings about cached_has_bits being unused\n"
-      "(void) cached_has_bits;\n\n");
-
-  if (descriptor_->extension_range_count() > 0) {
-    format("$extensions$.Clear();\n");
-  }
-
   // Collect fields into chunks. Each chunk may have an if() condition that
   // checks all hasbits in the chunk and skips it if none are set.
   int zero_init_bytes = 0;
-  for (const auto& field : optimized_order_) {
+  for (const auto& field : field_layout_.optimized_order()) {
     if (CanClearByZeroing(field)) {
       zero_init_bytes += EstimateAlignmentSize(field);
     }
@@ -3485,39 +3395,33 @@ void MessageGenerator::GenerateClear(io::Printer* p) {
   int chunk_count = 0;
 
   std::vector<FieldChunk> chunks = CollectFields(
-      optimized_order_, options_,
+      field_layout_.optimized_order(), options_,
       [&](const FieldDescriptor* a, const FieldDescriptor* b) -> bool {
         chunk_count++;
         // This predicate guarantees that there is only a single zero-init
         // (memset) per chunk, and if present it will be at the beginning.
         bool same =
-            HasByteIndex(a) == HasByteIndex(b) &&
-            IsLikelyPresent(a, options_) == IsLikelyPresent(b, options_) &&
-            ShouldSplit(a, options_) == ShouldSplit(b, options_) &&
+            field_layout_.GetHasWordIndex(a) ==
+                field_layout_.GetHasWordIndex(b) &&
             (CanClearByZeroing(a) == CanClearByZeroing(b) ||
              (CanClearByZeroing(a) && (chunk_count == 1 || merge_zero_init)));
         if (!same) chunk_count = 0;
         return same;
-      });
+      },
+      [&](auto* f) { return ShouldSplit(f, options_) == is_split; });
+  chunks = PartitionToMinimizeExpectedBranches(std::move(chunks), options_);
 
   auto it = chunks.begin();
   auto end = chunks.end();
   int cached_has_word_index = -1;
+
   while (it != end) {
     auto next = FindNextUnequalChunk(it, end, MayGroupChunksForHaswordsCheck);
     bool has_haswords_check = MaybeEmitHaswordsCheck(
-        it, next, options_, has_bit_indices_, cached_has_word_index, "", p);
-    bool has_default_split_check = !it->fields.empty() && it->should_split;
-    if (has_default_split_check) {
-      // Some fields are cleared without checking has_bit. So we add the
-      // condition here to avoid writing to the default split instance.
-      format("if (!IsSplitMessageDefault()) {\n");
-      format.Indent();
-    }
+        it, next, options_, field_layout_, cached_has_word_index, "this_.", p);
+
     while (it != next) {
       const std::vector<const FieldDescriptor*>& fields = it->fields;
-      bool chunk_is_split = it->should_split;
-      ABSL_CHECK_EQ(has_default_split_check, chunk_is_split);
 
       const FieldDescriptor* memset_start = nullptr;
       const FieldDescriptor* memset_end = nullptr;
@@ -3533,90 +3437,109 @@ void MessageGenerator::GenerateClear(io::Printer* p) {
         }
       }
 
+      const auto maybe_emit_update_cached_hasbits = [&](int has_word_index) {
+        if (cached_has_word_index != has_word_index) {
+          cached_has_word_index = has_word_index;
+          p->Emit({{"cached_has_word_index", cached_has_word_index}}, R"cc(
+            cached_has_bits = this_.$has_bits$[$cached_has_word_index$];
+          )cc");
+        }
+      };
+
+      const auto print_clear_field_chunk = [&] {
+        if (memset_start) {
+          if (memset_start == memset_end) {
+            // For clarity, do not memset a single field.
+            field_generators_.get(memset_start).GenerateMessageClearingCode(p);
+          } else {
+            p->Emit(
+                {
+                    {"start", FieldMemberName(memset_start, is_split)},
+                    {"end", FieldMemberName(memset_end, is_split)},
+                },
+                R"cc(
+                  ::memset(&this_.$start$, 0,
+                           static_cast<::size_t>(
+                               reinterpret_cast<char*>(&this_.$end$) -
+                               reinterpret_cast<char*>(&this_.$start$)) +
+                               sizeof($end$));
+                )cc");
+          }
+        }
+
+        // Clear all non-zero-initializable fields in the chunk.
+        for (const auto& field : fields) {
+          if (CanClearByZeroing(field)) continue;
+          // It's faster to just overwrite primitive types, but we should only
+          // clear strings and messages if they were set.
+          //
+          // TODO:  Let the CppFieldGenerator decide this somehow.
+          const bool have_enclosing_if = ShouldGenerateEnclosingIf(*field);
+
+          auto print_clear_field = [&] {
+            field_generators_.get(field).GenerateMessageClearingCode(p);
+          };
+
+          if (have_enclosing_if) {
+            absl::optional<int> has_word_index =
+                field_layout_.GetHasWordIndex(field);
+            if (has_word_index.has_value()) {
+              maybe_emit_update_cached_hasbits(*has_word_index);
+            }
+
+            p->Emit({{"cond",
+                      [&] {
+                        PrintPresenceCheckCondition(field, field_layout_, p,
+                                                    options_);
+                      }},
+                     {"clear_field", print_clear_field}},
+                    R"cc(
+                      if ($cond$) {
+                        $clear_field$;
+                      }
+                    )cc");
+          } else {
+            print_clear_field();
+          }
+        }
+      };
+
       // Whether we wrap this chunk in:
       //   if (cached_has_bits & <chunk hasbits) { /* chunk. */ }
       // We can omit the if() for chunk size 1, or if our fields do not have
       // hasbits. I don't understand the rationale for the last part of the
       // condition, but it matches the old logic.
-      const bool check_has_byte =
-          HasBitIndex(fields.front()) != kNoHasbit && fields.size() > 1 &&
-          !IsLikelyPresent(fields.back(), options_) &&
-          (memset_end != fields.back() || merge_zero_init);
+      const bool check_has_word =
+          field_layout_.GetHasBitIndex(fields.front()).has_value() &&
+          fields.size() > 1 && (memset_end != fields.back() || merge_zero_init);
 
-      DebugAssertUniformLikelyPresence(fields, options_);
-
-      if (check_has_byte) {
+      if (check_has_word) {
         // Emit an if() that will let us skip the whole chunk if none are set.
-        uint32_t chunk_mask = GenChunkMask(fields, has_bit_indices_);
+        uint32_t chunk_mask = GenChunkMask(fields, field_layout_);
 
-        // Check (up to) 8 has_bits at a time if we have more than one field in
-        // this chunk.  Due to field layout ordering, we may check
-        // _has_bits_[last_chunk * 8 / 32] multiple times.
-        ABSL_DCHECK_LE(2, popcnt(chunk_mask));
-        ABSL_DCHECK_GE(8, popcnt(chunk_mask));
+        ABSL_DCHECK_GE(absl::popcount(chunk_mask), 2);
 
-        if (cached_has_word_index != HasWordIndex(fields.front())) {
-          cached_has_word_index = HasWordIndex(fields.front());
-          format("cached_has_bits = $has_bits$[$1$];\n", cached_has_word_index);
-        }
+        const int has_word_index =
+            field_layout_.GetHasWordIndex(fields.front()).value();
+        maybe_emit_update_cached_hasbits(has_word_index);
 
-        format("if ($1$) {\n", GenerateConditionMaybeWithProbabilityForGroup(
-                                   chunk_mask, fields, options_));
-        format.Indent();
-      }
-
-      if (memset_start) {
-        if (memset_start == memset_end) {
-          // For clarity, do not memset a single field.
-          field_generators_.get(memset_start).GenerateMessageClearingCode(p);
-        } else {
-          ABSL_CHECK_EQ(chunk_is_split, ShouldSplit(memset_start, options_));
-          ABSL_CHECK_EQ(chunk_is_split, ShouldSplit(memset_end, options_));
-          format(
-              "::memset(&$1$, 0, static_cast<::size_t>(\n"
-              "    reinterpret_cast<char*>(&$2$) -\n"
-              "    reinterpret_cast<char*>(&$1$)) + sizeof($2$));\n",
-              FieldMemberName(memset_start, chunk_is_split),
-              FieldMemberName(memset_end, chunk_is_split));
-        }
-      }
-
-      // Clear all non-zero-initializable fields in the chunk.
-      for (const auto& field : fields) {
-        if (CanClearByZeroing(field)) continue;
-        // It's faster to just overwrite primitive types, but we should only
-        // clear strings and messages if they were set.
-        //
-        // TODO:  Let the CppFieldGenerator decide this somehow.
-        const bool have_enclosing_if = ShouldGenerateEnclosingIf(*field);
-
-        if (have_enclosing_if) {
-          PrintPresenceCheck(field, has_bit_indices_, p, &cached_has_word_index,
-                             options_);
-          format.Indent();
-        }
-
-        field_generators_.get(field).GenerateMessageClearingCode(p);
-
-        if (have_enclosing_if) {
-          format.Outdent();
-          format("}\n");
-        }
-      }
-
-      if (check_has_byte) {
-        format.Outdent();
-        format("}\n");
+        const std::string cond = GenerateConditionMaybeWithProbabilityForGroup(
+            chunk_mask, fields, options_);
+        p->Emit(
+            {{"cond", cond}, {"clear_field_chunk", print_clear_field_chunk}},
+            R"cc(
+              if ($cond$) {
+                $clear_field_chunk$;
+              }
+            )cc");
+      } else {
+        print_clear_field_chunk();
       }
 
       // To next chunk.
       ++it;
     }
 
-    if (has_default_split_check) {
-      format.Outdent();
-      format("}\n");
-    }
     if (has_haswords_check) {
       p->Outdent();
       p->Emit(R"cc(
@@ -3626,27 +3549,68 @@ void MessageGenerator::GenerateClear(io::Printer* p) {
       // Reset here as it may have been updated in just closed if statement.
       cached_has_word_index = -1;
     }
-  }
-  // Step 4: Unions.
-  for (auto oneof : OneOfRange(descriptor_)) {
-    format("clear_$1$();\n", oneof->name());
-  }
+  };
+}
 
-  if (num_weak_fields_) {
-    format("$weak_field_map$.ClearAll();\n");
-  }
+void MessageGenerator::GenerateClear(io::Printer* p) {
+  if (HasSimpleBaseClass(descriptor_, options_)) return;
 
-  // We don't clear donated status.
+  p->Emit(
+      {
+          {"maybe_clear_extensions",
+           [&] {
+             if (descriptor_->extension_range_count() > 0) {
+               p->Emit(R"cc(this_.$extensions$.Clear();)cc");
+             }
+           }},
+          {"clear_fields",
+           [&] {
+             EmitClearChunks(p, /* is_split= */ false);
+             if (ShouldSplit(descriptor_, options_)) {
+               p->Emit(R"cc(
+                 if (ABSL_PREDICT_FALSE(!this_.IsSplitMessageDefault())) {
+                   _Internal::ClearSplit(this_);
+                 }
+               )cc");
+             }
+           }},
+          {"clear_oneofs",
+           [&] {
+             for (auto oneof : OneOfRange(descriptor_)) {
+               p->Emit({{"name", oneof->name()}}, R"cc(
+                 this_.clear_$name$();
+               )cc");
+             }
+           }},
 
-  if (!has_bit_indices_.empty()) {
-    // Step 5: Everything else.
-    format("$has_bits$.Clear();\n");
-  }
+          {"maybe_clear_hasbits",
+           [&] {
+             if (field_layout_.HasHasbits()) {
+               p->Emit(R"cc(
+                 this_.$has_bits$.Clear();
+               )cc");
+             }
+           }},
+      },
+      R"cc(
+        PROTOBUF_NO_CUSTOM_VTABLE_INLINE
+        void $Msg$::Clear(MessageLite& base) {
+          $Msg$& this_ = static_cast<$Msg$&>(base);
 
-  format("_internal_metadata_.Clear<$unknown_fields_type$>();\n");
+          // @@protoc_insertion_point(message_clear_start:$full_name$)
+          $pbi$::TSanWrite(&this_._impl_);
+          ::uint32_t cached_has_bits [[maybe_unused]] = 0;
 
-  format.Outdent();
-  format("}\n");
+          $maybe_clear_extensions$;
+          $clear_fields$;
+          $clear_oneofs$;
+          $maybe_clear_hasbits$;
+          this_._internal_metadata_.Clear<$unknown_fields_type$>();
+        }
+#if !defined(PROTOBUF_CUSTOM_VTABLE)
+        PROTOBUF_NOINLINE void $Msg$::Clear() { Clear(*this); }
+#endif  // PROTOBUF_CUSTOM_VTABLE
+      )cc");
 }
 
 void MessageGenerator::GenerateOneofClear(io::Printer* p) {
@@ -3720,21 +3684,23 @@ void MessageGenerator::GenerateSwap(io::Printer* p) {
     }
     format("_internal_metadata_.InternalSwap(&other->_internal_metadata_);\n");
 
-    if (!has_bit_indices_.empty()) {
-      for (size_t i = 0; i < HasBitsSize(); ++i) {
+    if (field_layout_.HasHasbits()) {
+      for (size_t i = 0; i < static_cast<size_t>(field_layout_.HasBitsSize());
+           ++i) {
         format("swap($has_bits$[$1$], other->$has_bits$[$1$]);\n", i);
       }
     }
 
     // If possible, we swap several fields at once, including padding.
-    const RunMap runs =
-        FindRuns(optimized_order_, [this](const FieldDescriptor* field) {
+    const RunMap runs = FindRuns(
+        field_layout_.optimized_order(), [this](const FieldDescriptor* field) {
           return !ShouldSplit(field, options_) &&
                  HasTrivialSwap(field, options_);
         });
 
-    for (size_t i = 0; i < optimized_order_.size(); ++i) {
-      const FieldDescriptor* field = optimized_order_[i];
+    const auto optimized_order = field_layout_.optimized_order();
+    for (size_t i = 0; i < optimized_order.size(); ++i) {
+      const FieldDescriptor* field = optimized_order[i];
       if (ShouldSplit(field, options_)) {
         continue;
       }
@@ -3749,7 +3715,7 @@ void MessageGenerator::GenerateSwap(io::Printer* p) {
         const std::string first_field_name =
             FieldMemberName(field, /*split=*/false);
         const std::string last_field_name = FieldMemberName(
-            optimized_order_[i + run_length - 1], /*split=*/false);
+            optimized_order[i + run_length - 1], /*split=*/false);
 
         auto v = p->WithVars({
             {"first", first_field_name},
@@ -3782,11 +3748,6 @@ void MessageGenerator::GenerateSwap(io::Printer* p) {
       format("swap($oneof_case$[$1$], other->$oneof_case$[$1$]);\n", i);
     }
 
-    if (num_weak_fields_) {
-      format(
-          "$weak_field_map$.UnsafeArenaSwap(&other->$weak_field_map$)"
-          ";\n");
-    }
   } else {
     format("GetReflection()->Swap(this, other);");
   }
@@ -3808,9 +3769,9 @@ MessageGenerator::NewOpRequirements MessageGenerator::GetNewOp() const {
     // We can't skip the ArenaDtor for these messages.
     op.needs_to_run_constructor = true;
   }
-
-  if (num_weak_fields_ != 0) {
-    op.needs_to_run_constructor = true;
+  if (descriptor_->extension_range_count() > 0) {
+    // Extensions are not zero-initializable.
+    op.needs_memcpy = true;
   }
 
   for (const FieldDescriptor* field : internal::FieldRange(descriptor_)) {
@@ -3865,15 +3826,15 @@ void MessageGenerator::GenerateNewOp(io::Printer* p) const {
   const auto new_op = GetNewOp();
   if (new_op.needs_to_run_constructor) {
     p->Emit(R"cc(
-      constexpr auto $Msg$::InternalNewImpl_() {
-        return $pbi$::MessageCreator(&$Msg$::PlacementNew_, sizeof($Msg$),
-                                     alignof($Msg$));
+      constexpr auto $Msg$::_Internal::NewImpl() {
+        return $pbi$::MessageCreator(&$Msg$::_Internal::PlacementNew,
+                                     sizeof($Msg$), alignof($Msg$));
       }
     )cc");
   } else {
     p->Emit({{"copy_type", new_op.needs_memcpy ? "CopyInit" : "ZeroInit"}},
             R"cc(
-              constexpr auto $Msg$::InternalNewImpl_() {
+              constexpr auto $Msg$::_Internal::NewImpl() {
                 return $pbi$::MessageCreator::$copy_type$(sizeof($Msg$), alignof($Msg$));
               }
             )cc");
@@ -3895,15 +3856,19 @@ void MessageGenerator::GenerateInternalGenerateClassData(io::Printer* p) {
   const auto custom_vtable_methods = [&] {
     if (HasGeneratedMethods(descriptor_->file(), options_) &&
         !IsMapEntryMessage(descriptor_)) {
-      p->Emit(R"cc(
-        $superclass$::GetClearImpl<$Msg$>(), &$Msg$::ByteSizeLong,
-            &$Msg$::_InternalSerialize,
-      )cc");
+      if (HasSimpleBaseClass(descriptor_, options_)) {
+        p->Emit(R"cc(
+          &$Msg$::Clear, &$Msg$::ByteSizeLong, &$Msg$::_InternalSerialize,
+        )cc");
+      } else {
+        p->Emit(R"cc(
+          &Clear, &ByteSizeLong, &_InternalSerialize,
+        )cc");
+      }
     } else {
       p->Emit(R"cc(
-        static_cast<void ($pb$::MessageLite::*)()>(&$Msg$::ClearImpl),
-            $superclass$::ByteSizeLongImpl, $superclass$::_InternalSerializeImpl
-            ,
+        &$Msg$::ClearImpl, Super_::ByteSizeLongImpl,
+            Super_::_InternalSerializeImpl,
       )cc");
     }
   };
@@ -3927,34 +3892,17 @@ void MessageGenerator::GenerateInternalGenerateClassData(io::Printer* p) {
              }},
         },
         R"cc(
-          constexpr auto $Msg$::InternalGenerateClassData_(
-              const MessageLite& prototype,
-              const $pbi$::TcParseTableBase* tc_table) {
-            return $pbi$::ClassDataFull{
-                $pbi$::ClassData{
-                    &prototype,
-#ifndef PROTOBUF_MESSAGE_GLOBALS
-                    &_table_.header,
-#else
-                    tc_table,
-#endif
-                    $is_initialized$,
-                    &$Msg$::MergeImpl,
-                    $superclass$::GetNewImpl<$Msg$>(),
+          constexpr auto $Msg$::_Internal::GenerateClassData() {
+            return $pbi$::ClassData{
+                $is_initialized$,
+                &$Msg$::MergeImpl,
+                Super_::GetNewImpl<$Msg$>(),
 #if defined(PROTOBUF_CUSTOM_VTABLE)
-                    &$Msg$::SharedDtor,
-                    $custom_vtable_methods$,
+                &$Msg$::SharedDtor,
+                $custom_vtable_methods$,
 #endif  // PROTOBUF_CUSTOM_VTABLE
-                    PROTOBUF_FIELD_OFFSET($Msg$, $cached_size$),
-                    false,
-                },
-#ifdef PROTOBUF_MESSAGE_GLOBALS
+                PROTOBUF_FIELD_OFFSET($Msg$, $cached_size$),
                 &file_reflection_data[$index_in_file_messages$],
-#else   // !PROTOBUF_MESSAGE_GLOBALS
-                &::_pbi::kDescriptorMethods,
-                &$desc_table$,
-                $tracker_on_get_metadata$,
-#endif  // PROTOBUF_MESSAGE_GLOBALS
             };
           }
         )cc");
@@ -3965,27 +3913,16 @@ void MessageGenerator::GenerateInternalGenerateClassData(io::Printer* p) {
             {"custom_vtable_methods", custom_vtable_methods},
         },
         R"cc(
-          constexpr auto $Msg$::InternalGenerateClassData_(
-              const MessageLite& prototype,
-              const $pbi$::TcParseTableBase* tc_table) {
-            return $pbi$::ClassDataLite{
-                {
-                    &prototype,
-#ifndef PROTOBUF_MESSAGE_GLOBALS
-                    &_table_.header,
-#else
-                    tc_table,
-#endif
-                    $is_initialized$,
-                    &$Msg$::MergeImpl,
-                    $superclass$::GetNewImpl<$Msg$>(),
+          constexpr auto $Msg$::_Internal::GenerateClassData() {
+            return $pbi$::ClassData{
+                $is_initialized$,
+                &$Msg$::MergeImpl,
+                Super_::GetNewImpl<$Msg$>(),
 #if defined(PROTOBUF_CUSTOM_VTABLE)
-                    &$Msg$::SharedDtor,
-                    $custom_vtable_methods$,
+                &$Msg$::SharedDtor,
+                $custom_vtable_methods$,
 #endif  // PROTOBUF_CUSTOM_VTABLE
-                    PROTOBUF_FIELD_OFFSET($Msg$, $cached_size$),
-                    true,
-                },
+                PROTOBUF_FIELD_OFFSET($Msg$, $cached_size$),
                 "$full_name$",
             };
           }
@@ -3994,6 +3931,12 @@ void MessageGenerator::GenerateInternalGenerateClassData(io::Printer* p) {
 }
 
 void MessageGenerator::GenerateClassData(io::Printer* p) {
+  // This function needs to be marked as weak to avoid significantly slowing
+  // down compilation times.  This breaks up LLVM's SCC in the .pb.cc
+  // translation units. Large translation units see a reduction of roughly 50%
+  // of walltime for optimized builds.  Without the weak attribute all the
+  // messages in the file, including all the vtables and everything they use
+  // become part of the same SCC.
   if (HasDescriptorMethods(descriptor_->file(), options_)) {
     const auto pin_weak_descriptor = [&] {
       if (!UsingImplicitWeakDescriptor(descriptor_->file(), options_)) return;
@@ -4023,35 +3966,14 @@ void MessageGenerator::GenerateClassData(io::Printer* p) {
               {"pin_weak_descriptor", pin_weak_descriptor},
           },
           R"cc(
-#ifndef PROTOBUF_MESSAGE_GLOBALS
-            PROTOBUF_CONSTINIT PROTOBUF_ATTRIBUTE_INIT_PRIORITY1 const
-                $pbi$::ClassDataFull $Msg$_class_data_ =
-                    $Msg$::InternalGenerateClassData_($globals$._default);
-
-            //~ This function needs to be marked as weak to avoid significantly
-            //~ slowing down compilation times.  This breaks up LLVM's SCC
-            //~ in the .pb.cc translation units. Large translation units see a
-            //~ reduction of roughly 50% of walltime for optimized builds.
-            //~ Without the weak attribute all the messages in the file,
-            // including ~ all the vtables and everything they use become part
-            // of the same ~ SCC.
-            PROTOBUF_ATTRIBUTE_WEAK const $pbi$::ClassData* $nonnull$
-            $Msg$::GetClassData() const {
-              $pin_weak_descriptor$;
-              $pbi$::PrefetchToLocalCache(&$Msg$_class_data_);
-              $pbi$::PrefetchToLocalCache($Msg$_class_data_.tc_table);
-              return $Msg$_class_data_.base();
-            }
-#else
             PROTOBUF_ATTRIBUTE_WEAK const $pbi$::ClassData* $nonnull$
             $Msg$::GetClassData() const {
               $pin_weak_descriptor$;
               $pbi$::PrefetchToLocalCache(&$globals$);
               $pbi$::PrefetchToLocalCache(
                   $pbi$::MessageGlobalsBase::ToParseTableBase(&$globals$));
-              return $globals$.GetClassData();
+              return &$globals$.class_data;
             }
-#endif  // !PROTOBUF_MESSAGE_GLOBALS
           )cc");
     } else {
       p->Emit(
@@ -4059,112 +3981,73 @@ void MessageGenerator::GenerateClassData(io::Printer* p) {
               {"pin_weak_descriptor", pin_weak_descriptor},
           },
           R"cc(
-#ifndef PROTOBUF_MESSAGE_GLOBALS
-            PROTOBUF_CONSTINIT PROTOBUF_ATTRIBUTE_INIT_PRIORITY1 const
-                $pbi$::ClassDataFull $Msg$_class_data_ =
-                    $Msg$::InternalGenerateClassData_($globals$._default);
-
-            //~ This function needs to be marked as weak to avoid significantly
-            //~ slowing down compilation times.  This breaks up LLVM's SCC
-            //~ in the .pb.cc translation units. Large translation units see a
-            //~ reduction of roughly 50% of walltime for optimized builds.
-            //~ Without the weak attribute all the messages in the file,
-            //~ including all the vtables and everything they use become part
-            //~ of the same SCC.
-            PROTOBUF_ATTRIBUTE_WEAK const $pbi$::ClassData* $nonnull$
-            $Msg$::GetClassData() const {
-              $pin_weak_descriptor$;
-              $pbi$::PrefetchToLocalCache(&$Msg$_class_data_);
-              $pbi$::PrefetchToLocalCache($Msg$_class_data_.tc_table);
-              return $Msg$_class_data_.base();
-            }
-#else
             PROTOBUF_ATTRIBUTE_WEAK const $pbi$::ClassData* $nonnull$
             $Msg$::GetClassData() const {
               $pin_weak_descriptor$;
               $pbi$::PrefetchToLocalCache(&$globals$);
               $pbi$::PrefetchToLocalCache(
                   $pbi$::MessageGlobalsBase::ToParseTableBase(&$globals$));
-              return $globals$.GetClassData();
+              return &$globals$.class_data;
             }
-#endif  // !PROTOBUF_MESSAGE_GLOBALS
           )cc");
     }
   } else {
     p->Emit(
         R"cc(
-#ifndef PROTOBUF_MESSAGE_GLOBALS
-          PROTOBUF_CONSTINIT
-          PROTOBUF_ATTRIBUTE_INIT_PRIORITY1
-          const $pbi$::ClassDataLite $Msg$_class_data_ =
-              $Msg$::InternalGenerateClassData_($globals$._default);
-
-          //~ This function needs to be marked as weak to avoid significantly
-          //~ slowing down compilation times.  This breaks up LLVM's SCC
-          //~ in the .pb.cc translation units. Large translation units see a
-          //~ reduction of roughly 50% of walltime for optimized builds.
-          //~ Without the weak attribute all the messages in the file, including
-          //~ all the vtables and everything they use become part of the same
-          //~ SCC.
           PROTOBUF_ATTRIBUTE_WEAK const $pbi$::ClassData* $nonnull$
           $Msg$::GetClassData() const {
-            return $Msg$_class_data_.base();
+            return &$globals$.class_data;
           }
-#else
-          PROTOBUF_ATTRIBUTE_WEAK const $pbi$::ClassData* $nonnull$
-          $Msg$::GetClassData() const {
-            return $globals$.GetClassData();
-          }
-#endif  // !PROTOBUF_MESSAGE_GLOBALS
         )cc");
   }
 }
 
-bool MessageGenerator::RequiresArena(GeneratorFunction function) const {
+bool MessageGenerator::RequiresArena(GeneratorFunction function,
+                                     bool is_split) const {
   for (const FieldDescriptor* field : internal::FieldRange(descriptor_)) {
-    if (field_generators_.get(field).RequiresArena(function)) {
+    auto& gen = field_generators_.get(field);
+    if (gen.should_split() == is_split && gen.RequiresArena(function)) {
       return true;
     }
   }
-  if (descriptor_->extension_range_count() > 0) {
+  if (!is_split && descriptor_->extension_range_count() > 0) {
     return true;
   }
   return false;
 }
 
-void MessageGenerator::GenerateClassSpecificMergeImpl(io::Printer* p) {
-  if (HasSimpleBaseClass(descriptor_, options_)) return;
-
+bool MessageGenerator::EmitMergeChunks(io::Printer* p, bool is_split) {
+  const auto prepare_split = [&] {
+    if (is_split) {
+      p->Emit(R"cc(
+        this_.PrepareSplitMessageForWrite();
+      )cc");
+    }
+  };
   // cached_has_word_index maintains that:
   //   cached_has_bits = from._has_bits_[cached_has_word_index]
   // for cached_has_word_index >= 0
   int cached_has_word_index = -1;
   auto emit_merge_chunk = [&](const std::vector<const FieldDescriptor*>&
                                   fields) {
-    const bool cache_has_bits = HasByteIndex(fields.front()) != kNoHasbit;
-    const bool check_has_byte = cache_has_bits && fields.size() > 1 &&
-                                !IsLikelyPresent(fields.back(), options_);
+    const absl::optional<int> has_word_index =
+        field_layout_.GetHasWordIndex(fields.front());
+    const bool cache_has_bits = has_word_index.has_value();
+    const bool check_has_word = cache_has_bits && fields.size() > 1;
 
-    DebugAssertUniformLikelyPresence(fields, options_);
-
-    if (cache_has_bits &&
-        cached_has_word_index != HasWordIndex(fields.front())) {
-      cached_has_word_index = HasWordIndex(fields.front());
+    if (cache_has_bits && cached_has_word_index != has_word_index.value()) {
+      cached_has_word_index = has_word_index.value();
       p->Emit({{"cached_has_word_index", cached_has_word_index}},
               R"cc(
                 cached_has_bits = from.$has_bits$[$cached_has_word_index$];
               )cc");
     }
 
-    if (check_has_byte) {
+    if (check_has_word) {
       // Emit an if() that will let us skip the whole chunk if none are set.
-      uint32_t chunk_mask = GenChunkMask(fields, has_bit_indices_);
+      uint32_t chunk_mask = GenChunkMask(fields, field_layout_);
 
-      // Check (up to) 8 has_bits at a time if we have more than one field in
-      // this chunk.  Due to field layout ordering, we may check
-      // _has_bits_[last_chunk * 8 / 32] multiple times.
-      ABSL_DCHECK_LE(2, popcnt(chunk_mask));
-      ABSL_DCHECK_GE(8, popcnt(chunk_mask));
+      ABSL_DCHECK_GE(absl::popcount(chunk_mask), 2);
 
       p->Emit({{"condition", GenerateConditionMaybeWithProbabilityForGroup(
                                  chunk_mask, fields, options_)}},
@@ -4178,19 +4061,29 @@ void MessageGenerator::GenerateClassSpecificMergeImpl(io::Printer* p) {
     for (const auto* field : fields) {
       const auto& generator = field_generators_.get(field);
 
+      auto field_vars = p->WithVars(FieldVars(field, options_));
+
       if (!field->is_required() && !HasHasbit(field, options_)) {
         // Merge semantics without true field presence: primitive fields are
         // merged only if non-zero (numeric) or non-empty (string).
         MayEmitMutableIfNonDefaultCheck(
-            p, "from.", field, ShouldSplit(field, options_), options_,
-            /*emit_body=*/[&]() { generator.GenerateMergingCode(p); },
+            p, "from.", field, is_split, options_,
+            /*emit_body=*/
+            [&]() {
+              prepare_split();
+              generator.GenerateMergingCode(p);
+            },
             /*with_enclosing_braces_always=*/true);
-      } else if (field->options().weak() ||
-                 cached_has_word_index != HasWordIndex(field)) {
+      } else if (cached_has_word_index !=
+                 field_layout_.GetHasWordIndex(field).value()) {
         // Check hasbit, not using cached bits.
         auto v = p->WithVars(HasBitVars(field));
         p->Emit(
-            {{"merge_field", [&] { generator.GenerateMergingCode(p); }}},
+            {{"merge_field",
+              [&] {
+                prepare_split();
+                generator.GenerateMergingCode(p);
+              }}},
             R"cc(
               if (CheckHasBit(from.$has_bits$[$has_array_index$], $has_mask$)) {
                 $merge_field$;
@@ -4199,26 +4092,27 @@ void MessageGenerator::GenerateClassSpecificMergeImpl(io::Printer* p) {
       } else {
         // Check hasbit, using cached bits.
         ABSL_CHECK(HasHasbit(field, options_));
-        int has_bit_index = has_bit_indices_[field->index()];
+        int has_bit_index = field_layout_.GetHasBitIndex(field).value();
 
         p->Emit(
             {{"condition", GenerateConditionMaybeWithProbabilityForField(
                                has_bit_index, field, options_)},
              {"merge_field",
               [&] {
+                prepare_split();
                 if (GetFieldHasbitMode(field, options_) ==
                     HasbitMode::kHintHasbit) {
                   // Merge semantics without true field presence: primitive
                   // fields are merged only if non-zero (numeric) or
                   // non-empty (string).
                   MayEmitMutableIfNonDefaultCheck(
-                      p, "from.", field, ShouldSplit(field, options_), options_,
+                      p, "from.", field, is_split, options_,
                       /*emit_body=*/[&]() { generator.GenerateMergingCode(p); },
                       /*with_enclosing_braces_always=*/false);
                 } else {
                   ABSL_DCHECK(GetFieldHasbitMode(field, options_) ==
                               HasbitMode::kTrueHasbit);
-                  if (check_has_byte && IsPOD(field)) {
+                  if (check_has_word && IsPOD(field)) {
                     generator.GenerateCopyConstructorCode(p);
                   } else {
                     generator.GenerateMergingCode(p);
@@ -4233,13 +4127,54 @@ void MessageGenerator::GenerateClassSpecificMergeImpl(io::Printer* p) {
       }
     }
 
-    if (check_has_byte) {
+    if (check_has_word) {
       p->Outdent();
       p->Emit(R"cc(
         }
       )cc");
     }
   };
+
+  std::vector<FieldChunk> chunks = CollectFields(
+      field_layout_.optimized_order(), options_,
+      [&](const FieldDescriptor* a, const FieldDescriptor* b) -> bool {
+        return field_layout_.GetHasWordIndex(a) ==
+               field_layout_.GetHasWordIndex(b);
+      },
+      [&](const auto* f) { return ShouldSplit(f, options_) == is_split; });
+  chunks = PartitionToMinimizeExpectedBranches(std::move(chunks), options_);
+
+  auto it = chunks.begin();
+  auto end = chunks.end();
+  while (it != end) {
+    auto next = FindNextUnequalChunk(it, end, MayGroupChunksForHaswordsCheck);
+    bool has_haswords_check = MaybeEmitHaswordsCheck(
+        it, next, options_, field_layout_, cached_has_word_index, "from.", p);
+
+    while (it != next) {
+      emit_merge_chunk(it->fields);
+      ++it;
+    }
+
+    if (has_haswords_check) {
+      p->Outdent();
+      p->Emit(R"cc(
+        }
+      )cc");
+
+      // Reset here as it may have been updated in just closed if
+      // statement.
+      cached_has_word_index = -1;
+    }
+  }
+
+  return cached_has_word_index >= 0;
+}
+
+void MessageGenerator::GenerateClassSpecificMergeImpl(io::Printer* p) {
+  if (HasSimpleBaseClass(descriptor_, options_)) return;
+
+  bool cached_has_word_index_was_populated = false;
 
   // Generate the class-specific MergeFrom, which avoids the ABSL_CHECK and
   // cast.
@@ -4248,71 +4183,39 @@ void MessageGenerator::GenerateClassSpecificMergeImpl(io::Printer* p) {
         [&] { GenerateCheckHasBitConsistency(p, "from."); }},
        {"get_arena",
         [&] {
-          if (RequiresArena(GeneratorFunction::kMergeFrom)) {
+          if (RequiresArena(GeneratorFunction::kMergeFrom,
+                            /* is_split= */ false)) {
             p->Emit(R"cc(
-              $pb$::Arena* arena = _this->GetArena();
+              $pb$::Arena* arena = this_.GetArena();
             )cc");
-          }
-        }},
-       {"maybe_prepare_split_message_for_write",
-        [&] {
-          if (ShouldSplit(descriptor_, options_)) {
-            p->Emit(
-                R"cc(
-                  if (ABSL_PREDICT_FALSE(!from.IsSplitMessageDefault())) {
-                    _this->PrepareSplitMessageForWrite();
-                  }
-                )cc");
           }
         }},
        {"merge_fields",
         [&] {
-          std::vector<FieldChunk> chunks = CollectFields(
-              optimized_order_, options_,
-              [&](const FieldDescriptor* a, const FieldDescriptor* b) -> bool {
-                return HasByteIndex(a) == HasByteIndex(b) &&
-                       IsLikelyPresent(a, options_) ==
-                           IsLikelyPresent(b, options_) &&
-                       ShouldSplit(a, options_) == ShouldSplit(b, options_);
-              });
-
-          auto it = chunks.begin();
-          auto end = chunks.end();
-          while (it != end) {
-            auto next =
-                FindNextUnequalChunk(it, end, MayGroupChunksForHaswordsCheck);
-            bool has_haswords_check =
-                MaybeEmitHaswordsCheck(it, next, options_, has_bit_indices_,
-                                       cached_has_word_index, "from.", p);
-
-            while (it != next) {
-              emit_merge_chunk(it->fields);
-              ++it;
+          cached_has_word_index_was_populated =
+              EmitMergeChunks(p, /* is_split= */ false);
+        }},
+       {"merge_split",
+        [&] {
+          if (!ShouldSplit(descriptor_, options_)) return;
+          p->Emit(R"cc(
+            if (ABSL_PREDICT_FALSE(!from.IsSplitMessageDefault())) {
+              _Internal::MergeSplit(this_, from);
             }
-
-            if (has_haswords_check) {
-              p->Outdent();
-              p->Emit(R"cc(
-                }
-              )cc");
-
-              // Reset here as it may have been updated in just closed if
-              // statement.
-              cached_has_word_index = -1;
-            }
-          }
+          )cc");
         }},
        {"merge_hasbits",
         [&] {
-          if (HasBitsSize() == 1) {
+          if (field_layout_.HasBitsSize() == 1 &&
+              cached_has_word_index_was_populated) {
             // Optimization to avoid a load. Assuming that most messages have
             // fewer than 32 fields, this seems useful.
             p->Emit(R"cc(
-              _this->$has_bits$[0] |= cached_has_bits;
+              this_.$has_bits$[0] |= cached_has_bits;
             )cc");
-          } else if (HasBitsSize() > 1) {
+          } else if (field_layout_.HasBitsSize() >= 1) {
             p->Emit(R"cc(
-              _this->$has_bits$.Or(from.$has_bits$);
+              this_.$has_bits$.Or(from.$has_bits$);
             )cc");
           }
         }},
@@ -4346,13 +4249,13 @@ void MessageGenerator::GenerateClassSpecificMergeImpl(io::Printer* p) {
                 R"cc(
                   if (const uint32_t oneof_from_case =
                           from.$oneof_case$[$index$]) {
-                    const uint32_t oneof_to_case = _this->$oneof_case$[$index$];
+                    const uint32_t oneof_to_case = this_.$oneof_case$[$index$];
                     const bool oneof_needs_init = oneof_to_case != oneof_from_case;
                     if (oneof_needs_init) {
                       if (oneof_to_case != 0) {
-                        _this->clear_$name$();
+                        this_.clear_$name$();
                       }
-                      _this->$oneof_case$[$index$] = oneof_from_case;
+                      this_.$oneof_case$[$index$] = oneof_from_case;
                     }
 
                     switch (oneof_from_case) {
@@ -4364,45 +4267,38 @@ void MessageGenerator::GenerateClassSpecificMergeImpl(io::Printer* p) {
                 )cc");
           }
         }},
-       {"merge_weak_fields",
-        [&] {
-          if (num_weak_fields_) {
-            p->Emit(R"cc(
-              _this->$weak_field_map$.MergeFrom(from.$weak_field_map$);
-            )cc");
-          }
-        }},
+
        {"merge_extensions",
         [&] {
           // Merging of extensions and unknown fields is done last, to maximize
           // the opportunity for tail calls.
           if (descriptor_->extension_range_count() > 0) {
             p->Emit(R"cc(
-              _this->$extensions$.MergeFrom(arena, &default_instance(),
-                                            from.$extensions$, from.GetArena());
+              this_.$extensions$.MergeFrom(arena, &default_instance(),
+                                           from.$extensions$, from.GetArena());
             )cc");
           }
         }}},
       R"cc(
         void $Msg$::MergeImpl($pb$::MessageLite& to_msg,
                               const $pb$::MessageLite& from_msg) {
-          $WeakDescriptorSelfPin$ auto* const _this = static_cast<$Msg$*>(&to_msg);
+          $WeakDescriptorSelfPin$;
+          $Msg$& this_ = static_cast<$Msg$&>(to_msg);
           auto& from = static_cast<const $Msg$&>(from_msg);
           $has_bit_consistency$;
           $get_arena$;
           $annotate_mergefrom$;
           // @@protoc_insertion_point(class_specific_merge_from_start:$full_name$)
-          $DCHK$_NE(&from, _this);
+          $DCHK$_NE(&from, &this_);
           $uint32$ cached_has_bits = 0;
           (void)cached_has_bits;
 
-          $maybe_prepare_split_message_for_write$;
           $merge_fields$;
+          $merge_split$;
           $merge_hasbits$;
           $merge_oneof$;
-          $merge_weak_fields$;
           $merge_extensions$;
-          _this->_internal_metadata_.MergeFrom<$unknown_fields_type$>(
+          this_._internal_metadata_.MergeFrom<$unknown_fields_type$>(
               from._internal_metadata_);
         }
       )cc");
@@ -4525,16 +4421,10 @@ void MessageGenerator::GenerateSerializeOneField(io::Printer* p,
     field_generators_.get(field).GenerateSerializeWithCachedSizesToArray(p);
   };
 
-  if (field->options().weak()) {
-    emit_body();
-    p->Emit("\n");
-    return;
-  }
-
   PrintFieldComment(Formatter{p}, field, options_);
   if (HasHasbit(field, options_)) {
-    int has_bit_index = HasBitIndex(field);
-    int has_word_index = has_bit_index / 32;
+    int has_bit_index = field_layout_.GetHasBitIndex(field).value();
+    int has_word_index = field_layout_.GetHasWordIndex(field).value();
     bool use_cached_has_bits = cached_has_bits_index == has_word_index;
     p->Emit(
         {
@@ -4591,17 +4481,11 @@ void MessageGenerator::GenerateSerializeWithCachedSizesToArray(io::Printer* p) {
   if (descriptor_->options().message_set_wire_format()) {
     // Special-case MessageSet.
     p->Emit(R"cc(
-#if defined(PROTOBUF_CUSTOM_VTABLE)
-      $uint8$* $nonnull$ $Msg$::_InternalSerialize(
-          const $pb$::MessageLite& base, $uint8$* $nonnull$ target,
+      PROTOBUF_NO_CUSTOM_VTABLE_INLINE
+      $uint8$* $nullable$ $Msg$::_InternalSerialize(
+          const $pb$::MessageLite& base, $uint8$* $nullable$ target,
           $pb$::io::EpsCopyOutputStream* $nonnull$ stream) {
         const $Msg$& this_ = static_cast<const $Msg$&>(base);
-#else   // PROTOBUF_CUSTOM_VTABLE
-      $uint8$* $nonnull$ $Msg$::_InternalSerialize(
-          $uint8$* $nonnull$ target,
-          $pb$::io::EpsCopyOutputStream* $nonnull$ stream) const {
-        const $Msg$& this_ = *this;
-#endif  // PROTOBUF_CUSTOM_VTABLE
         $annotate_serialize$ target =
             this_.$extensions$
                 .InternalSerializeMessageSetWithCachedSizesToArray(
@@ -4610,6 +4494,13 @@ void MessageGenerator::GenerateSerializeWithCachedSizesToArray(io::Printer* p) {
             this_.$unknown_fields$, target, stream);
         return target;
       }
+#if !defined(PROTOBUF_CUSTOM_VTABLE)
+      $uint8$* $nullable$ $Msg$::_InternalSerialize(
+          $uint8$* $nullable$ target,
+          $pb$::io::EpsCopyOutputStream* $nonnull$ stream) const {
+        return _InternalSerialize(*this, target, stream);
+      }
+#endif  // !PROTOBUF_CUSTOM_VTABLE
     )cc");
     return;
   }
@@ -4636,17 +4527,11 @@ void MessageGenerator::GenerateSerializeWithCachedSizesToArray(io::Printer* p) {
            }},
       },
       R"cc(
-#if defined(PROTOBUF_CUSTOM_VTABLE)
-        $uint8$* $nonnull$ $Msg$::_InternalSerialize(
-            const $pb$::MessageLite& base, $uint8$* $nonnull$ target,
+        PROTOBUF_NO_CUSTOM_VTABLE_INLINE
+        $uint8$* $nullable$ $Msg$::_InternalSerialize(
+            const $pb$::MessageLite& base, $uint8$* $nullable$ target,
             $pb$::io::EpsCopyOutputStream* $nonnull$ stream) {
           const $Msg$& this_ = static_cast<const $Msg$&>(base);
-#else   // PROTOBUF_CUSTOM_VTABLE
-        $uint8$* $nonnull$ $Msg$::_InternalSerialize(
-            $uint8$* $nonnull$ target,
-            $pb$::io::EpsCopyOutputStream* $nonnull$ stream) const {
-          const $Msg$& this_ = *this;
-#endif  // PROTOBUF_CUSTOM_VTABLE
           $annotate_serialize$;
           $has_bit_consistency$;
           // @@protoc_insertion_point(serialize_to_array_start:$full_name$)
@@ -4654,198 +4539,266 @@ void MessageGenerator::GenerateSerializeWithCachedSizesToArray(io::Printer* p) {
           // @@protoc_insertion_point(serialize_to_array_end:$full_name$)
           return target;
         }
+#if !defined(PROTOBUF_CUSTOM_VTABLE)
+        $uint8$* $nullable$ $Msg$::_InternalSerialize(
+            $uint8$* $nullable$ target,
+            $pb$::io::EpsCopyOutputStream* $nonnull$ stream) const {
+          return _InternalSerialize(*this, target, stream);
+        }
+#endif  // !PROTOBUF_CUSTOM_VTABLE
       )cc");
 }
 
-void MessageGenerator::GenerateSerializeWithCachedSizesBody(io::Printer* p) {
-  if (HasSimpleBaseClass(descriptor_, options_)) return;
-  // If there are multiple fields in a row from the same oneof then we
-  // coalesce them and emit a switch statement.  This is more efficient
-  // because it lets the C++ compiler know this is a "at most one can happen"
-  // situation. If we emitted "if (has_x()) ...; if (has_y()) ..." the C++
-  // compiler's emitted code might check has_y() even when has_x() is true.
-  class LazySerializerEmitter {
-   public:
-    LazySerializerEmitter(MessageGenerator* mg, io::Printer* p,
-                          const Options& options)
-        : mg_(mg), p_(p), options_(options), cached_has_bit_index_(kNoHasbit) {}
+namespace {
 
-    ~LazySerializerEmitter() { Flush(); }
+struct ExtensionRangeChunk {
+  int start;
+  int end;
+};
 
-    // If conditions allow, try to accumulate a run of fields from the same
-    // oneof, and handle them at the next Flush().
-    void Emit(const FieldDescriptor* field) {
-      if (!field->has_presence() || MustFlush(field)) {
-        Flush();
-      }
-      if (field->real_containing_oneof()) {
-        v_.push_back(field);
-      } else {
-        // TODO: Defer non-oneof fields similarly to oneof fields.
-        if (HasHasbit(field, options_)) {
-          // We speculatively load the entire _has_bits_[index] contents, even
-          // if it is for only one field.  Deferring non-oneof emitting would
-          // allow us to determine whether this is going to be useful.
-          int has_bit_index = mg_->has_bit_indices_[field->index()];
-          if (cached_has_bit_index_ != has_bit_index / 32) {
-            // Reload.
-            int new_index = has_bit_index / 32;
-            p_->Emit({{"index", new_index}},
-                     R"cc(
-                       cached_has_bits = this_._impl_._has_bits_[$index$];
-                     )cc");
-            cached_has_bit_index_ = new_index;
-          }
-        }
+struct OneofChunk {
+  std::vector<const FieldDescriptor*> fields;
+};
 
-        mg_->GenerateSerializeOneField(p_, field, cached_has_bit_index_);
-      }
+struct SerializeFieldChunk {
+  bool should_split;
+  absl::optional<int> hasword_index;
+  std::vector<const FieldDescriptor*> fields;
+};
+
+using SerializeChunk =
+    std::variant<SerializeFieldChunk, OneofChunk, ExtensionRangeChunk>;
+
+bool TryMergeChunks(SerializeFieldChunk* to, const SerializeFieldChunk& from) {
+  if (to->should_split != from.should_split ||
+      to->hasword_index != from.hasword_index) {
+    return false;
+  }
+  absl::c_copy(from.fields, std::back_inserter(to->fields));
+  return true;
+}
+
+bool TryMergeChunks(OneofChunk* to, const OneofChunk& from) {
+  if (to->fields.front()->containing_oneof() !=
+      from.fields.front()->containing_oneof()) {
+    return false;
+  }
+  absl::c_copy(from.fields, std::back_inserter(to->fields));
+  return true;
+}
+
+bool TryMergeChunks(ExtensionRangeChunk* to, const ExtensionRangeChunk& from) {
+  to->start = std::min(to->start, from.start);
+  to->end = std::max(to->end, from.end);
+  return true;
+}
+
+template <typename Chunk>
+void TryAppendToBack(std::vector<SerializeChunk>& chunks, Chunk chunk) {
+  if (!chunks.empty()) {
+    auto* back = std::get_if<Chunk>(&chunks.back());
+    if (back != nullptr && TryMergeChunks(back, chunk)) {
+      return;
     }
+  }
+  chunks.push_back(std::move(chunk));
+}
 
-    void EmitIfNotNull(const FieldDescriptor* field) {
-      if (field != nullptr) {
-        Emit(field);
-      }
+std::vector<SerializeChunk> CollectMaximalSerializeChunks(
+    const Descriptor* descriptor, const FieldLayout& field_layout,
+    const Options& options) {
+  std::vector<const FieldDescriptor*> ordered_fields =
+      SortFieldsByNumber(descriptor);
+  std::vector<const Descriptor::ExtensionRange*> sorted_extensions =
+      SortExtensionRanges(descriptor);
+
+  std::vector<SerializeChunk> chunks;
+
+  auto add_field = [&](const FieldDescriptor* field) {
+    if (field->real_containing_oneof() != nullptr && field->has_presence()) {
+      // If there are multiple fields in a row from the same oneof then we
+      // coalesce them and emit a switch statement.  This is more efficient
+      // because it lets the C++ compiler know this is a "at most one can
+      // happen" situation. If we emitted "if (has_x()) ...; if (has_y()) ..."
+      // the C++ compiler's emitted code might check has_y() even when has_x()
+      // is true.
+      TryAppendToBack(chunks, OneofChunk{{field}});
+    } else {
+      TryAppendToBack(chunks, SerializeFieldChunk{
+                                  /*should_split=*/ShouldSplit(field, options),
+                                  /*hasword_index=*/
+                                  field_layout.GetHasWordIndex(field),
+                                  /*fields=*/{field},
+                              });
     }
-
-    void Flush() {
-      if (!v_.empty()) {
-        mg_->GenerateSerializeOneofFields(p_, v_);
-        v_.clear();
-      }
-    }
-
-   private:
-    // If we have multiple fields in v_ then they all must be from the same
-    // oneof.  Would adding field to v_ break that invariant?
-    bool MustFlush(const FieldDescriptor* field) {
-      return !v_.empty() &&
-             v_[0]->containing_oneof() != field->containing_oneof();
-    }
-
-    MessageGenerator* mg_;
-    io::Printer* p_;
-    const Options& options_;
-    std::vector<const FieldDescriptor*> v_;
-
-    // cached_has_bit_index_ maintains that:
-    //   cached_has_bits = from._has_bits_[cached_has_bit_index_]
-    // for cached_has_bit_index_ >= 0
-    int cached_has_bit_index_;
   };
 
-  class LazyExtensionRangeEmitter {
-   public:
-    LazyExtensionRangeEmitter(MessageGenerator* mg, io::Printer* p)
-        : mg_(mg), p_(p) {}
+  auto add_extension = [&](const Descriptor::ExtensionRange* range) {
+    TryAppendToBack(chunks, ExtensionRangeChunk{range->start_number(),
+                                                range->end_number()});
+  };
 
-    void AddToRange(const Descriptor::ExtensionRange* range) {
-      if (!has_current_range_) {
-        min_start_ = range->start_number();
-        max_end_ = range->end_number();
-        has_current_range_ = true;
+  auto field_it = ordered_fields.begin();
+  auto ext_it = sorted_extensions.begin();
+  while (field_it != ordered_fields.end() ||
+         ext_it != sorted_extensions.end()) {
+    if (ext_it == sorted_extensions.end() ||
+        (field_it != ordered_fields.end() &&
+         (*field_it)->number() < (*ext_it)->start_number())) {
+      add_field(*field_it++);
+    } else {
+      add_extension(*ext_it++);
+    }
+  }
+
+  return chunks;
+}
+
+SerializeFieldChunk ChunkWithFields(
+    const SerializeFieldChunk& chunk,
+    std::vector<const FieldDescriptor*> fields) {
+  return SerializeFieldChunk{chunk.should_split, chunk.hasword_index,
+                             std::move(fields)};
+}
+
+const SerializeFieldChunk* GetPartitionableChunk(const SerializeChunk& chunk) {
+  const auto* field_chunk = std::get_if<SerializeFieldChunk>(&chunk);
+  if (field_chunk != nullptr && field_chunk->hasword_index.has_value()) {
+    return field_chunk;
+  }
+  return nullptr;
+}
+}  // namespace
+
+void MessageGenerator::GenerateSerializeWithCachedSizesBody(io::Printer* p) {
+  class SerializeEmitter {
+   public:
+    SerializeEmitter(MessageGenerator* mg, io::Printer* p,
+                     bool is_single_extension_range)
+        : mg_(mg),
+          p_(p),
+          is_single_extension_range_(is_single_extension_range) {}
+
+    ~SerializeEmitter() { CloseSplit(); }
+
+    void OpenSplit() {
+      if (is_split_open_) return;
+      is_split_open_ = true;
+      p_->Emit(R"cc(
+        if (ABSL_PREDICT_FALSE(serialize_split_fields)) {
+      )cc");
+      p_->Indent();
+    }
+
+    void CloseSplit() {
+      if (!is_split_open_) return;
+      is_split_open_ = false;
+      p_->Outdent();
+      p_->Emit(R"cc(
+        }
+      )cc");
+      // The split block is conditional so we might or might not have changed
+      // the index. Just forget it.
+      cached_has_bit_index_ = kNoHasbit;
+    }
+
+    void operator()(const SerializeFieldChunk& fields_chunk) {
+      if (fields_chunk.should_split) {
+        OpenSplit();
       } else {
-        min_start_ = std::min(min_start_, range->start_number());
-        max_end_ = std::max(max_end_, range->end_number());
+        CloseSplit();
+      }
+
+      absl::optional<int> hasword_index = fields_chunk.hasword_index;
+      // We speculatively load the entire _has_bits_[index] contents, even
+      // if it is for only one field.
+      if (hasword_index.has_value() &&
+          cached_has_bit_index_ != *hasword_index) {
+        cached_has_bit_index_ = *hasword_index;
+        p_->Emit({{"index", cached_has_bit_index_}},
+                 R"cc(
+                   cached_has_bits = this_._impl_._has_bits_[$index$];
+                 )cc");
+      }
+
+      auto generate_serialize_fields = [&] {
+        for (const auto* field : fields_chunk.fields) {
+          mg_->GenerateSerializeOneField(p_, field, cached_has_bit_index_);
+        }
+      };
+
+      if (fields_chunk.fields.size() > 1 && hasword_index.has_value()) {
+        uint32_t chunk_mask =
+            GenChunkMask(fields_chunk.fields, mg_->field_layout_);
+        p_->Emit(
+            {
+                {"cond", GenerateConditionMaybeWithProbabilityForGroup(
+                             chunk_mask, fields_chunk.fields, mg_->options_)},
+                {"body", generate_serialize_fields},
+            },
+            R"cc(
+              if ($cond$) {
+                $body$;
+              }
+            )cc");
+      } else {
+        generate_serialize_fields();
       }
     }
 
-    void Flush(bool is_last_range) {
-      if (!has_current_range_) {
-        return;
-      }
-      has_current_range_ = false;
-      ++range_count_;
-      if (is_last_range && range_count_ == 1) {
+    void operator()(const OneofChunk& oneof_chunk) {
+      CloseSplit();
+      mg_->GenerateSerializeOneofFields(p_, oneof_chunk.fields);
+    }
+
+    void operator()(const ExtensionRangeChunk& ext_chunk) {
+      CloseSplit();
+      if (is_single_extension_range_) {
         mg_->GenerateSerializeAllExtensions(p_);
       } else {
-        mg_->GenerateSerializeOneExtensionRange(p_, min_start_, max_end_);
+        mg_->GenerateSerializeOneExtensionRange(p_, ext_chunk.start,
+                                                ext_chunk.end);
       }
     }
 
    private:
     MessageGenerator* mg_;
     io::Printer* p_;
-    int range_count_ = 0;
-    bool has_current_range_ = false;
-    int min_start_ = 0;
-    int max_end_ = 0;
+    bool is_single_extension_range_;
+    bool is_split_open_ = false;
+
+    // cached_has_bit_index_ maintains that:
+    //   cached_has_bits = this_._impl_._has_bits_[cached_has_bit_index_]
+    // for cached_has_bit_index_ >= 0
+    int cached_has_bit_index_ = kNoHasbit;
   };
 
-  // We need to track the largest weak field, because weak fields are serialized
-  // differently than normal fields.  The WeakFieldMap::FieldWriter will
-  // serialize all weak fields that are ordinally between the last serialized
-  // weak field and the current field.  In order to guarantee that all weak
-  // fields are serialized, we need to make sure to emit the code to serialize
-  // the largest weak field present at some point.
-  class LargestWeakFieldHolder {
-   public:
-    const FieldDescriptor* Release() {
-      const FieldDescriptor* result = field_;
-      field_ = nullptr;
-      return result;
-    }
-    void ReplaceIfLarger(const FieldDescriptor* field) {
-      if (field_ == nullptr || field_->number() < field->number()) {
-        field_ = field;
-      }
-    }
+  if (HasSimpleBaseClass(descriptor_, options_)) return;
 
-   private:
-    const FieldDescriptor* field_ = nullptr;
-  };
+  std::vector<SerializeChunk> chunks =
+      CollectMaximalSerializeChunks(descriptor_, field_layout_, options_);
+  chunks = PartitionToMinimizeExpectedBranches(std::move(chunks), options_);
 
-  std::vector<const FieldDescriptor*> ordered_fields =
-      SortFieldsByNumber(descriptor_);
+  int num_ext_chunks = absl::c_count_if(chunks, [](const auto& chunk) {
+    return std::holds_alternative<ExtensionRangeChunk>(chunk);
+  });
 
-  std::vector<const Descriptor::ExtensionRange*> sorted_extensions;
-  sorted_extensions.reserve(descriptor_->extension_range_count());
-  for (int i = 0; i < descriptor_->extension_range_count(); ++i) {
-    sorted_extensions.push_back(descriptor_->extension_range(i));
-  }
-  std::sort(sorted_extensions.begin(), sorted_extensions.end(),
-            ExtensionRangeSorter());
   p->Emit(
       {
-          {"handle_weak_fields",
+          {"serialize_split_var",
            [&] {
-             if (num_weak_fields_ == 0) return;
+             if (!ShouldSplit(descriptor_, options_)) return;
              p->Emit(R"cc(
-               ::_pbi::WeakFieldMap::FieldWriter field_writer(
-                   this_.$weak_field_map$);
+               //~
+               const bool serialize_split_fields = !this_.IsSplitMessageDefault();
              )cc");
            }},
           {"handle_lazy_fields",
            [&] {
-             // Merge fields and extension ranges, sorted by field number.
-             LazySerializerEmitter e(this, p, options_);
-             LazyExtensionRangeEmitter re(this, p);
-             LargestWeakFieldHolder largest_weak_field;
-             size_t i, j;
-             for (i = 0, j = 0;
-                  i < ordered_fields.size() || j < sorted_extensions.size();) {
-               bool no_more_extensions = j == sorted_extensions.size();
-               if (no_more_extensions ||
-                   (i < static_cast<size_t>(descriptor_->field_count()) &&
-                    ordered_fields[i]->number() <
-                        sorted_extensions[j]->start_number())) {
-                 const FieldDescriptor* field = ordered_fields[i++];
-                 re.Flush(no_more_extensions);
-                 if (field->options().weak()) {
-                   largest_weak_field.ReplaceIfLarger(field);
-                   PrintFieldComment(Formatter{p}, field, options_);
-                 } else {
-                   e.EmitIfNotNull(largest_weak_field.Release());
-                   e.Emit(field);
-                 }
-               } else {
-                 e.EmitIfNotNull(largest_weak_field.Release());
-                 e.Flush();
-                 re.AddToRange(sorted_extensions[j++]);
-               }
+             SerializeEmitter emitter(this, p, num_ext_chunks == 1);
+             for (const auto& chunk : chunks) {
+               std::visit(emitter, chunk);
              }
-             re.Flush(/*is_last_range=*/true);
-             e.EmitIfNotNull(largest_weak_field.Release());
            }},
           {"handle_unknown_fields",
            [&] {
@@ -4865,9 +4818,9 @@ void MessageGenerator::GenerateSerializeWithCachedSizesBody(io::Printer* p) {
            }},
       },
       R"cc(
-        $handle_weak_fields$;
         $uint32$ cached_has_bits = 0;
         (void)cached_has_bits;
+        $serialize_split_var$;
 
         $handle_lazy_fields$;
         if (ABSL_PREDICT_FALSE(this_.$have_unknown_fields$)) {
@@ -4880,14 +4833,8 @@ void MessageGenerator::GenerateSerializeWithCachedSizesBodyShuffled(
     io::Printer* p) {
   std::vector<const FieldDescriptor*> ordered_fields =
       SortFieldsByNumber(descriptor_);
-
-  std::vector<const Descriptor::ExtensionRange*> sorted_extensions;
-  sorted_extensions.reserve(descriptor_->extension_range_count());
-  for (int i = 0; i < descriptor_->extension_range_count(); ++i) {
-    sorted_extensions.push_back(descriptor_->extension_range(i));
-  }
-  std::sort(sorted_extensions.begin(), sorted_extensions.end(),
-            ExtensionRangeSorter());
+  std::vector<const Descriptor::ExtensionRange*> sorted_extensions =
+      SortExtensionRanges(descriptor_);
 
   int num_fields = ordered_fields.size() + sorted_extensions.size();
   constexpr int kLargePrime = 1000003;
@@ -4897,14 +4844,7 @@ void MessageGenerator::GenerateSerializeWithCachedSizesBodyShuffled(
   p->Emit(
       {
           {"last_field", num_fields - 1},
-          {"field_writer",
-           [&] {
-             if (num_weak_fields_ == 0) return;
-             p->Emit(R"cc(
-               ::_pbi::WeakFieldMap::FieldWriter field_writer(
-                   this_.$weak_field_map$);
-             )cc");
-           }},
+
           {"ordered_cases",
            [&] {
              size_t index = 0;
@@ -4955,7 +4895,6 @@ void MessageGenerator::GenerateSerializeWithCachedSizesBodyShuffled(
            }},
       },
       R"cc(
-        $field_writer$;
         for (int i = $last_field$; i >= 0; i--) {
           switch (i) {
             $ordered_cases$;
@@ -4972,7 +4911,7 @@ void MessageGenerator::GenerateSerializeWithCachedSizesBodyShuffled(
 }
 
 std::vector<uint32_t> MessageGenerator::RequiredFieldsBitMask() const {
-  const int array_size = HasBitsSize();
+  const int array_size = field_layout_.HasBitsSize();
   std::vector<uint32_t> masks(array_size, 0);
 
   for (auto field : internal::FieldRange(descriptor_)) {
@@ -4980,7 +4919,7 @@ std::vector<uint32_t> MessageGenerator::RequiredFieldsBitMask() const {
       continue;
     }
 
-    const int has_bit_index = has_bit_indices_[field->index()];
+    const int has_bit_index = field_layout_.GetHasBitIndex(field).value();
     masks[has_bit_index / 32] |= static_cast<uint32_t>(1)
                                  << (has_bit_index % 32);
   }
@@ -5015,39 +4954,11 @@ static absl::optional<int> FixedSize(const FieldDescriptor* field) {
   }
 }
 
-void MessageGenerator::GenerateByteSize(io::Printer* p) {
-  if (HasSimpleBaseClass(descriptor_, options_)) return;
-
-  if (descriptor_->options().message_set_wire_format()) {
-    // Special-case MessageSet.
-    p->Emit(
-        R"cc(
-#if defined(PROTOBUF_CUSTOM_VTABLE)
-          ::size_t $Msg$::ByteSizeLong(const MessageLite& base) {
-            const $Msg$& this_ = static_cast<const $Msg$&>(base);
-#else   // PROTOBUF_CUSTOM_VTABLE
-          ::size_t $Msg$::ByteSizeLong() const {
-            const $Msg$& this_ = *this;
-#endif  // PROTOBUF_CUSTOM_VTABLE
-            $WeakDescriptorSelfPin$;
-            $annotate_bytesize$;
-            // @@protoc_insertion_point(message_set_byte_size_start:$full_name$)
-            ::size_t total_size = this_.$extensions$.MessageSetByteSize();
-            if (this_.$have_unknown_fields$) {
-              total_size += ::_pbi::ComputeUnknownMessageSetItemsSize(
-                  this_.$unknown_fields$);
-            }
-            this_.$cached_size$.Set(::_pbi::ToCachedSize(total_size));
-            return total_size;
-          }
-        )cc");
-    p->Emit("\n");
-    return;
-  }
-
+void MessageGenerator::EmitByteSizeChunks(io::Printer* p, bool is_split) {
   std::vector<const FieldDescriptor*> fixed;
   std::vector<const FieldDescriptor*> rest;
-  for (auto* f : optimized_order_) {
+  for (auto* f : field_layout_.optimized_order()) {
+    if (ShouldSplit(f, options_) != is_split) continue;
     if (FixedSize(f).has_value()) {
       fixed.push_back(f);
     } else {
@@ -5059,7 +4970,8 @@ void MessageGenerator::GenerateByteSize(io::Printer* p) {
   // The layout of the fields is irrelevant because we are not going to read
   // them. We only look at the hasbits.
   const auto fixed_tuple = [&](auto* f) {
-    return std::make_tuple(HasWordIndex(f), FixedSize(f));
+    return std::make_tuple(field_layout_.GetHasWordIndex(f).value(),
+                           FixedSize(f));
   };
   absl::c_sort(
       fixed, [&](auto* a, auto* b) { return fixed_tuple(a) < fixed_tuple(b); });
@@ -5071,18 +4983,155 @@ void MessageGenerator::GenerateByteSize(io::Printer* p) {
   std::vector<FieldChunk> chunks =
       CollectFields(rest, options_, [&](const auto* a, const auto* b) {
         return a->is_required() == b->is_required() &&
-               HasByteIndex(a) == HasByteIndex(b) &&
-               IsLikelyPresent(a, options_) == IsLikelyPresent(b, options_) &&
-               ShouldSplit(a, options_) == ShouldSplit(b, options_);
+               field_layout_.GetHasWordIndex(a) ==
+                   field_layout_.GetHasWordIndex(b);
       });
+  chunks = PartitionToMinimizeExpectedBranches(std::move(chunks), options_);
 
   // Interleave the fixed chunks in the right place to be able to reuse
   // cached_has_bits if available. Otherwise, add them to the end.
   for (auto& chunk : fixed_chunks) {
     auto it = std::find_if(chunks.begin(), chunks.end(), [&](auto& c) {
-      return HasWordIndex(c.fields[0]) == HasWordIndex(chunk.fields[0]);
+      return field_layout_.GetHasWordIndex(c.fields[0]) ==
+             field_layout_.GetHasWordIndex(chunk.fields[0]);
     });
     chunks.insert(it, std::move(chunk));
+  }
+
+  auto it = chunks.begin();
+  auto end = chunks.end();
+  int cached_has_word_index = -1;
+  const auto update_cached_has_bits = [&](auto& fields) {
+    const int has_word_index =
+        field_layout_.GetHasWordIndex(fields.front()).value();
+    if (cached_has_word_index == has_word_index) return;
+
+    cached_has_word_index = has_word_index;
+    p->Emit({{"index", cached_has_word_index}},
+            R"cc(
+              cached_has_bits = this_.$has_bits$[$index$];
+            )cc");
+  };
+
+  while (it != end) {
+    auto next = FindNextUnequalChunk(it, end, MayGroupChunksForHaswordsCheck);
+    bool has_haswords_check = MaybeEmitHaswordsCheck(
+        it, next, options_, field_layout_, cached_has_word_index, "this_.", p);
+
+    while (it != next) {
+      const auto& fields = it->fields;
+
+      // If the chunk is a fixed size singular chunk, use a branchless
+      // approach for it.
+      if (absl::optional<int> fsize = FixedSize(fields[0])) {
+        update_cached_has_bits(fields);
+        // When a single field is the only field in its has_word, `GenChunkMask`
+        // returns ~0u, which would fail the `absl::has_single_bit(mask)` check
+        // below, emitting `::absl::popcount` instead of `static_cast<bool>`.
+        // Therefore we process the single-field case separately.
+        uint32_t mask =
+            fields.size() == 1
+                ? uint32_t{1}
+                      << (field_layout_.GetHasBitIndex(fields[0]).value() % 32)
+                : GenChunkMask(fields, field_layout_);
+        p->Emit({{"mask", absl::StrFormat("0x%08xU", mask)},
+                 {"popcount", absl::has_single_bit(mask) ? "static_cast<bool>"
+                                                         : "::absl::popcount"},
+                 {"fsize", *fsize}},
+                R"cc(
+                  //~
+                  total_size += $popcount$($mask$ & cached_has_bits) * $fsize$;
+                )cc");
+        ++it;
+        continue;
+      }
+
+      const bool check_has_word =
+          fields.size() > 1 &&
+          field_layout_.GetHasWordIndex(fields[0]).has_value();
+      p->Emit({{"update_byte_size_for_chunk",
+                [&] {
+                  // Go back and emit checks for each of the fields we
+                  // processed.
+                  for (const auto* field : fields) {
+                    EmitUpdateByteSizeForField(field, p, cached_has_word_index);
+                  }
+                }},
+               {"may_update_cached_has_word_index",
+                [&] {
+                  if (!check_has_word) return;
+                  update_cached_has_bits(fields);
+                }},
+               {"check_if_chunk_present",
+                [&] {
+                  if (!check_has_word) {
+                    return;
+                  }
+
+                  // Emit an if() that will let us skip the whole chunk
+                  // if none are set.
+                  uint32_t chunk_mask = GenChunkMask(fields, field_layout_);
+
+                  // Check has_bits at a time if we have more than one field in
+                  // this chunk.
+                  ABSL_DCHECK_GE(absl::popcount(chunk_mask), 2);
+
+                  p->Emit({{"condition",
+                            GenerateConditionMaybeWithProbabilityForGroup(
+                                chunk_mask, fields, options_)}},
+                          "if ($condition$)");
+                }}},
+              R"cc(
+                $may_update_cached_has_word_index$;
+                $check_if_chunk_present$ {
+                  //~ Force newline.
+                  $update_byte_size_for_chunk$;
+                }
+              )cc");
+
+      // To next chunk.
+      ++it;
+    }
+
+    if (has_haswords_check) {
+      p->Emit(R"cc(
+        }
+      )cc");
+
+      // Reset here as it may have been updated in just closed if
+      // statement.
+      cached_has_word_index = -1;
+    }
+  }
+}
+
+void MessageGenerator::GenerateByteSize(io::Printer* p) {
+  if (HasSimpleBaseClass(descriptor_, options_)) return;
+
+  if (descriptor_->options().message_set_wire_format()) {
+    // Special-case MessageSet.
+    p->Emit(
+        R"cc(
+          PROTOBUF_NO_CUSTOM_VTABLE_INLINE
+          ::size_t $Msg$::ByteSizeLong(const MessageLite& base) {
+            const $Msg$& this_ = static_cast<const $Msg$&>(base);
+            $WeakDescriptorSelfPin$;
+            $annotate_bytesize$;
+            // @@protoc_insertion_point(message_set_byte_size_start:$full_name$)
+            ::size_t total_size = this_.$extensions$.MessageSetByteSize();
+            if (ABSL_PREDICT_FALSE(this_.$have_unknown_fields$)) {
+              total_size += ::_pbi::ComputeUnknownMessageSetItemsSize(
+                  this_.$unknown_fields$);
+            }
+            this_.$cached_size$.Set(::_pbi::ToCachedSize(total_size));
+            return total_size;
+          }
+#if !defined(PROTOBUF_CUSTOM_VTABLE)
+          ::size_t $Msg$::ByteSizeLong() const { return ByteSizeLong(*this); }
+#endif  // PROTOBUF_CUSTOM_VTABLE
+        )cc");
+    p->Emit("\n");
+    return;
   }
 
   p->Emit(
@@ -5103,9 +5152,10 @@ void MessageGenerator::GenerateByteSize(io::Printer* p) {
           bool generate_prefetch = false;
           // Skip trivial messages with 0 or 1 fields, unless they are
           // repeated, to reduce codesize.
-          switch (optimized_order_.size()) {
+          const auto optimized_order = field_layout_.optimized_order();
+          switch (optimized_order.size()) {
             case 1:
-              generate_prefetch = optimized_order_[0]->is_repeated();
+              generate_prefetch = optimized_order[0]->is_repeated();
               break;
             case 0:
               break;
@@ -5121,110 +5171,13 @@ void MessageGenerator::GenerateByteSize(io::Printer* p) {
         }},
        {"handle_fields",
         [&] {
-          auto it = chunks.begin();
-          auto end = chunks.end();
-          int cached_has_word_index = -1;
-          const auto update_cached_has_bits = [&](auto& fields) {
-            if (cached_has_word_index == HasWordIndex(fields.front())) return;
-
-            cached_has_word_index = HasWordIndex(fields.front());
-            p->Emit({{"index", cached_has_word_index}},
-                    R"cc(
-                      cached_has_bits = this_.$has_bits$[$index$];
-                    )cc");
-          };
-
-          while (it != end) {
-            auto next =
-                FindNextUnequalChunk(it, end, MayGroupChunksForHaswordsCheck);
-            bool has_haswords_check =
-                MaybeEmitHaswordsCheck(it, next, options_, has_bit_indices_,
-                                       cached_has_word_index, "this_.", p);
-
-            while (it != next) {
-              const auto& fields = it->fields;
-
-              // If the chunk is a fixed size singular chunk, use a branchless
-              // approach for it.
-              if (absl::optional<int> fsize = FixedSize(fields[0])) {
-                update_cached_has_bits(fields);
-                uint32_t mask = GenChunkMask(fields, has_bit_indices_);
-                p->Emit({{"mask", absl::StrFormat("0x%08xU", mask)},
-                         {"popcount", absl::has_single_bit(mask)
-                                          ? "static_cast<bool>"
-                                          : "::absl::popcount"},
-                         {"fsize", *fsize}},
-                        R"cc(
-                          //~
-                          total_size += $popcount$($mask$ & cached_has_bits) * $fsize$;
-                        )cc");
-                ++it;
-                continue;
+          EmitByteSizeChunks(p, /* is_split= */ false);
+          if (ShouldSplit(descriptor_, options_)) {
+            p->Emit(R"cc(
+              if (ABSL_PREDICT_FALSE(!this_.IsSplitMessageDefault())) {
+                total_size += _Internal::ByteSizeSplit(this_);
               }
-
-              const bool check_has_byte =
-                  fields.size() > 1 && HasWordIndex(fields[0]) != kNoHasbit &&
-                  !IsLikelyPresent(fields.back(), options_);
-              DebugAssertUniformLikelyPresence(fields, options_);
-              p->Emit({{"update_byte_size_for_chunk",
-                        [&] {
-                          // Go back and emit checks for each of the fields we
-                          // processed.
-                          for (const auto* field : fields) {
-                            EmitUpdateByteSizeForField(field, p,
-                                                       cached_has_word_index);
-                          }
-                        }},
-                       {"may_update_cached_has_word_index",
-                        [&] {
-                          if (!check_has_byte) return;
-                          update_cached_has_bits(fields);
-                        }},
-                       {"check_if_chunk_present",
-                        [&] {
-                          if (!check_has_byte) {
-                            return;
-                          }
-
-                          // Emit an if() that will let us skip the whole chunk
-                          // if none are set.
-                          uint32_t chunk_mask =
-                              GenChunkMask(fields, has_bit_indices_);
-
-                          // Check (up to) 8 has_bits at a time if we have more
-                          // than one field in this chunk.  Due to field layout
-                          // ordering, we may check _has_bits_[last_chunk * 8 /
-                          // 32] multiple times.
-                          ABSL_DCHECK_LE(2, popcnt(chunk_mask));
-                          ABSL_DCHECK_GE(8, popcnt(chunk_mask));
-
-                          p->Emit(
-                              {{"condition",
-                                GenerateConditionMaybeWithProbabilityForGroup(
-                                    chunk_mask, fields, options_)}},
-                              "if ($condition$)");
-                        }}},
-                      R"cc(
-                        $may_update_cached_has_word_index$;
-                        $check_if_chunk_present$ {
-                          //~ Force newline.
-                          $update_byte_size_for_chunk$;
-                        }
-                      )cc");
-
-              // To next chunk.
-              ++it;
-            }
-
-            if (has_haswords_check) {
-              p->Emit(R"cc(
-                }
-              )cc");
-
-              // Reset here as it may have been updated in just closed if
-              // statement.
-              cached_has_word_index = -1;
-            }
+            )cc");
           }
         }},
        {"handle_oneof_fields",
@@ -5264,14 +5217,7 @@ void MessageGenerator::GenerateByteSize(io::Printer* p) {
                 )cc");
           }
         }},
-       {"handle_weak_fields",
-        [&] {
-          if (num_weak_fields_ == 0) return;
-          // TagSize + MessageSize
-          p->Emit(R"cc(
-            total_size += this_.$weak_field_map$.ByteSizeLong();
-          )cc");
-        }},
+
        {"handle_unknown_fields",
         [&] {
           if (UseUnknownFieldSet(descriptor_->file(), options_)) {
@@ -5302,29 +5248,25 @@ void MessageGenerator::GenerateByteSize(io::Printer* p) {
           }
         }}},
       R"cc(
-#if defined(PROTOBUF_CUSTOM_VTABLE)
+        PROTOBUF_NO_CUSTOM_VTABLE_INLINE
         ::size_t $Msg$::ByteSizeLong(const MessageLite& base) {
           const $Msg$& this_ = static_cast<const $Msg$&>(base);
-#else   // PROTOBUF_CUSTOM_VTABLE
-        ::size_t $Msg$::ByteSizeLong() const {
-          const $Msg$& this_ = *this;
-#endif  // PROTOBUF_CUSTOM_VTABLE
           $WeakDescriptorSelfPin$;
           $annotate_bytesize$;
           // @@protoc_insertion_point(message_byte_size_start:$full_name$)
           ::size_t total_size = 0;
           $handle_extension_set$;
 
-          $uint32$ cached_has_bits = 0;
-          // Prevent compiler warnings about cached_has_bits being unused
-          (void)cached_has_bits;
+          ::uint32_t cached_has_bits [[maybe_unused]] = 0;
 
           $prefetch$;
           $handle_fields$;
           $handle_oneof_fields$;
-          $handle_weak_fields$;
           $handle_unknown_fields$;
         }
+#if !defined(PROTOBUF_CUSTOM_VTABLE)
+        ::size_t $Msg$::ByteSizeLong() const { return ByteSizeLong(*this); }
+#endif  // !PROTOBUF_CUSTOM_VTABLE
       )cc");
 }
 
@@ -5366,10 +5308,9 @@ bool MessageGenerator::NeedsIsInitialized() {
   if (descriptor_->extension_range_count() != 0) return true;
   if (num_required_fields_ != 0) return true;
 
-  for (const auto* field : optimized_order_) {
+  for (const auto* field : field_layout_.optimized_order()) {
     if (field_generators_.get(field).NeedsIsInitialized()) return true;
   }
-  if (num_weak_fields_ != 0) return true;
 
   for (const auto* oneof : OneOfRange(descriptor_)) {
     for (const auto* field : internal::FieldRange(oneof)) {
@@ -5400,7 +5341,7 @@ void MessageGenerator::GenerateIsInitialized(io::Printer* p) {
            [&] {
              if (descriptor_->extension_range_count() == 0) return;
              p->Emit(R"cc(
-               if (!this_.$extensions$.IsInitialized(this_.GetArena(),
+               if (!this_.$extensions$.IsInitialized(this_,
                                                      &default_instance())) {
                  return false;
                }
@@ -5417,7 +5358,7 @@ void MessageGenerator::GenerateIsInitialized(io::Printer* p) {
            }},
           {"test_ordinary_fields",
            [&] {
-             for (const auto* field : optimized_order_) {
+             for (const auto* field : field_layout_.optimized_order()) {
                auto& f = field_generators_.get(field);
                // XXX REMOVE? XXX
                const auto needs_verifier =
@@ -5433,14 +5374,7 @@ void MessageGenerator::GenerateIsInitialized(io::Printer* p) {
                f.GenerateIsInitialized(p);
              }
            }},
-          {"test_weak_fields",
-           [&] {
-             if (num_weak_fields_ == 0) return;
-             p->Emit(R"cc(
-               if (!this_.$weak_field_map$.IsInitialized())
-                 return false;
-             )cc");
-           }},
+
           {"test_oneof_fields",
            [&] {
              for (const auto* oneof : OneOfRange(descriptor_)) {
@@ -5484,7 +5418,6 @@ void MessageGenerator::GenerateIsInitialized(io::Printer* p) {
           $test_extensions$;
           $test_required_fields$;
           $test_ordinary_fields$;
-          $test_weak_fields$;
           $test_oneof_fields$;
           return true;
         }
@@ -5498,11 +5431,13 @@ void MessageGenerator::GenerateSourceDefaultInstance(io::Printer* p) {
   auto v = p->WithVars(ClassVars(descriptor_, options_));
   auto t = p->WithVars(MakeTrackerCalls(descriptor_, options_));
 
-  if (!IsMapEntryMessage(descriptor_)) {
+  if (IsMapEntryMessage(descriptor_)) {
+    GenerateMapEntryClassDefinition(p);
+  } else {
     p->Emit(
         {{"has_bit",
           [&] {
-            if (has_bit_indices_.empty()) return;
+            if (!field_layout_.HasHasbits()) return;
             p->Emit(
                 R"cc(
                   using HasBits = decltype(::std::declval<$Msg$>().$has_bits$);
@@ -5533,6 +5468,57 @@ void MessageGenerator::GenerateSourceDefaultInstance(io::Printer* p) {
                     return $check_bit_mask$;
                   }
                 )cc");
+          }},
+         {"split",
+          [&] {
+            if (!ShouldSplit(descriptor_, options_)) return;
+
+            p->Emit(
+                {{"destroy_fields",
+                  [&] {
+                    for (const auto* field : field_layout_.optimized_order()) {
+                      if (!ShouldSplit(field, options_)) continue;
+                      field_generators_.get(field).GenerateDestructorCode(p);
+                    }
+                  }},
+                 {"get_arena_merge",
+                  [&] {
+                    if (RequiresArena(GeneratorFunction::kMergeFrom,
+                                      /* is_split= */ true)) {
+                      p->Emit(R"cc(
+                        $pb$::Arena* arena = this_.GetArena();
+                      )cc");
+                    }
+                  }},
+                 {"merge_fields",
+                  [&] { EmitMergeChunks(p, /* is_split= */ true); }},
+                 {"clear_fields",
+                  [&] { EmitClearChunks(p, /* is_split= */ true); }},
+                 {"byte_size_fields",
+                  [&] { EmitByteSizeChunks(p, /* is_split= */ true); }}},
+                R"cc(
+                  PROTOBUF_NOINLINE static void DestroySplit($Msg$& this_) {
+                    auto* const $cached_split_ptr$ = this_._impl_._split_;
+                    $destroy_fields$;
+                    delete $cached_split_ptr$;
+                  }
+                  PROTOBUF_NOINLINE static void MergeSplit($Msg$& this_, const $Msg$& from) {
+                    $get_arena_merge$;
+                    ::uint32_t cached_has_bits [[maybe_unused]] = 0;
+                    $merge_fields$;
+                  }
+                  PROTOBUF_NOINLINE static void ClearSplit($Msg$& this_) {
+                    ::uint32_t cached_has_bits [[maybe_unused]] = 0;
+                    $clear_fields$;
+                  }
+
+                  PROTOBUF_NOINLINE static ::size_t ByteSizeSplit(const $Msg$& this_) {
+                    ::size_t total_size = 0;
+                    ::uint32_t cached_has_bits [[maybe_unused]] = 0;
+                    $byte_size_fields$;
+                    return total_size;
+                  }
+                )cc");
           }}},
         R"cc(
           class $Msg$::_Internal {
@@ -5540,10 +5526,20 @@ void MessageGenerator::GenerateSourceDefaultInstance(io::Printer* p) {
             $has_bit$;
             $oneof$;
             $required$;
+            $split$;
+
+            static constexpr $Msg$::ParseTableT_ GenerateParseTable(
+                const $pbi$::ClassData* $nonnull$ class_data);
+            static constexpr auto GenerateClassData();
+
+            static void* $nonnull$ PlacementNew(const void* $nonnull$,
+                                                void* $nonnull$ mem,
+                                                $pb$::Arena* $nullable$ arena);
+            static constexpr auto NewImpl();
           };
         )cc");
-    p->Emit("\n");
   }
+  p->Emit("\n");
 
   parse_function_generator_->GenerateParseTableHelperDefinition(p);
   p->Emit("\n");
@@ -5581,12 +5577,11 @@ void MessageGenerator::GenerateSourceDefaultInstance(io::Printer* p) {
 
   GenerateConstexprConstructor(p);
 
-  // Always generate PlacementNew_ because we might need it for different
-  // reasons. EnableCustomNewFor<T> might be false in this compiler, or the
-  // object might be too large for arena seeding.
+  // Always generate PlacementNew because we might need it for different
+  // reasons. EnableCustomNewFor<T> might be false in this compiler.
   // We mark `inline` to avoid library bloat if the function is unused.
   p->Emit(R"cc(
-    inline void* $nonnull$ $Msg$::PlacementNew_(
+    inline void* $nonnull$ $Msg$::_Internal::PlacementNew(
         //~
         const void* $nonnull$, void* $nonnull$ mem,
         $pb$::Arena* $nullable$ arena) {
@@ -5617,12 +5612,31 @@ void MessageGenerator::GenerateSourceDefaultInstance(io::Printer* p) {
                )cc");
              }
            }},
+          {"default_init",
+           [&] {
+             if (!is_file_descriptor_proto) {
+               p->Emit(R"cc(
+                 _default(::_pbi::ConstantInitialized{}, GetClassData()),
+               )cc");
+               return;
+             }
+             // Without constant initialization the default instance is built
+             // by Init() alone, which may run before or after this constructor.
+             p->Emit(R"cc(
+#if defined(PROTOBUF_CONSTINIT_DEFAULT_INSTANCES)
+               _default(::_pbi::ConstantInitialized{}, GetClassData()),
+#endif  // PROTOBUF_CONSTINIT_DEFAULT_INSTANCES
+             )cc");
+           }},
           {"file_descriptor_proto_init",
            [&] {
              if (!is_file_descriptor_proto) return;
              p->Emit(R"cc(
 #if !defined(PROTOBUF_CONSTINIT_DEFAULT_INSTANCES)
-               void Init() { ::new (&_default) $Msg$(); }
+               void Init() {
+                 ::new (this) $globals_type$();
+                 ::new (&_default) $Msg$(::_pbi::ConstantInitialized{}, GetClassData());
+               }
 #endif  // !PROTOBUF_CONSTINIT_DEFAULT_INSTANCES
              )cc");
            }},
@@ -5647,31 +5661,27 @@ void MessageGenerator::GenerateSourceDefaultInstance(io::Printer* p) {
                  // File descriptor proto is mutable.
                  if (is_file_descriptor_proto) return;
 
-                 p->Emit(
-                     R"cc(PROTOBUF_MESSAGE_GLOBALS_SECTION(.data.rel.ro))cc");
+                 p->Emit({{"section_name",
+                           !IsProfileDriven(options_) ||
+                                   IsPresentMessage(descriptor_, options_)
+                               ? ".data.rel.ro"
+                               : ".data.rel.ro.unlikely"}},
+                         "PROTOBUF_MESSAGE_GLOBALS_SECTION($section_name$)");
                }})
               .WithSuffix(""),
           {
               "const",
-              is_file_descriptor_proto ? "" : "PROTOBUF_MESSAGE_GLOBALS_CONST",
+              is_file_descriptor_proto ? "" : "const",
           },
       },
       R"cc(
         struct $globals_type$ : ::_pbi::MessageGlobalsBase {
           $constexpr$ $globals_type$()
-              :
-#ifndef PROTOBUF_MESSAGE_GLOBALS
-                _default(::_pbi::ConstantInitialized{},
-                         $Msg$_class_data_.base())
-#else   // !PROTOBUF_MESSAGE_GLOBALS
-                MessageGlobalsBase($Msg$::InternalGenerateClassData_(
-                    _default, &$globals$._table.header)),
-                _default(::_pbi::ConstantInitialized{}, GetClassData()),
-                _table(::_pbi::PrivateAccess::GenerateParseTable<$Msg$>(
-                    GetClassData()))
-#endif  // PROTOBUF_MESSAGE_GLOBALS
-          {
-          }
+              : MessageGlobalsBase(
+                    ::_pbi::PrivateAccess::GenerateClassData<$Msg$>()),
+                $default_init$ _table(
+                    ::_pbi::PrivateAccess::GenerateParseTable<$Msg$>(
+                        GetClassData())) {}
           //~ File descriptor proto only initializer.
           $file_descriptor_proto_init$;
           ~$globals_type$() {}
@@ -5679,33 +5689,18 @@ void MessageGenerator::GenerateSourceDefaultInstance(io::Printer* p) {
           union {
             alignas(::_pbi::kMaxMessageAlignment) $Msg$ _default;
           };
-#ifdef PROTOBUF_MESSAGE_GLOBALS
           decltype(::_pbi::PrivateAccess::GenerateParseTable<$Msg$>(
               ::std::declval<const ::_pbi::ClassData*>())) _table;
-#endif
           //~ Implicit weak descriptor depends on "tail" at the end of the
           //~ struct.
           $implicit_weak_descriptor_tail$;
         };
-#ifdef PROTOBUF_MESSAGE_GLOBALS
         static_assert(PROTOBUF_FIELD_OFFSET($globals_type$, _default) ==
                       ::_pbi::MessageGlobalsBase::OffsetToDefault());
-#endif  // PROTOBUF_MESSAGE_GLOBALS
 
         PROTOBUF_ATTRIBUTE_NO_DESTROY PROTOBUF_CONSTINIT$ dllexport_decl$
             PROTOBUF_ATTRIBUTE_INIT_PRIORITY1 $const $$globals_type$ $globals$
                 $SECTION$;
-#if defined(PROTOBUF_CUSTOM_VTABLE)
-        namespace {
-        const ::_pbi::ClassData* $Msg$_get_class_data() {
-#ifdef PROTOBUF_MESSAGE_GLOBALS
-          return $globals$.GetClassData();
-#else
-          return $Msg$_class_data_.base();
-#endif  // PROTOBUF_MESSAGE_GLOBALS
-        }
-        }  // namespace
-#endif  // PROTOBUF_CUSTOM_VTABLE
       )cc");
 
   if (options_.lite_implicit_weak_fields) {

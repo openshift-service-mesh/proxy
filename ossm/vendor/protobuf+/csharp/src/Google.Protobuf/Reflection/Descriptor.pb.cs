@@ -102,7 +102,7 @@ namespace Google.Protobuf.Reflection {
             "b3JQcm90bxIMCgRuYW1lGAEgASgJEhIKCmlucHV0X3R5cGUYAiABKAkSEwoL",
             "b3V0cHV0X3R5cGUYAyABKAkSLwoHb3B0aW9ucxgEIAEoCzIeLmdvb2dsZS5w",
             "cm90b2J1Zi5NZXRob2RPcHRpb25zEh8KEGNsaWVudF9zdHJlYW1pbmcYBSAB",
-            "KAg6BWZhbHNlEh8KEHNlcnZlcl9zdHJlYW1pbmcYBiABKAg6BWZhbHNlIpgI",
+            "KAg6BWZhbHNlEh8KEHNlcnZlcl9zdHJlYW1pbmcYBiABKAg6BWZhbHNlIqoJ",
             "CgtGaWxlT3B0aW9ucxIUCgxqYXZhX3BhY2thZ2UYASABKAkSHAoUamF2YV9v",
             "dXRlcl9jbGFzc25hbWUYCCABKAkS5gEKE2phdmFfbXVsdGlwbGVfZmlsZXMY",
             "CiABKAg6BWZhbHNlQsEBsgG9AQjmByDpByq0AVRoaXMgYmVoYXZpb3IgaXMg",
@@ -116,165 +116,176 @@ namespace Google.Protobuf.Reflection {
             "RUQSEgoKZ29fcGFja2FnZRgLIAEoCRIiChNjY19nZW5lcmljX3NlcnZpY2Vz",
             "GBAgASgIOgVmYWxzZRIkChVqYXZhX2dlbmVyaWNfc2VydmljZXMYESABKAg6",
             "BWZhbHNlEiIKE3B5X2dlbmVyaWNfc2VydmljZXMYEiABKAg6BWZhbHNlEhkK",
-            "CmRlcHJlY2F0ZWQYFyABKAg6BWZhbHNlEh4KEGNjX2VuYWJsZV9hcmVuYXMY",
-            "HyABKAg6BHRydWUSGQoRb2JqY19jbGFzc19wcmVmaXgYJCABKAkSGAoQY3No",
-            "YXJwX25hbWVzcGFjZRglIAEoCRIUCgxzd2lmdF9wcmVmaXgYJyABKAkSGAoQ",
-            "cGhwX2NsYXNzX3ByZWZpeBgoIAEoCRIVCg1waHBfbmFtZXNwYWNlGCkgASgJ",
-            "Eh4KFnBocF9tZXRhZGF0YV9uYW1lc3BhY2UYLCABKAkSFAoMcnVieV9wYWNr",
-            "YWdlGC0gASgJEi0KCGZlYXR1cmVzGDIgASgLMhsuZ29vZ2xlLnByb3RvYnVm",
-            "LkZlYXR1cmVTZXQSQwoUdW5pbnRlcnByZXRlZF9vcHRpb24Y5wcgAygLMiQu",
-            "Z29vZ2xlLnByb3RvYnVmLlVuaW50ZXJwcmV0ZWRPcHRpb24iOgoMT3B0aW1p",
-            "emVNb2RlEgkKBVNQRUVEEAESDQoJQ09ERV9TSVpFEAISEAoMTElURV9SVU5U",
-            "SU1FEAMqBgjeBxDnByoJCOgHEICAgIACSgQIKhArSgQIJhAnUhRwaHBfZ2Vu",
-            "ZXJpY19zZXJ2aWNlcyLvAgoOTWVzc2FnZU9wdGlvbnMSJgoXbWVzc2FnZV9z",
-            "ZXRfd2lyZV9mb3JtYXQYASABKAg6BWZhbHNlEi4KH25vX3N0YW5kYXJkX2Rl",
-            "c2NyaXB0b3JfYWNjZXNzb3IYAiABKAg6BWZhbHNlEhkKCmRlcHJlY2F0ZWQY",
-            "AyABKAg6BWZhbHNlEhEKCW1hcF9lbnRyeRgHIAEoCBIyCiZkZXByZWNhdGVk",
-            "X2xlZ2FjeV9qc29uX2ZpZWxkX2NvbmZsaWN0cxgLIAEoCEICGAESLQoIZmVh",
-            "dHVyZXMYDCABKAsyGy5nb29nbGUucHJvdG9idWYuRmVhdHVyZVNldBJDChR1",
-            "bmludGVycHJldGVkX29wdGlvbhjnByADKAsyJC5nb29nbGUucHJvdG9idWYu",
-            "VW5pbnRlcnByZXRlZE9wdGlvbioGCN4HEOcHKgkI6AcQgICAgAJKBAgEEAVK",
-            "BAgFEAZKBAgGEAdKBAgIEAlKBAgJEAoixgsKDEZpZWxkT3B0aW9ucxI6CgVj",
-            "dHlwZRgBIAEoDjIjLmdvb2dsZS5wcm90b2J1Zi5GaWVsZE9wdGlvbnMuQ1R5",
-            "cGU6BlNUUklORxIOCgZwYWNrZWQYAiABKAgSPwoGanN0eXBlGAYgASgOMiQu",
-            "Z29vZ2xlLnByb3RvYnVmLkZpZWxkT3B0aW9ucy5KU1R5cGU6CUpTX05PUk1B",
-            "TBITCgRsYXp5GAUgASgIOgVmYWxzZRIeCg91bnZlcmlmaWVkX2xhenkYDyAB",
-            "KAg6BWZhbHNlEhkKCmRlcHJlY2F0ZWQYAyABKAg6BWZhbHNlEhcKBHdlYWsY",
-            "CiABKAg6BWZhbHNlQgIYARIbCgxkZWJ1Z19yZWRhY3QYECABKAg6BWZhbHNl",
-            "EkAKCXJldGVudGlvbhgRIAEoDjItLmdvb2dsZS5wcm90b2J1Zi5GaWVsZE9w",
-            "dGlvbnMuT3B0aW9uUmV0ZW50aW9uEj8KB3RhcmdldHMYEyADKA4yLi5nb29n",
-            "bGUucHJvdG9idWYuRmllbGRPcHRpb25zLk9wdGlvblRhcmdldFR5cGUSRgoQ",
-            "ZWRpdGlvbl9kZWZhdWx0cxgUIAMoCzIsLmdvb2dsZS5wcm90b2J1Zi5GaWVs",
-            "ZE9wdGlvbnMuRWRpdGlvbkRlZmF1bHQSLQoIZmVhdHVyZXMYFSABKAsyGy5n",
-            "b29nbGUucHJvdG9idWYuRmVhdHVyZVNldBJFCg9mZWF0dXJlX3N1cHBvcnQY",
-            "FiABKAsyLC5nb29nbGUucHJvdG9idWYuRmllbGRPcHRpb25zLkZlYXR1cmVT",
-            "dXBwb3J0EkMKFHVuaW50ZXJwcmV0ZWRfb3B0aW9uGOcHIAMoCzIkLmdvb2ds",
-            "ZS5wcm90b2J1Zi5VbmludGVycHJldGVkT3B0aW9uGkoKDkVkaXRpb25EZWZh",
-            "dWx0EikKB2VkaXRpb24YAyABKA4yGC5nb29nbGUucHJvdG9idWYuRWRpdGlv",
-            "bhINCgV2YWx1ZRgCIAEoCRrjAQoORmVhdHVyZVN1cHBvcnQSNAoSZWRpdGlv",
-            "bl9pbnRyb2R1Y2VkGAEgASgOMhguZ29vZ2xlLnByb3RvYnVmLkVkaXRpb24S",
-            "NAoSZWRpdGlvbl9kZXByZWNhdGVkGAIgASgOMhguZ29vZ2xlLnByb3RvYnVm",
-            "LkVkaXRpb24SGwoTZGVwcmVjYXRpb25fd2FybmluZxgDIAEoCRIxCg9lZGl0",
-            "aW9uX3JlbW92ZWQYBCABKA4yGC5nb29nbGUucHJvdG9idWYuRWRpdGlvbhIV",
-            "Cg1yZW1vdmFsX2Vycm9yGAUgASgJIi8KBUNUeXBlEgoKBlNUUklORxAAEggK",
-            "BENPUkQQARIQCgxTVFJJTkdfUElFQ0UQAiI1CgZKU1R5cGUSDQoJSlNfTk9S",
-            "TUFMEAASDQoJSlNfU1RSSU5HEAESDQoJSlNfTlVNQkVSEAIiVQoPT3B0aW9u",
-            "UmV0ZW50aW9uEhUKEVJFVEVOVElPTl9VTktOT1dOEAASFQoRUkVURU5USU9O",
-            "X1JVTlRJTUUQARIUChBSRVRFTlRJT05fU09VUkNFEAIijAIKEE9wdGlvblRh",
-            "cmdldFR5cGUSFwoTVEFSR0VUX1RZUEVfVU5LTk9XThAAEhQKEFRBUkdFVF9U",
-            "WVBFX0ZJTEUQARIfChtUQVJHRVRfVFlQRV9FWFRFTlNJT05fUkFOR0UQAhIX",
-            "ChNUQVJHRVRfVFlQRV9NRVNTQUdFEAMSFQoRVEFSR0VUX1RZUEVfRklFTEQQ",
-            "BBIVChFUQVJHRVRfVFlQRV9PTkVPRhAFEhQKEFRBUkdFVF9UWVBFX0VOVU0Q",
-            "BhIaChZUQVJHRVRfVFlQRV9FTlVNX0VOVFJZEAcSFwoTVEFSR0VUX1RZUEVf",
-            "U0VSVklDRRAIEhYKElRBUkdFVF9UWVBFX01FVEhPRBAJKgYI3gcQ5wcqCQjo",
-            "BxCAgICAAkoECAQQBUoECBIQEyKVAQoMT25lb2ZPcHRpb25zEi0KCGZlYXR1",
-            "cmVzGAEgASgLMhsuZ29vZ2xlLnByb3RvYnVmLkZlYXR1cmVTZXQSQwoUdW5p",
-            "bnRlcnByZXRlZF9vcHRpb24Y5wcgAygLMiQuZ29vZ2xlLnByb3RvYnVmLlVu",
-            "aW50ZXJwcmV0ZWRPcHRpb24qBgjeBxDnByoJCOgHEICAgIACIv4BCgtFbnVt",
-            "T3B0aW9ucxITCgthbGxvd19hbGlhcxgCIAEoCBIZCgpkZXByZWNhdGVkGAMg",
-            "ASgIOgVmYWxzZRIyCiZkZXByZWNhdGVkX2xlZ2FjeV9qc29uX2ZpZWxkX2Nv",
-            "bmZsaWN0cxgGIAEoCEICGAESLQoIZmVhdHVyZXMYByABKAsyGy5nb29nbGUu",
-            "cHJvdG9idWYuRmVhdHVyZVNldBJDChR1bmludGVycHJldGVkX29wdGlvbhjn",
-            "ByADKAsyJC5nb29nbGUucHJvdG9idWYuVW5pbnRlcnByZXRlZE9wdGlvbioG",
-            "CN4HEOcHKgkI6AcQgICAgAJKBAgFEAYimAIKEEVudW1WYWx1ZU9wdGlvbnMS",
-            "GQoKZGVwcmVjYXRlZBgBIAEoCDoFZmFsc2USLQoIZmVhdHVyZXMYAiABKAsy",
-            "Gy5nb29nbGUucHJvdG9idWYuRmVhdHVyZVNldBIbCgxkZWJ1Z19yZWRhY3QY",
-            "AyABKAg6BWZhbHNlEkUKD2ZlYXR1cmVfc3VwcG9ydBgEIAEoCzIsLmdvb2ds",
-            "ZS5wcm90b2J1Zi5GaWVsZE9wdGlvbnMuRmVhdHVyZVN1cHBvcnQSQwoUdW5p",
-            "bnRlcnByZXRlZF9vcHRpb24Y5wcgAygLMiQuZ29vZ2xlLnByb3RvYnVmLlVu",
-            "aW50ZXJwcmV0ZWRPcHRpb24qBgjeBxDnByoJCOgHEICAgIACIrIBCg5TZXJ2",
-            "aWNlT3B0aW9ucxItCghmZWF0dXJlcxgiIAEoCzIbLmdvb2dsZS5wcm90b2J1",
-            "Zi5GZWF0dXJlU2V0EhkKCmRlcHJlY2F0ZWQYISABKAg6BWZhbHNlEkMKFHVu",
-            "aW50ZXJwcmV0ZWRfb3B0aW9uGOcHIAMoCzIkLmdvb2dsZS5wcm90b2J1Zi5V",
-            "bmludGVycHJldGVkT3B0aW9uKgYI3gcQ5wcqCQjoBxCAgICAAiLkAgoNTWV0",
-            "aG9kT3B0aW9ucxIZCgpkZXByZWNhdGVkGCEgASgIOgVmYWxzZRJfChFpZGVt",
-            "cG90ZW5jeV9sZXZlbBgiIAEoDjIvLmdvb2dsZS5wcm90b2J1Zi5NZXRob2RP",
-            "cHRpb25zLklkZW1wb3RlbmN5TGV2ZWw6E0lERU1QT1RFTkNZX1VOS05PV04S",
-            "LQoIZmVhdHVyZXMYIyABKAsyGy5nb29nbGUucHJvdG9idWYuRmVhdHVyZVNl",
-            "dBJDChR1bmludGVycHJldGVkX29wdGlvbhjnByADKAsyJC5nb29nbGUucHJv",
-            "dG9idWYuVW5pbnRlcnByZXRlZE9wdGlvbiJQChBJZGVtcG90ZW5jeUxldmVs",
-            "EhcKE0lERU1QT1RFTkNZX1VOS05PV04QABITCg9OT19TSURFX0VGRkVDVFMQ",
-            "ARIOCgpJREVNUE9URU5UEAIqBgjeBxDnByoJCOgHEICAgIACIp4CChNVbmlu",
-            "dGVycHJldGVkT3B0aW9uEjsKBG5hbWUYAiADKAsyLS5nb29nbGUucHJvdG9i",
-            "dWYuVW5pbnRlcnByZXRlZE9wdGlvbi5OYW1lUGFydBIYChBpZGVudGlmaWVy",
-            "X3ZhbHVlGAMgASgJEhoKEnBvc2l0aXZlX2ludF92YWx1ZRgEIAEoBBIaChJu",
-            "ZWdhdGl2ZV9pbnRfdmFsdWUYBSABKAMSFAoMZG91YmxlX3ZhbHVlGAYgASgB",
-            "EhQKDHN0cmluZ192YWx1ZRgHIAEoDBIXCg9hZ2dyZWdhdGVfdmFsdWUYCCAB",
-            "KAkaMwoITmFtZVBhcnQSEQoJbmFtZV9wYXJ0GAEgAigJEhQKDGlzX2V4dGVu",
-            "c2lvbhgCIAIoCCKjDgoKRmVhdHVyZVNldBKCAQoOZmllbGRfcHJlc2VuY2UY",
-            "ASABKA4yKS5nb29nbGUucHJvdG9idWYuRmVhdHVyZVNldC5GaWVsZFByZXNl",
-            "bmNlQj+IAQGYAQSYAQGiAQ0SCEVYUExJQ0lUGIQHogENEghJTVBMSUNJVBjn",
-            "B6IBDRIIRVhQTElDSVQY6AeyAQMI6AcSYgoJZW51bV90eXBlGAIgASgOMiQu",
-            "Z29vZ2xlLnByb3RvYnVmLkZlYXR1cmVTZXQuRW51bVR5cGVCKYgBAZgBBpgB",
-            "AaIBCxIGQ0xPU0VEGIQHogEJEgRPUEVOGOcHsgEDCOgHEoEBChdyZXBlYXRl",
-            "ZF9maWVsZF9lbmNvZGluZxgDIAEoDjIxLmdvb2dsZS5wcm90b2J1Zi5GZWF0",
-            "dXJlU2V0LlJlcGVhdGVkRmllbGRFbmNvZGluZ0ItiAEBmAEEmAEBogENEghF",
-            "WFBBTkRFRBiEB6IBCxIGUEFDS0VEGOcHsgEDCOgHEm4KD3V0ZjhfdmFsaWRh",
-            "dGlvbhgEIAEoDjIqLmdvb2dsZS5wcm90b2J1Zi5GZWF0dXJlU2V0LlV0ZjhW",
-            "YWxpZGF0aW9uQimIAQGYAQSYAQGiAQkSBE5PTkUYhAeiAQsSBlZFUklGWRjn",
-            "B7IBAwjoBxJtChBtZXNzYWdlX2VuY29kaW5nGAUgASgOMisuZ29vZ2xlLnBy",
-            "b3RvYnVmLkZlYXR1cmVTZXQuTWVzc2FnZUVuY29kaW5nQiaIAQGYAQSYAQGi",
-            "ARQSD0xFTkdUSF9QUkVGSVhFRBiEB7IBAwjoBxJ2Cgtqc29uX2Zvcm1hdBgG",
-            "IAEoDjImLmdvb2dsZS5wcm90b2J1Zi5GZWF0dXJlU2V0Lkpzb25Gb3JtYXRC",
-            "OYgBAZgBA5gBBpgBAaIBFxISTEVHQUNZX0JFU1RfRUZGT1JUGIQHogEKEgVB",
-            "TExPVxjnB7IBAwjoBxKoAQoUZW5mb3JjZV9uYW1pbmdfc3R5bGUYByABKA4y",
-            "Li5nb29nbGUucHJvdG9idWYuRmVhdHVyZVNldC5FbmZvcmNlTmFtaW5nU3R5",
-            "bGVCWogBApgBAZgBApgBA5gBBJgBBZgBBpgBB5gBCJgBCaIBERIMU1RZTEVf",
-            "TEVHQUNZGIQHogEOEglTVFlMRTIwMjQY6QeiAQ4SCVNUWUxFMjAyNhiPTrIB",
-            "AwjpBxKgAQoZZGVmYXVsdF9zeW1ib2xfdmlzaWJpbGl0eRgIIAEoDjJFLmdv",
-            "b2dsZS5wcm90b2J1Zi5GZWF0dXJlU2V0LlZpc2liaWxpdHlGZWF0dXJlLkRl",
-            "ZmF1bHRTeW1ib2xWaXNpYmlsaXR5QjaIAQKYAQGiAQ8SCkVYUE9SVF9BTEwY",
-            "hAeiARUSEEVYUE9SVF9UT1BfTEVWRUwY6QeyAQMI6QcaoQEKEVZpc2liaWxp",
-            "dHlGZWF0dXJlIoEBChdEZWZhdWx0U3ltYm9sVmlzaWJpbGl0eRIlCiFERUZB",
-            "VUxUX1NZTUJPTF9WSVNJQklMSVRZX1VOS05PV04QABIOCgpFWFBPUlRfQUxM",
-            "EAESFAoQRVhQT1JUX1RPUF9MRVZFTBACEg0KCUxPQ0FMX0FMTBADEgoKBlNU",
-            "UklDVBAESggIARCAgICAAiJcCg1GaWVsZFByZXNlbmNlEhoKFkZJRUxEX1BS",
-            "RVNFTkNFX1VOS05PV04QABIMCghFWFBMSUNJVBABEgwKCElNUExJQ0lUEAIS",
-            "EwoPTEVHQUNZX1JFUVVJUkVEEAMiNwoIRW51bVR5cGUSFQoRRU5VTV9UWVBF",
-            "X1VOS05PV04QABIICgRPUEVOEAESCgoGQ0xPU0VEEAIiVgoVUmVwZWF0ZWRG",
-            "aWVsZEVuY29kaW5nEiMKH1JFUEVBVEVEX0ZJRUxEX0VOQ09ESU5HX1VOS05P",
-            "V04QABIKCgZQQUNLRUQQARIMCghFWFBBTkRFRBACIkkKDlV0ZjhWYWxpZGF0",
-            "aW9uEhsKF1VURjhfVkFMSURBVElPTl9VTktOT1dOEAASCgoGVkVSSUZZEAIS",
-            "CAoETk9ORRADIgQIARABIlMKD01lc3NhZ2VFbmNvZGluZxIcChhNRVNTQUdF",
-            "X0VOQ09ESU5HX1VOS05PV04QABITCg9MRU5HVEhfUFJFRklYRUQQARINCglE",
-            "RUxJTUlURUQQAiJICgpKc29uRm9ybWF0EhcKE0pTT05fRk9STUFUX1VOS05P",
-            "V04QABIJCgVBTExPVxABEhYKEkxFR0FDWV9CRVNUX0VGRk9SVBACImYKEkVu",
-            "Zm9yY2VOYW1pbmdTdHlsZRIgChxFTkZPUkNFX05BTUlOR19TVFlMRV9VTktO",
-            "T1dOEAASDQoJU1RZTEUyMDI0EAESEAoMU1RZTEVfTEVHQUNZEAISDQoJU1RZ",
-            "TEUyMDI2EAMqBgjoBxCLTioGCItOEJBOKgYIkE4QkU5KBgjnBxDoByKYAwoS",
-            "RmVhdHVyZVNldERlZmF1bHRzEk4KCGRlZmF1bHRzGAEgAygLMjwuZ29vZ2xl",
-            "LnByb3RvYnVmLkZlYXR1cmVTZXREZWZhdWx0cy5GZWF0dXJlU2V0RWRpdGlv",
-            "bkRlZmF1bHQSMQoPbWluaW11bV9lZGl0aW9uGAQgASgOMhguZ29vZ2xlLnBy",
-            "b3RvYnVmLkVkaXRpb24SMQoPbWF4aW11bV9lZGl0aW9uGAUgASgOMhguZ29v",
-            "Z2xlLnByb3RvYnVmLkVkaXRpb24aywEKGEZlYXR1cmVTZXRFZGl0aW9uRGVm",
-            "YXVsdBIpCgdlZGl0aW9uGAMgASgOMhguZ29vZ2xlLnByb3RvYnVmLkVkaXRp",
-            "b24SOQoUb3ZlcnJpZGFibGVfZmVhdHVyZXMYBCABKAsyGy5nb29nbGUucHJv",
-            "dG9idWYuRmVhdHVyZVNldBIzCg5maXhlZF9mZWF0dXJlcxgFIAEoCzIbLmdv",
-            "b2dsZS5wcm90b2J1Zi5GZWF0dXJlU2V0SgQIARACSgQIAhADUghmZWF0dXJl",
-            "cyLjAQoOU291cmNlQ29kZUluZm8SOgoIbG9jYXRpb24YASADKAsyKC5nb29n",
-            "bGUucHJvdG9idWYuU291cmNlQ29kZUluZm8uTG9jYXRpb24ahgEKCExvY2F0",
-            "aW9uEhAKBHBhdGgYASADKAVCAhABEhAKBHNwYW4YAiADKAVCAhABEhgKEGxl",
-            "YWRpbmdfY29tbWVudHMYAyABKAkSGQoRdHJhaWxpbmdfY29tbWVudHMYBCAB",
-            "KAkSIQoZbGVhZGluZ19kZXRhY2hlZF9jb21tZW50cxgGIAMoCSoMCIDsyv8B",
-            "EIHsyv8BIpwCChFHZW5lcmF0ZWRDb2RlSW5mbxJBCgphbm5vdGF0aW9uGAEg",
-            "AygLMi0uZ29vZ2xlLnByb3RvYnVmLkdlbmVyYXRlZENvZGVJbmZvLkFubm90",
-            "YXRpb24awwEKCkFubm90YXRpb24SEAoEcGF0aBgBIAMoBUICEAESEwoLc291",
-            "cmNlX2ZpbGUYAiABKAkSDQoFYmVnaW4YAyABKAUSCwoDZW5kGAQgASgFEkgK",
-            "CHNlbWFudGljGAUgASgOMjYuZ29vZ2xlLnByb3RvYnVmLkdlbmVyYXRlZENv",
-            "ZGVJbmZvLkFubm90YXRpb24uU2VtYW50aWMiKAoIU2VtYW50aWMSCAoETk9O",
-            "RRAAEgcKA1NFVBABEgkKBUFMSUFTEAIq0QIKB0VkaXRpb24SEwoPRURJVElP",
-            "Tl9VTktOT1dOEAASEwoORURJVElPTl9MRUdBQ1kQhAcSEwoORURJVElPTl9Q",
-            "Uk9UTzIQ5gcSEwoORURJVElPTl9QUk9UTzMQ5wcSEQoMRURJVElPTl8yMDIz",
-            "EOgHEhEKDEVESVRJT05fMjAyNBDpBxIRCgxFRElUSU9OXzIwMjYQ6gcSFQoQ",
-            "RURJVElPTl9VTlNUQUJMRRCPThIXChNFRElUSU9OXzFfVEVTVF9PTkxZEAES",
-            "FwoTRURJVElPTl8yX1RFU1RfT05MWRACEh0KF0VESVRJT05fOTk5OTdfVEVT",
-            "VF9PTkxZEJ2NBhIdChdFRElUSU9OXzk5OTk4X1RFU1RfT05MWRCejQYSHQoX",
-            "RURJVElPTl85OTk5OV9URVNUX09OTFkQn40GEhMKC0VESVRJT05fTUFYEP//",
-            "//8HKlUKEFN5bWJvbFZpc2liaWxpdHkSFAoQVklTSUJJTElUWV9VTlNFVBAA",
-            "EhQKEFZJU0lCSUxJVFlfTE9DQUwQARIVChFWSVNJQklMSVRZX0VYUE9SVBAC",
-            "Qn4KE2NvbS5nb29nbGUucHJvdG9idWZCEERlc2NyaXB0b3JQcm90b3NIAVot",
-            "Z29vZ2xlLmdvbGFuZy5vcmcvcHJvdG9idWYvdHlwZXMvZGVzY3JpcHRvcnBi",
-            "+AEBogIDR1BCqgIaR29vZ2xlLlByb3RvYnVmLlJlZmxlY3Rpb24="));
+            "CmRlcHJlY2F0ZWQYFyABKAg6BWZhbHNlEq8BChBjY19lbmFibGVfYXJlbmFz",
+            "GB8gASgIOgR0cnVlQo4BsgGKASDqByqEAWNjX2VuYWJsZV9hcmVuYXMgaXMg",
+            "ZW5hYmxlZCBieSBkZWZhdWx0IGluIGV2ZXJ5IGVkaXRpb24gYW5kIG92ZXJy",
+            "aWRlcyBhcmUgaWdub3JlZC5UaGlzIG9wdGlvbiBpcyByZW1vdmVkIGluIGVk",
+            "aXRpb25zIDIwMjYgYW5kIGFib3ZlLhIZChFvYmpjX2NsYXNzX3ByZWZpeBgk",
+            "IAEoCRIYChBjc2hhcnBfbmFtZXNwYWNlGCUgASgJEhQKDHN3aWZ0X3ByZWZp",
+            "eBgnIAEoCRIYChBwaHBfY2xhc3NfcHJlZml4GCggASgJEhUKDXBocF9uYW1l",
+            "c3BhY2UYKSABKAkSHgoWcGhwX21ldGFkYXRhX25hbWVzcGFjZRgsIAEoCRIU",
+            "CgxydWJ5X3BhY2thZ2UYLSABKAkSLQoIZmVhdHVyZXMYMiABKAsyGy5nb29n",
+            "bGUucHJvdG9idWYuRmVhdHVyZVNldBJDChR1bmludGVycHJldGVkX29wdGlv",
+            "bhjnByADKAsyJC5nb29nbGUucHJvdG9idWYuVW5pbnRlcnByZXRlZE9wdGlv",
+            "biI6CgxPcHRpbWl6ZU1vZGUSCQoFU1BFRUQQARINCglDT0RFX1NJWkUQAhIQ",
+            "CgxMSVRFX1JVTlRJTUUQAyoGCN4HEOcHKgkI6AcQgICAgAJKBAgqECtKBAgm",
+            "ECdSFHBocF9nZW5lcmljX3NlcnZpY2VzIu8CCg5NZXNzYWdlT3B0aW9ucxIm",
+            "ChdtZXNzYWdlX3NldF93aXJlX2Zvcm1hdBgBIAEoCDoFZmFsc2USLgofbm9f",
+            "c3RhbmRhcmRfZGVzY3JpcHRvcl9hY2Nlc3NvchgCIAEoCDoFZmFsc2USGQoK",
+            "ZGVwcmVjYXRlZBgDIAEoCDoFZmFsc2USEQoJbWFwX2VudHJ5GAcgASgIEjIK",
+            "JmRlcHJlY2F0ZWRfbGVnYWN5X2pzb25fZmllbGRfY29uZmxpY3RzGAsgASgI",
+            "QgIYARItCghmZWF0dXJlcxgMIAEoCzIbLmdvb2dsZS5wcm90b2J1Zi5GZWF0",
+            "dXJlU2V0EkMKFHVuaW50ZXJwcmV0ZWRfb3B0aW9uGOcHIAMoCzIkLmdvb2ds",
+            "ZS5wcm90b2J1Zi5VbmludGVycHJldGVkT3B0aW9uKgYI3gcQ5wcqCQjoBxCA",
+            "gICAAkoECAQQBUoECAUQBkoECAYQB0oECAgQCUoECAkQCiLGCwoMRmllbGRP",
+            "cHRpb25zEjoKBWN0eXBlGAEgASgOMiMuZ29vZ2xlLnByb3RvYnVmLkZpZWxk",
+            "T3B0aW9ucy5DVHlwZToGU1RSSU5HEg4KBnBhY2tlZBgCIAEoCBI/CgZqc3R5",
+            "cGUYBiABKA4yJC5nb29nbGUucHJvdG9idWYuRmllbGRPcHRpb25zLkpTVHlw",
+            "ZToJSlNfTk9STUFMEhMKBGxhenkYBSABKAg6BWZhbHNlEh4KD3VudmVyaWZp",
+            "ZWRfbGF6eRgPIAEoCDoFZmFsc2USGQoKZGVwcmVjYXRlZBgDIAEoCDoFZmFs",
+            "c2USFwoEd2VhaxgKIAEoCDoFZmFsc2VCAhgBEhsKDGRlYnVnX3JlZGFjdBgQ",
+            "IAEoCDoFZmFsc2USQAoJcmV0ZW50aW9uGBEgASgOMi0uZ29vZ2xlLnByb3Rv",
+            "YnVmLkZpZWxkT3B0aW9ucy5PcHRpb25SZXRlbnRpb24SPwoHdGFyZ2V0cxgT",
+            "IAMoDjIuLmdvb2dsZS5wcm90b2J1Zi5GaWVsZE9wdGlvbnMuT3B0aW9uVGFy",
+            "Z2V0VHlwZRJGChBlZGl0aW9uX2RlZmF1bHRzGBQgAygLMiwuZ29vZ2xlLnBy",
+            "b3RvYnVmLkZpZWxkT3B0aW9ucy5FZGl0aW9uRGVmYXVsdBItCghmZWF0dXJl",
+            "cxgVIAEoCzIbLmdvb2dsZS5wcm90b2J1Zi5GZWF0dXJlU2V0EkUKD2ZlYXR1",
+            "cmVfc3VwcG9ydBgWIAEoCzIsLmdvb2dsZS5wcm90b2J1Zi5GaWVsZE9wdGlv",
+            "bnMuRmVhdHVyZVN1cHBvcnQSQwoUdW5pbnRlcnByZXRlZF9vcHRpb24Y5wcg",
+            "AygLMiQuZ29vZ2xlLnByb3RvYnVmLlVuaW50ZXJwcmV0ZWRPcHRpb24aSgoO",
+            "RWRpdGlvbkRlZmF1bHQSKQoHZWRpdGlvbhgDIAEoDjIYLmdvb2dsZS5wcm90",
+            "b2J1Zi5FZGl0aW9uEg0KBXZhbHVlGAIgASgJGuMBCg5GZWF0dXJlU3VwcG9y",
+            "dBI0ChJlZGl0aW9uX2ludHJvZHVjZWQYASABKA4yGC5nb29nbGUucHJvdG9i",
+            "dWYuRWRpdGlvbhI0ChJlZGl0aW9uX2RlcHJlY2F0ZWQYAiABKA4yGC5nb29n",
+            "bGUucHJvdG9idWYuRWRpdGlvbhIbChNkZXByZWNhdGlvbl93YXJuaW5nGAMg",
+            "ASgJEjEKD2VkaXRpb25fcmVtb3ZlZBgEIAEoDjIYLmdvb2dsZS5wcm90b2J1",
+            "Zi5FZGl0aW9uEhUKDXJlbW92YWxfZXJyb3IYBSABKAkiLwoFQ1R5cGUSCgoG",
+            "U1RSSU5HEAASCAoEQ09SRBABEhAKDFNUUklOR19QSUVDRRACIjUKBkpTVHlw",
+            "ZRINCglKU19OT1JNQUwQABINCglKU19TVFJJTkcQARINCglKU19OVU1CRVIQ",
+            "AiJVCg9PcHRpb25SZXRlbnRpb24SFQoRUkVURU5USU9OX1VOS05PV04QABIV",
+            "ChFSRVRFTlRJT05fUlVOVElNRRABEhQKEFJFVEVOVElPTl9TT1VSQ0UQAiKM",
+            "AgoQT3B0aW9uVGFyZ2V0VHlwZRIXChNUQVJHRVRfVFlQRV9VTktOT1dOEAAS",
+            "FAoQVEFSR0VUX1RZUEVfRklMRRABEh8KG1RBUkdFVF9UWVBFX0VYVEVOU0lP",
+            "Tl9SQU5HRRACEhcKE1RBUkdFVF9UWVBFX01FU1NBR0UQAxIVChFUQVJHRVRf",
+            "VFlQRV9GSUVMRBAEEhUKEVRBUkdFVF9UWVBFX09ORU9GEAUSFAoQVEFSR0VU",
+            "X1RZUEVfRU5VTRAGEhoKFlRBUkdFVF9UWVBFX0VOVU1fRU5UUlkQBxIXChNU",
+            "QVJHRVRfVFlQRV9TRVJWSUNFEAgSFgoSVEFSR0VUX1RZUEVfTUVUSE9EEAkq",
+            "BgjeBxDnByoJCOgHEICAgIACSgQIBBAFSgQIEhATIpUBCgxPbmVvZk9wdGlv",
+            "bnMSLQoIZmVhdHVyZXMYASABKAsyGy5nb29nbGUucHJvdG9idWYuRmVhdHVy",
+            "ZVNldBJDChR1bmludGVycHJldGVkX29wdGlvbhjnByADKAsyJC5nb29nbGUu",
+            "cHJvdG9idWYuVW5pbnRlcnByZXRlZE9wdGlvbioGCN4HEOcHKgkI6AcQgICA",
+            "gAIi/gEKC0VudW1PcHRpb25zEhMKC2FsbG93X2FsaWFzGAIgASgIEhkKCmRl",
+            "cHJlY2F0ZWQYAyABKAg6BWZhbHNlEjIKJmRlcHJlY2F0ZWRfbGVnYWN5X2pz",
+            "b25fZmllbGRfY29uZmxpY3RzGAYgASgIQgIYARItCghmZWF0dXJlcxgHIAEo",
+            "CzIbLmdvb2dsZS5wcm90b2J1Zi5GZWF0dXJlU2V0EkMKFHVuaW50ZXJwcmV0",
+            "ZWRfb3B0aW9uGOcHIAMoCzIkLmdvb2dsZS5wcm90b2J1Zi5VbmludGVycHJl",
+            "dGVkT3B0aW9uKgYI3gcQ5wcqCQjoBxCAgICAAkoECAUQBiKYAgoQRW51bVZh",
+            "bHVlT3B0aW9ucxIZCgpkZXByZWNhdGVkGAEgASgIOgVmYWxzZRItCghmZWF0",
+            "dXJlcxgCIAEoCzIbLmdvb2dsZS5wcm90b2J1Zi5GZWF0dXJlU2V0EhsKDGRl",
+            "YnVnX3JlZGFjdBgDIAEoCDoFZmFsc2USRQoPZmVhdHVyZV9zdXBwb3J0GAQg",
+            "ASgLMiwuZ29vZ2xlLnByb3RvYnVmLkZpZWxkT3B0aW9ucy5GZWF0dXJlU3Vw",
+            "cG9ydBJDChR1bmludGVycHJldGVkX29wdGlvbhjnByADKAsyJC5nb29nbGUu",
+            "cHJvdG9idWYuVW5pbnRlcnByZXRlZE9wdGlvbioGCN4HEOcHKgkI6AcQgICA",
+            "gAIisgEKDlNlcnZpY2VPcHRpb25zEi0KCGZlYXR1cmVzGCIgASgLMhsuZ29v",
+            "Z2xlLnByb3RvYnVmLkZlYXR1cmVTZXQSGQoKZGVwcmVjYXRlZBghIAEoCDoF",
+            "ZmFsc2USQwoUdW5pbnRlcnByZXRlZF9vcHRpb24Y5wcgAygLMiQuZ29vZ2xl",
+            "LnByb3RvYnVmLlVuaW50ZXJwcmV0ZWRPcHRpb24qBgjeBxDnByoJCOgHEICA",
+            "gIACIuQCCg1NZXRob2RPcHRpb25zEhkKCmRlcHJlY2F0ZWQYISABKAg6BWZh",
+            "bHNlEl8KEWlkZW1wb3RlbmN5X2xldmVsGCIgASgOMi8uZ29vZ2xlLnByb3Rv",
+            "YnVmLk1ldGhvZE9wdGlvbnMuSWRlbXBvdGVuY3lMZXZlbDoTSURFTVBPVEVO",
+            "Q1lfVU5LTk9XThItCghmZWF0dXJlcxgjIAEoCzIbLmdvb2dsZS5wcm90b2J1",
+            "Zi5GZWF0dXJlU2V0EkMKFHVuaW50ZXJwcmV0ZWRfb3B0aW9uGOcHIAMoCzIk",
+            "Lmdvb2dsZS5wcm90b2J1Zi5VbmludGVycHJldGVkT3B0aW9uIlAKEElkZW1w",
+            "b3RlbmN5TGV2ZWwSFwoTSURFTVBPVEVOQ1lfVU5LTk9XThAAEhMKD05PX1NJ",
+            "REVfRUZGRUNUUxABEg4KCklERU1QT1RFTlQQAioGCN4HEOcHKgkI6AcQgICA",
+            "gAIingIKE1VuaW50ZXJwcmV0ZWRPcHRpb24SOwoEbmFtZRgCIAMoCzItLmdv",
+            "b2dsZS5wcm90b2J1Zi5VbmludGVycHJldGVkT3B0aW9uLk5hbWVQYXJ0EhgK",
+            "EGlkZW50aWZpZXJfdmFsdWUYAyABKAkSGgoScG9zaXRpdmVfaW50X3ZhbHVl",
+            "GAQgASgEEhoKEm5lZ2F0aXZlX2ludF92YWx1ZRgFIAEoAxIUCgxkb3VibGVf",
+            "dmFsdWUYBiABKAESFAoMc3RyaW5nX3ZhbHVlGAcgASgMEhcKD2FnZ3JlZ2F0",
+            "ZV92YWx1ZRgIIAEoCRozCghOYW1lUGFydBIRCgluYW1lX3BhcnQYASACKAkS",
+            "FAoMaXNfZXh0ZW5zaW9uGAIgAigIIt4QCgpGZWF0dXJlU2V0EoIBCg5maWVs",
+            "ZF9wcmVzZW5jZRgBIAEoDjIpLmdvb2dsZS5wcm90b2J1Zi5GZWF0dXJlU2V0",
+            "LkZpZWxkUHJlc2VuY2VCP4gBAZgBBJgBAaIBDRIIRVhQTElDSVQYhAeiAQ0S",
+            "CElNUExJQ0lUGOcHogENEghFWFBMSUNJVBjoB7IBAwjoBxJiCgllbnVtX3R5",
+            "cGUYAiABKA4yJC5nb29nbGUucHJvdG9idWYuRmVhdHVyZVNldC5FbnVtVHlw",
+            "ZUIpiAEBmAEGmAEBogELEgZDTE9TRUQYhAeiAQkSBE9QRU4Y5weyAQMI6AcS",
+            "gQEKF3JlcGVhdGVkX2ZpZWxkX2VuY29kaW5nGAMgASgOMjEuZ29vZ2xlLnBy",
+            "b3RvYnVmLkZlYXR1cmVTZXQuUmVwZWF0ZWRGaWVsZEVuY29kaW5nQi2IAQGY",
+            "AQSYAQGiAQ0SCEVYUEFOREVEGIQHogELEgZQQUNLRUQY5weyAQMI6AcSbgoP",
+            "dXRmOF92YWxpZGF0aW9uGAQgASgOMiouZ29vZ2xlLnByb3RvYnVmLkZlYXR1",
+            "cmVTZXQuVXRmOFZhbGlkYXRpb25CKYgBAZgBBJgBAaIBCRIETk9ORRiEB6IB",
+            "CxIGVkVSSUZZGOcHsgEDCOgHEm0KEG1lc3NhZ2VfZW5jb2RpbmcYBSABKA4y",
+            "Ky5nb29nbGUucHJvdG9idWYuRmVhdHVyZVNldC5NZXNzYWdlRW5jb2RpbmdC",
+            "JogBAZgBBJgBAaIBFBIPTEVOR1RIX1BSRUZJWEVEGIQHsgEDCOgHEnYKC2pz",
+            "b25fZm9ybWF0GAYgASgOMiYuZ29vZ2xlLnByb3RvYnVmLkZlYXR1cmVTZXQu",
+            "SnNvbkZvcm1hdEI5iAEBmAEDmAEGmAEBogEXEhJMRUdBQ1lfQkVTVF9FRkZP",
+            "UlQYhAeiAQoSBUFMTE9XGOcHsgEDCOgHEqgBChRlbmZvcmNlX25hbWluZ19z",
+            "dHlsZRgHIAEoDjIuLmdvb2dsZS5wcm90b2J1Zi5GZWF0dXJlU2V0LkVuZm9y",
+            "Y2VOYW1pbmdTdHlsZUJaiAECmAEBmAECmAEDmAEEmAEFmAEGmAEHmAEImAEJ",
+            "ogEREgxTVFlMRV9MRUdBQ1kYhAeiAQ4SCVNUWUxFMjAyNBjpB6IBDhIJU1RZ",
+            "TEUyMDI2GOoHsgEDCOkHEq4BChlkZWZhdWx0X3N5bWJvbF92aXNpYmlsaXR5",
+            "GAggASgOMkUuZ29vZ2xlLnByb3RvYnVmLkZlYXR1cmVTZXQuVmlzaWJpbGl0",
+            "eUZlYXR1cmUuRGVmYXVsdFN5bWJvbFZpc2liaWxpdHlCRIgBApgBAaIBDxIK",
+            "RVhQT1JUX0FMTBiEB6IBFRIQRVhQT1JUX1RPUF9MRVZFTBjpB6IBCxIGU1RS",
+            "SUNUGOoHsgEDCOkHEq8BChRlbmZvcmNlX3Byb3RvX2xpbWl0cxgJIAEoDjJB",
+            "Lmdvb2dsZS5wcm90b2J1Zi5GZWF0dXJlU2V0LlByb3RvTGltaXRzRmVhdHVy",
+            "ZS5FbmZvcmNlUHJvdG9MaW1pdHNCTogBApgBBpgBA5gBBJgBBaIBHhIZTEVH",
+            "QUNZX05PX0VYUExJQ0lUX0xJTUlUUxiEB6IBFRIQUFJPVE9fTElNSVRTMjAy",
+            "NhjqB7IBAwjqBxqhAQoRVmlzaWJpbGl0eUZlYXR1cmUigQEKF0RlZmF1bHRT",
+            "eW1ib2xWaXNpYmlsaXR5EiUKIURFRkFVTFRfU1lNQk9MX1ZJU0lCSUxJVFlf",
+            "VU5LTk9XThAAEg4KCkVYUE9SVF9BTEwQARIUChBFWFBPUlRfVE9QX0xFVkVM",
+            "EAISDQoJTE9DQUxfQUxMEAMSCgoGU1RSSUNUEARKCAgBEICAgIACGnkKElBy",
+            "b3RvTGltaXRzRmVhdHVyZSJjChJFbmZvcmNlUHJvdG9MaW1pdHMSGAoUUFJP",
+            "VE9fTElNSVRTX1VOS05PV04QABIdChlMRUdBQ1lfTk9fRVhQTElDSVRfTElN",
+            "SVRTEAESFAoQUFJPVE9fTElNSVRTMjAyNhACIlwKDUZpZWxkUHJlc2VuY2US",
+            "GgoWRklFTERfUFJFU0VOQ0VfVU5LTk9XThAAEgwKCEVYUExJQ0lUEAESDAoI",
+            "SU1QTElDSVQQAhITCg9MRUdBQ1lfUkVRVUlSRUQQAyI3CghFbnVtVHlwZRIV",
+            "ChFFTlVNX1RZUEVfVU5LTk9XThAAEggKBE9QRU4QARIKCgZDTE9TRUQQAiJW",
+            "ChVSZXBlYXRlZEZpZWxkRW5jb2RpbmcSIwofUkVQRUFURURfRklFTERfRU5D",
+            "T0RJTkdfVU5LTk9XThAAEgoKBlBBQ0tFRBABEgwKCEVYUEFOREVEEAIiSQoO",
+            "VXRmOFZhbGlkYXRpb24SGwoXVVRGOF9WQUxJREFUSU9OX1VOS05PV04QABIK",
+            "CgZWRVJJRlkQAhIICgROT05FEAMiBAgBEAEiUwoPTWVzc2FnZUVuY29kaW5n",
+            "EhwKGE1FU1NBR0VfRU5DT0RJTkdfVU5LTk9XThAAEhMKD0xFTkdUSF9QUkVG",
+            "SVhFRBABEg0KCURFTElNSVRFRBACIkgKCkpzb25Gb3JtYXQSFwoTSlNPTl9G",
+            "T1JNQVRfVU5LTk9XThAAEgkKBUFMTE9XEAESFgoSTEVHQUNZX0JFU1RfRUZG",
+            "T1JUEAIiZgoSRW5mb3JjZU5hbWluZ1N0eWxlEiAKHEVORk9SQ0VfTkFNSU5H",
+            "X1NUWUxFX1VOS05PV04QABINCglTVFlMRTIwMjQQARIQCgxTVFlMRV9MRUdB",
+            "Q1kQAhINCglTVFlMRTIwMjYQAyoGCOgHEItOKgYIi04QkE4qBgiQThCRTkoG",
+            "COcHEOgHIpgDChJGZWF0dXJlU2V0RGVmYXVsdHMSTgoIZGVmYXVsdHMYASAD",
+            "KAsyPC5nb29nbGUucHJvdG9idWYuRmVhdHVyZVNldERlZmF1bHRzLkZlYXR1",
+            "cmVTZXRFZGl0aW9uRGVmYXVsdBIxCg9taW5pbXVtX2VkaXRpb24YBCABKA4y",
+            "GC5nb29nbGUucHJvdG9idWYuRWRpdGlvbhIxCg9tYXhpbXVtX2VkaXRpb24Y",
+            "BSABKA4yGC5nb29nbGUucHJvdG9idWYuRWRpdGlvbhrLAQoYRmVhdHVyZVNl",
+            "dEVkaXRpb25EZWZhdWx0EikKB2VkaXRpb24YAyABKA4yGC5nb29nbGUucHJv",
+            "dG9idWYuRWRpdGlvbhI5ChRvdmVycmlkYWJsZV9mZWF0dXJlcxgEIAEoCzIb",
+            "Lmdvb2dsZS5wcm90b2J1Zi5GZWF0dXJlU2V0EjMKDmZpeGVkX2ZlYXR1cmVz",
+            "GAUgASgLMhsuZ29vZ2xlLnByb3RvYnVmLkZlYXR1cmVTZXRKBAgBEAJKBAgC",
+            "EANSCGZlYXR1cmVzIuMBCg5Tb3VyY2VDb2RlSW5mbxI6Cghsb2NhdGlvbhgB",
+            "IAMoCzIoLmdvb2dsZS5wcm90b2J1Zi5Tb3VyY2VDb2RlSW5mby5Mb2NhdGlv",
+            "bhqGAQoITG9jYXRpb24SEAoEcGF0aBgBIAMoBUICEAESEAoEc3BhbhgCIAMo",
+            "BUICEAESGAoQbGVhZGluZ19jb21tZW50cxgDIAEoCRIZChF0cmFpbGluZ19j",
+            "b21tZW50cxgEIAEoCRIhChlsZWFkaW5nX2RldGFjaGVkX2NvbW1lbnRzGAYg",
+            "AygJKgwIgOzK/wEQgezK/wEinAIKEUdlbmVyYXRlZENvZGVJbmZvEkEKCmFu",
+            "bm90YXRpb24YASADKAsyLS5nb29nbGUucHJvdG9idWYuR2VuZXJhdGVkQ29k",
+            "ZUluZm8uQW5ub3RhdGlvbhrDAQoKQW5ub3RhdGlvbhIQCgRwYXRoGAEgAygF",
+            "QgIQARITCgtzb3VyY2VfZmlsZRgCIAEoCRINCgViZWdpbhgDIAEoBRILCgNl",
+            "bmQYBCABKAUSSAoIc2VtYW50aWMYBSABKA4yNi5nb29nbGUucHJvdG9idWYu",
+            "R2VuZXJhdGVkQ29kZUluZm8uQW5ub3RhdGlvbi5TZW1hbnRpYyIoCghTZW1h",
+            "bnRpYxIICgROT05FEAASBwoDU0VUEAESCQoFQUxJQVMQAirRAgoHRWRpdGlv",
+            "bhITCg9FRElUSU9OX1VOS05PV04QABITCg5FRElUSU9OX0xFR0FDWRCEBxIT",
+            "Cg5FRElUSU9OX1BST1RPMhDmBxITCg5FRElUSU9OX1BST1RPMxDnBxIRCgxF",
+            "RElUSU9OXzIwMjMQ6AcSEQoMRURJVElPTl8yMDI0EOkHEhEKDEVESVRJT05f",
+            "MjAyNhDqBxIVChBFRElUSU9OX1VOU1RBQkxFEI9OEhcKE0VESVRJT05fMV9U",
+            "RVNUX09OTFkQARIXChNFRElUSU9OXzJfVEVTVF9PTkxZEAISHQoXRURJVElP",
+            "Tl85OTk5N19URVNUX09OTFkQnY0GEh0KF0VESVRJT05fOTk5OThfVEVTVF9P",
+            "TkxZEJ6NBhIdChdFRElUSU9OXzk5OTk5X1RFU1RfT05MWRCfjQYSEwoLRURJ",
+            "VElPTl9NQVgQ/////wcqVQoQU3ltYm9sVmlzaWJpbGl0eRIUChBWSVNJQklM",
+            "SVRZX1VOU0VUEAASFAoQVklTSUJJTElUWV9MT0NBTBABEhUKEVZJU0lCSUxJ",
+            "VFlfRVhQT1JUEAJCfgoTY29tLmdvb2dsZS5wcm90b2J1ZkIQRGVzY3JpcHRv",
+            "clByb3Rvc0gBWi1nb29nbGUuZ29sYW5nLm9yZy9wcm90b2J1Zi90eXBlcy9k",
+            "ZXNjcmlwdG9ycGL4AQGiAgNHUEKqAhpHb29nbGUuUHJvdG9idWYuUmVmbGVj",
+            "dGlvbg=="));
       descriptor = pbr::FileDescriptor.FromGeneratedCode(descriptorData,
           new pbr::FileDescriptor[] { },
           new pbr::GeneratedClrTypeInfo(new[] {typeof(global::Google.Protobuf.Reflection.Edition), typeof(global::Google.Protobuf.Reflection.SymbolVisibility), }, null, new pbr::GeneratedClrTypeInfo[] {
@@ -299,7 +310,8 @@ namespace Google.Protobuf.Reflection {
             new pbr::GeneratedClrTypeInfo(typeof(global::Google.Protobuf.Reflection.ServiceOptions), global::Google.Protobuf.Reflection.ServiceOptions.Parser, new[]{ "Features", "Deprecated", "UninterpretedOption" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::Google.Protobuf.Reflection.MethodOptions), global::Google.Protobuf.Reflection.MethodOptions.Parser, new[]{ "Deprecated", "IdempotencyLevel", "Features", "UninterpretedOption" }, null, new[]{ typeof(global::Google.Protobuf.Reflection.MethodOptions.Types.IdempotencyLevel) }, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::Google.Protobuf.Reflection.UninterpretedOption), global::Google.Protobuf.Reflection.UninterpretedOption.Parser, new[]{ "Name", "IdentifierValue", "PositiveIntValue", "NegativeIntValue", "DoubleValue", "StringValue", "AggregateValue" }, null, null, null, new pbr::GeneratedClrTypeInfo[] { new pbr::GeneratedClrTypeInfo(typeof(global::Google.Protobuf.Reflection.UninterpretedOption.Types.NamePart), global::Google.Protobuf.Reflection.UninterpretedOption.Types.NamePart.Parser, new[]{ "NamePart_", "IsExtension" }, null, null, null, null)}),
-            new pbr::GeneratedClrTypeInfo(typeof(global::Google.Protobuf.Reflection.FeatureSet), global::Google.Protobuf.Reflection.FeatureSet.Parser, new[]{ "FieldPresence", "EnumType", "RepeatedFieldEncoding", "Utf8Validation", "MessageEncoding", "JsonFormat", "EnforceNamingStyle", "DefaultSymbolVisibility" }, null, new[]{ typeof(global::Google.Protobuf.Reflection.FeatureSet.Types.FieldPresence), typeof(global::Google.Protobuf.Reflection.FeatureSet.Types.EnumType), typeof(global::Google.Protobuf.Reflection.FeatureSet.Types.RepeatedFieldEncoding), typeof(global::Google.Protobuf.Reflection.FeatureSet.Types.Utf8Validation), typeof(global::Google.Protobuf.Reflection.FeatureSet.Types.MessageEncoding), typeof(global::Google.Protobuf.Reflection.FeatureSet.Types.JsonFormat), typeof(global::Google.Protobuf.Reflection.FeatureSet.Types.EnforceNamingStyle) }, null, new pbr::GeneratedClrTypeInfo[] { new pbr::GeneratedClrTypeInfo(typeof(global::Google.Protobuf.Reflection.FeatureSet.Types.VisibilityFeature), global::Google.Protobuf.Reflection.FeatureSet.Types.VisibilityFeature.Parser, null, null, new[]{ typeof(global::Google.Protobuf.Reflection.FeatureSet.Types.VisibilityFeature.Types.DefaultSymbolVisibility) }, null, null)}),
+            new pbr::GeneratedClrTypeInfo(typeof(global::Google.Protobuf.Reflection.FeatureSet), global::Google.Protobuf.Reflection.FeatureSet.Parser, new[]{ "FieldPresence", "EnumType", "RepeatedFieldEncoding", "Utf8Validation", "MessageEncoding", "JsonFormat", "EnforceNamingStyle", "DefaultSymbolVisibility", "EnforceProtoLimits" }, null, new[]{ typeof(global::Google.Protobuf.Reflection.FeatureSet.Types.FieldPresence), typeof(global::Google.Protobuf.Reflection.FeatureSet.Types.EnumType), typeof(global::Google.Protobuf.Reflection.FeatureSet.Types.RepeatedFieldEncoding), typeof(global::Google.Protobuf.Reflection.FeatureSet.Types.Utf8Validation), typeof(global::Google.Protobuf.Reflection.FeatureSet.Types.MessageEncoding), typeof(global::Google.Protobuf.Reflection.FeatureSet.Types.JsonFormat), typeof(global::Google.Protobuf.Reflection.FeatureSet.Types.EnforceNamingStyle) }, null, new pbr::GeneratedClrTypeInfo[] { new pbr::GeneratedClrTypeInfo(typeof(global::Google.Protobuf.Reflection.FeatureSet.Types.VisibilityFeature), global::Google.Protobuf.Reflection.FeatureSet.Types.VisibilityFeature.Parser, null, null, new[]{ typeof(global::Google.Protobuf.Reflection.FeatureSet.Types.VisibilityFeature.Types.DefaultSymbolVisibility) }, null, null),
+            new pbr::GeneratedClrTypeInfo(typeof(global::Google.Protobuf.Reflection.FeatureSet.Types.ProtoLimitsFeature), global::Google.Protobuf.Reflection.FeatureSet.Types.ProtoLimitsFeature.Parser, null, null, new[]{ typeof(global::Google.Protobuf.Reflection.FeatureSet.Types.ProtoLimitsFeature.Types.EnforceProtoLimits) }, null, null)}),
             new pbr::GeneratedClrTypeInfo(typeof(global::Google.Protobuf.Reflection.FeatureSetDefaults), global::Google.Protobuf.Reflection.FeatureSetDefaults.Parser, new[]{ "Defaults", "MinimumEdition", "MaximumEdition" }, null, null, null, new pbr::GeneratedClrTypeInfo[] { new pbr::GeneratedClrTypeInfo(typeof(global::Google.Protobuf.Reflection.FeatureSetDefaults.Types.FeatureSetEditionDefault), global::Google.Protobuf.Reflection.FeatureSetDefaults.Types.FeatureSetEditionDefault.Parser, new[]{ "Edition", "OverridableFeatures", "FixedFeatures" }, null, null, null, null)}),
             new pbr::GeneratedClrTypeInfo(typeof(global::Google.Protobuf.Reflection.SourceCodeInfo), global::Google.Protobuf.Reflection.SourceCodeInfo.Parser, new[]{ "Location" }, null, null, null, new pbr::GeneratedClrTypeInfo[] { new pbr::GeneratedClrTypeInfo(typeof(global::Google.Protobuf.Reflection.SourceCodeInfo.Types.Location), global::Google.Protobuf.Reflection.SourceCodeInfo.Types.Location.Parser, new[]{ "Path", "Span", "LeadingComments", "TrailingComments", "LeadingDetachedComments" }, null, null, null, null)}),
             new pbr::GeneratedClrTypeInfo(typeof(global::Google.Protobuf.Reflection.GeneratedCodeInfo), global::Google.Protobuf.Reflection.GeneratedCodeInfo.Parser, new[]{ "Annotation" }, null, null, null, new pbr::GeneratedClrTypeInfo[] { new pbr::GeneratedClrTypeInfo(typeof(global::Google.Protobuf.Reflection.GeneratedCodeInfo.Types.Annotation), global::Google.Protobuf.Reflection.GeneratedCodeInfo.Types.Annotation.Parser, new[]{ "Path", "SourceFile", "Begin", "End", "Semantic" }, null, new[]{ typeof(global::Google.Protobuf.Reflection.GeneratedCodeInfo.Types.Annotation.Types.Semantic) }, null, null)})
@@ -309,63 +321,81 @@ namespace Google.Protobuf.Reflection {
 
   }
   #region Enums
-  /// <summary>
-  /// The full set of known editions.
-  /// </summary>
+  /**
+   * <summary>
+   *  The full set of known editions.
+   * </summary>
+   */
   public enum Edition {
-    /// <summary>
-    /// A placeholder for an unknown edition value.
-    /// </summary>
+    /**
+     * <summary>
+     *  A placeholder for an unknown edition value.
+     * </summary>
+     */
     [pbr::OriginalName("EDITION_UNKNOWN")] Unknown = 0,
-    /// <summary>
-    /// A placeholder edition for specifying default behaviors *before* a feature
-    /// was first introduced.  This is effectively an "infinite past".
-    /// </summary>
+    /**
+     * <summary>
+     *  A placeholder edition for specifying default behaviors *before* a feature
+     *  was first introduced.  This is effectively an "infinite past".
+     * </summary>
+     */
     [pbr::OriginalName("EDITION_LEGACY")] Legacy = 900,
-    /// <summary>
-    /// Legacy syntax "editions".  These pre-date editions, but behave much like
-    /// distinct editions.  These can't be used to specify the edition of proto
-    /// files, but feature definitions must supply proto2/proto3 defaults for
-    /// backwards compatibility.
-    /// </summary>
+    /**
+     * <summary>
+     *  Legacy syntax "editions".  These pre-date editions, but behave much like
+     *  distinct editions.  These can't be used to specify the edition of proto
+     *  files, but feature definitions must supply proto2/proto3 defaults for
+     *  backwards compatibility.
+     * </summary>
+     */
     [pbr::OriginalName("EDITION_PROTO2")] Proto2 = 998,
     [pbr::OriginalName("EDITION_PROTO3")] Proto3 = 999,
-    /// <summary>
-    /// Editions that have been released.  The specific values are arbitrary and
-    /// should not be depended on, but they will always be time-ordered for easy
-    /// comparison.
-    /// </summary>
+    /**
+     * <summary>
+     *  Editions that have been released.  The specific values are arbitrary and
+     *  should not be depended on, but they will always be time-ordered for easy
+     *  comparison.
+     * </summary>
+     */
     [pbr::OriginalName("EDITION_2023")] _2023 = 1000,
     [pbr::OriginalName("EDITION_2024")] _2024 = 1001,
     [pbr::OriginalName("EDITION_2026")] _2026 = 1002,
-    /// <summary>
-    /// A placeholder edition for developing and testing unscheduled features.
-    /// </summary>
+    /**
+     * <summary>
+     *  A placeholder edition for developing and testing unscheduled features.
+     * </summary>
+     */
     [pbr::OriginalName("EDITION_UNSTABLE")] Unstable = 9999,
-    /// <summary>
-    /// Placeholder editions for testing feature resolution.  These should not be
-    /// used or relied on outside of tests.
-    /// </summary>
+    /**
+     * <summary>
+     *  Placeholder editions for testing feature resolution.  These should not be
+     *  used or relied on outside of tests.
+     * </summary>
+     */
     [pbr::OriginalName("EDITION_1_TEST_ONLY")] _1TestOnly = 1,
     [pbr::OriginalName("EDITION_2_TEST_ONLY")] _2TestOnly = 2,
     [pbr::OriginalName("EDITION_99997_TEST_ONLY")] _99997TestOnly = 99997,
     [pbr::OriginalName("EDITION_99998_TEST_ONLY")] _99998TestOnly = 99998,
     [pbr::OriginalName("EDITION_99999_TEST_ONLY")] _99999TestOnly = 99999,
-    /// <summary>
-    /// Placeholder for specifying unbounded edition support.  This should only
-    /// ever be used by plugins that can expect to never require any changes to
-    /// support a new edition.
-    /// </summary>
+    /**
+     * <summary>
+     *  Placeholder for specifying unbounded edition support.  This should only
+     *  ever be used by plugins that can expect to never require any changes to
+     *  support a new edition.
+     * </summary>
+     */
     [pbr::OriginalName("EDITION_MAX")] Max = 2147483647,
   }
 
-  /// <summary>
-  /// Describes the 'visibility' of a symbol with respect to the proto import
-  /// system. Symbols can only be imported when the visibility rules do not prevent
-  /// it (ex: local symbols cannot be imported).  Visibility modifiers can only set
-  /// on `message` and `enum` as they are the only types available to be referenced
-  /// from other files.
-  /// </summary>
+  /**
+   * <summary>
+   *  Describes the 'visibility' of a symbol with respect to the proto import
+   *  system. Symbols can only be imported when the visibility rules do not prevent
+   *  it (ex: local symbols cannot be imported).  Visibility modifiers can only set
+   *  on `message` and `enum` as they are the only types available to be referenced
+   *  from other files.
+   * </summary>
+   */
   public enum SymbolVisibility {
     [pbr::OriginalName("VISIBILITY_UNSET")] VisibilityUnset = 0,
     [pbr::OriginalName("VISIBILITY_LOCAL")] VisibilityLocal = 1,
@@ -375,10 +405,12 @@ namespace Google.Protobuf.Reflection {
   #endregion
 
   #region Messages
-  /// <summary>
-  /// The protocol compiler can output a FileDescriptorSet containing the .proto
-  /// files it parses.
-  /// </summary>
+  /**
+   * <summary>
+   *  The protocol compiler can output a FileDescriptorSet containing the .proto
+   *  files it parses.
+   * </summary>
+   */
   [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
   public sealed partial class FileDescriptorSet : pb::IExtendableMessage<FileDescriptorSet>
   #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
@@ -388,7 +420,7 @@ namespace Google.Protobuf.Reflection {
     private static readonly pb::MessageParser<FileDescriptorSet> _parser = new pb::MessageParser<FileDescriptorSet>(() => new FileDescriptorSet());
     private pb::UnknownFieldSet _unknownFields;
     internal pb::ExtensionSet<FileDescriptorSet> _extensions;
-    private pb::ExtensionSet<FileDescriptorSet> _Extensions { get { return _extensions; } }
+    private pb::ExtensionSet<FileDescriptorSet>  _Extensions { get { return _extensions; } }
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pb::MessageParser<FileDescriptorSet> Parser { get { return _parser; } }
@@ -611,9 +643,11 @@ namespace Google.Protobuf.Reflection {
 
   }
 
-  /// <summary>
-  /// Describes a complete .proto file.
-  /// </summary>
+  /**
+   * <summary>
+   *  Describes a complete .proto file.
+   * </summary>
+   */
   [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
   public sealed partial class FileDescriptorProto : pb::IMessage<FileDescriptorProto>
   #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
@@ -679,9 +713,11 @@ namespace Google.Protobuf.Reflection {
     private readonly static string NameDefaultValue = "";
 
     private string name_;
-    /// <summary>
-    /// file name, relative to root of source tree
-    /// </summary>
+    /**
+     * <summary>
+     *  file name, relative to root of source tree
+     * </summary>
+     */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public string Name {
@@ -708,9 +744,11 @@ namespace Google.Protobuf.Reflection {
     private readonly static string PackageDefaultValue = "";
 
     private string package_;
-    /// <summary>
-    /// e.g. "foo", "foo.bar", etc.
-    /// </summary>
+    /**
+     * <summary>
+     *  e.g. "foo", "foo.bar", etc.
+     * </summary>
+     */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public string Package {
@@ -737,9 +775,11 @@ namespace Google.Protobuf.Reflection {
     private static readonly pb::FieldCodec<string> _repeated_dependency_codec
         = pb::FieldCodec.ForString(26);
     private readonly pbc::RepeatedField<string> dependency_ = new pbc::RepeatedField<string>();
-    /// <summary>
-    /// Names of files imported by this file.
-    /// </summary>
+    /**
+     * <summary>
+     *  Names of files imported by this file.
+     * </summary>
+     */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public pbc::RepeatedField<string> Dependency {
@@ -751,9 +791,11 @@ namespace Google.Protobuf.Reflection {
     private static readonly pb::FieldCodec<int> _repeated_publicDependency_codec
         = pb::FieldCodec.ForInt32(80);
     private readonly pbc::RepeatedField<int> publicDependency_ = new pbc::RepeatedField<int>();
-    /// <summary>
-    /// Indexes of the public imported files in the dependency list above.
-    /// </summary>
+    /**
+     * <summary>
+     *  Indexes of the public imported files in the dependency list above.
+     * </summary>
+     */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public pbc::RepeatedField<int> PublicDependency {
@@ -765,10 +807,12 @@ namespace Google.Protobuf.Reflection {
     private static readonly pb::FieldCodec<int> _repeated_weakDependency_codec
         = pb::FieldCodec.ForInt32(88);
     private readonly pbc::RepeatedField<int> weakDependency_ = new pbc::RepeatedField<int>();
-    /// <summary>
-    /// Indexes of the weak imported files in the dependency list.
-    /// For Google-internal migration only. Do not use.
-    /// </summary>
+    /**
+     * <summary>
+     *  Indexes of the weak imported files in the dependency list.
+     *  For Google-internal migration only. Do not use.
+     * </summary>
+     */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public pbc::RepeatedField<int> WeakDependency {
@@ -780,10 +824,12 @@ namespace Google.Protobuf.Reflection {
     private static readonly pb::FieldCodec<string> _repeated_optionDependency_codec
         = pb::FieldCodec.ForString(122);
     private readonly pbc::RepeatedField<string> optionDependency_ = new pbc::RepeatedField<string>();
-    /// <summary>
-    /// Names of files imported by this file purely for the purpose of providing
-    /// option extensions. These are excluded from the dependency list above.
-    /// </summary>
+    /**
+     * <summary>
+     *  Names of files imported by this file purely for the purpose of providing
+     *  option extensions. These are excluded from the dependency list above.
+     * </summary>
+     */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public pbc::RepeatedField<string> OptionDependency {
@@ -795,9 +841,11 @@ namespace Google.Protobuf.Reflection {
     private static readonly pb::FieldCodec<global::Google.Protobuf.Reflection.DescriptorProto> _repeated_messageType_codec
         = pb::FieldCodec.ForMessage(34, global::Google.Protobuf.Reflection.DescriptorProto.Parser);
     private readonly pbc::RepeatedField<global::Google.Protobuf.Reflection.DescriptorProto> messageType_ = new pbc::RepeatedField<global::Google.Protobuf.Reflection.DescriptorProto>();
-    /// <summary>
-    /// All top-level definitions in this file.
-    /// </summary>
+    /**
+     * <summary>
+     *  All top-level definitions in this file.
+     * </summary>
+     */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public pbc::RepeatedField<global::Google.Protobuf.Reflection.DescriptorProto> MessageType {
@@ -852,12 +900,14 @@ namespace Google.Protobuf.Reflection {
     /// <summary>Field number for the "source_code_info" field.</summary>
     public const int SourceCodeInfoFieldNumber = 9;
     private global::Google.Protobuf.Reflection.SourceCodeInfo sourceCodeInfo_;
-    /// <summary>
-    /// This field contains optional information about the original source code.
-    /// You may safely remove this entire field without harming runtime
-    /// functionality of the descriptors -- the information is needed only by
-    /// development tools.
-    /// </summary>
+    /**
+     * <summary>
+     *  This field contains optional information about the original source code.
+     *  You may safely remove this entire field without harming runtime
+     *  functionality of the descriptors -- the information is needed only by
+     *  development tools.
+     * </summary>
+     */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public global::Google.Protobuf.Reflection.SourceCodeInfo SourceCodeInfo {
@@ -872,15 +922,17 @@ namespace Google.Protobuf.Reflection {
     private readonly static string SyntaxDefaultValue = "";
 
     private string syntax_;
-    /// <summary>
-    /// The syntax of the proto file.
-    /// The supported values are "proto2", "proto3", and "editions".
-    ///
-    /// If `edition` is present, this value must be "editions".
-    /// WARNING: This field should only be used by protobuf plugins or special
-    /// cases like the proto compiler. Other uses are discouraged and
-    /// developers should rely on the protoreflect APIs for their client language.
-    /// </summary>
+    /**
+     * <summary>
+     *  The syntax of the proto file.
+     *  The supported values are "proto2", "proto3", and "editions".
+     * 
+     *  If `edition` is present, this value must be "editions".
+     *  WARNING: This field should only be used by protobuf plugins or special
+     *  cases like the proto compiler. Other uses are discouraged and
+     *  developers should rely on the protoreflect APIs for their client language.
+     * </summary>
+     */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public string Syntax {
@@ -907,12 +959,14 @@ namespace Google.Protobuf.Reflection {
     private readonly static global::Google.Protobuf.Reflection.Edition EditionDefaultValue = global::Google.Protobuf.Reflection.Edition.Unknown;
 
     private global::Google.Protobuf.Reflection.Edition edition_;
-    /// <summary>
-    /// The edition of the proto file.
-    /// WARNING: This field should only be used by protobuf plugins or special
-    /// cases like the proto compiler. Other uses are discouraged and
-    /// developers should rely on the protoreflect APIs for their client language.
-    /// </summary>
+    /**
+     * <summary>
+     *  The edition of the proto file.
+     *  WARNING: This field should only be used by protobuf plugins or special
+     *  cases like the proto compiler. Other uses are discouraged and
+     *  developers should rely on the protoreflect APIs for their client language.
+     * </summary>
+     */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public global::Google.Protobuf.Reflection.Edition Edition {
@@ -1330,9 +1384,11 @@ namespace Google.Protobuf.Reflection {
 
   }
 
-  /// <summary>
-  /// Describes a message type.
-  /// </summary>
+  /**
+   * <summary>
+   *  Describes a message type.
+   * </summary>
+   */
   [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
   public sealed partial class DescriptorProto : pb::IMessage<DescriptorProto>
   #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
@@ -1510,10 +1566,12 @@ namespace Google.Protobuf.Reflection {
     private static readonly pb::FieldCodec<string> _repeated_reservedName_codec
         = pb::FieldCodec.ForString(82);
     private readonly pbc::RepeatedField<string> reservedName_ = new pbc::RepeatedField<string>();
-    /// <summary>
-    /// Reserved field names, which may not be used by fields in the same message.
-    /// A given name may only be reserved once.
-    /// </summary>
+    /**
+     * <summary>
+     *  Reserved field names, which may not be used by fields in the same message.
+     *  A given name may only be reserved once.
+     * </summary>
+     */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public pbc::RepeatedField<string> ReservedName {
@@ -1525,9 +1583,11 @@ namespace Google.Protobuf.Reflection {
     private readonly static global::Google.Protobuf.Reflection.SymbolVisibility VisibilityDefaultValue = global::Google.Protobuf.Reflection.SymbolVisibility.VisibilityUnset;
 
     private global::Google.Protobuf.Reflection.SymbolVisibility visibility_;
-    /// <summary>
-    /// Support for `export` and `local` keywords on enums.
-    /// </summary>
+    /**
+     * <summary>
+     *  Support for `export` and `local` keywords on enums.
+     * </summary>
+     */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public global::Google.Protobuf.Reflection.SymbolVisibility Visibility {
@@ -1917,9 +1977,11 @@ namespace Google.Protobuf.Reflection {
         private readonly static int StartDefaultValue = 0;
 
         private int start_;
-        /// <summary>
-        /// Inclusive.
-        /// </summary>
+        /**
+         * <summary>
+         *  Inclusive.
+         * </summary>
+         */
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
         [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
         public int Start {
@@ -1947,9 +2009,11 @@ namespace Google.Protobuf.Reflection {
         private readonly static int EndDefaultValue = 0;
 
         private int end_;
-        /// <summary>
-        /// Exclusive.
-        /// </summary>
+        /**
+         * <summary>
+         *  Exclusive.
+         * </summary>
+         */
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
         [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
         public int End {
@@ -2182,11 +2246,13 @@ namespace Google.Protobuf.Reflection {
 
       }
 
-      /// <summary>
-      /// Range of reserved tag numbers. Reserved tag numbers may not be used by
-      /// fields or extension ranges in the same message. Reserved ranges may
-      /// not overlap.
-      /// </summary>
+      /**
+       * <summary>
+       *  Range of reserved tag numbers. Reserved tag numbers may not be used by
+       *  fields or extension ranges in the same message. Reserved ranges may
+       *  not overlap.
+       * </summary>
+       */
       [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
       public sealed partial class ReservedRange : pb::IMessage<ReservedRange>
       #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
@@ -2240,9 +2306,11 @@ namespace Google.Protobuf.Reflection {
         private readonly static int StartDefaultValue = 0;
 
         private int start_;
-        /// <summary>
-        /// Inclusive.
-        /// </summary>
+        /**
+         * <summary>
+         *  Inclusive.
+         * </summary>
+         */
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
         [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
         public int Start {
@@ -2270,9 +2338,11 @@ namespace Google.Protobuf.Reflection {
         private readonly static int EndDefaultValue = 0;
 
         private int end_;
-        /// <summary>
-        /// Exclusive.
-        /// </summary>
+        /**
+         * <summary>
+         *  Exclusive.
+         * </summary>
+         */
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
         [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
         public int End {
@@ -2474,7 +2544,7 @@ namespace Google.Protobuf.Reflection {
     private static readonly pb::MessageParser<ExtensionRangeOptions> _parser = new pb::MessageParser<ExtensionRangeOptions>(() => new ExtensionRangeOptions());
     private pb::UnknownFieldSet _unknownFields;
     internal pb::ExtensionSet<ExtensionRangeOptions> _extensions;
-    private pb::ExtensionSet<ExtensionRangeOptions> _Extensions { get { return _extensions; } }
+    private pb::ExtensionSet<ExtensionRangeOptions>  _Extensions { get { return _extensions; } }
     private int _hasBits0;
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -2523,9 +2593,11 @@ namespace Google.Protobuf.Reflection {
     private static readonly pb::FieldCodec<global::Google.Protobuf.Reflection.UninterpretedOption> _repeated_uninterpretedOption_codec
         = pb::FieldCodec.ForMessage(7994, global::Google.Protobuf.Reflection.UninterpretedOption.Parser);
     private readonly pbc::RepeatedField<global::Google.Protobuf.Reflection.UninterpretedOption> uninterpretedOption_ = new pbc::RepeatedField<global::Google.Protobuf.Reflection.UninterpretedOption>();
-    /// <summary>
-    /// The parser stores options it doesn't recognize here. See above.
-    /// </summary>
+    /**
+     * <summary>
+     *  The parser stores options it doesn't recognize here. See above.
+     * </summary>
+     */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public pbc::RepeatedField<global::Google.Protobuf.Reflection.UninterpretedOption> UninterpretedOption {
@@ -2537,11 +2609,13 @@ namespace Google.Protobuf.Reflection {
     private static readonly pb::FieldCodec<global::Google.Protobuf.Reflection.ExtensionRangeOptions.Types.Declaration> _repeated_declaration_codec
         = pb::FieldCodec.ForMessage(18, global::Google.Protobuf.Reflection.ExtensionRangeOptions.Types.Declaration.Parser);
     private readonly pbc::RepeatedField<global::Google.Protobuf.Reflection.ExtensionRangeOptions.Types.Declaration> declaration_ = new pbc::RepeatedField<global::Google.Protobuf.Reflection.ExtensionRangeOptions.Types.Declaration>();
-    /// <summary>
-    /// For external users: DO NOT USE. We are in the process of open sourcing
-    /// extension declaration and executing internal cleanups before it can be
-    /// used externally.
-    /// </summary>
+    /**
+     * <summary>
+     *  For external users: DO NOT USE. We are in the process of open sourcing
+     *  extension declaration and executing internal cleanups before it can be
+     *  used externally.
+     * </summary>
+     */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public pbc::RepeatedField<global::Google.Protobuf.Reflection.ExtensionRangeOptions.Types.Declaration> Declaration {
@@ -2551,9 +2625,11 @@ namespace Google.Protobuf.Reflection {
     /// <summary>Field number for the "features" field.</summary>
     public const int FeaturesFieldNumber = 50;
     private global::Google.Protobuf.Reflection.FeatureSet features_;
-    /// <summary>
-    /// Any features defined in the specific edition.
-    /// </summary>
+    /**
+     * <summary>
+     *  Any features defined in the specific edition.
+     * </summary>
+     */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public global::Google.Protobuf.Reflection.FeatureSet Features {
@@ -2568,11 +2644,13 @@ namespace Google.Protobuf.Reflection {
     private readonly static global::Google.Protobuf.Reflection.ExtensionRangeOptions.Types.VerificationState VerificationDefaultValue = global::Google.Protobuf.Reflection.ExtensionRangeOptions.Types.VerificationState.Unverified;
 
     private global::Google.Protobuf.Reflection.ExtensionRangeOptions.Types.VerificationState verification_;
-    /// <summary>
-    /// The verification state of the range.
-    /// TODO: flip the default to DECLARATION once all empty ranges
-    /// are marked as UNVERIFIED.
-    /// </summary>
+    /**
+     * <summary>
+     *  The verification state of the range.
+     *  TODO: flip the default to DECLARATION once all empty ranges
+     *  are marked as UNVERIFIED.
+     * </summary>
+     */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public global::Google.Protobuf.Reflection.ExtensionRangeOptions.Types.VerificationState Verification {
@@ -2842,13 +2920,17 @@ namespace Google.Protobuf.Reflection {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static partial class Types {
-      /// <summary>
-      /// The verification state of the extension range.
-      /// </summary>
+      /**
+       * <summary>
+       *  The verification state of the extension range.
+       * </summary>
+       */
       public enum VerificationState {
-        /// <summary>
-        /// All the extensions of the range must be declared.
-        /// </summary>
+        /**
+         * <summary>
+         *  All the extensions of the range must be declared.
+         * </summary>
+         */
         [pbr::OriginalName("DECLARATION")] Declaration = 0,
         [pbr::OriginalName("UNVERIFIED")] Unverified = 1,
       }
@@ -2909,9 +2991,11 @@ namespace Google.Protobuf.Reflection {
         private readonly static int NumberDefaultValue = 0;
 
         private int number_;
-        /// <summary>
-        /// The extension number declared within the extension range.
-        /// </summary>
+        /**
+         * <summary>
+         *  The extension number declared within the extension range.
+         * </summary>
+         */
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
         [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
         public int Number {
@@ -2939,10 +3023,12 @@ namespace Google.Protobuf.Reflection {
         private readonly static string FullNameDefaultValue = "";
 
         private string fullName_;
-        /// <summary>
-        /// The fully-qualified name of the extension field. There must be a leading
-        /// dot in front of the full name.
-        /// </summary>
+        /**
+         * <summary>
+         *  The fully-qualified name of the extension field. There must be a leading
+         *  dot in front of the full name.
+         * </summary>
+         */
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
         [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
         public string FullName {
@@ -2969,11 +3055,13 @@ namespace Google.Protobuf.Reflection {
         private readonly static string TypeDefaultValue = "";
 
         private string type_;
-        /// <summary>
-        /// The fully-qualified type name of the extension field. Unlike
-        /// Metadata.type, Declaration.type must have a leading dot for messages
-        /// and enums.
-        /// </summary>
+        /**
+         * <summary>
+         *  The fully-qualified type name of the extension field. Unlike
+         *  Metadata.type, Declaration.type must have a leading dot for messages
+         *  and enums.
+         * </summary>
+         */
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
         [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
         public string Type {
@@ -3000,11 +3088,13 @@ namespace Google.Protobuf.Reflection {
         private readonly static bool ReservedDefaultValue = false;
 
         private bool reserved_;
-        /// <summary>
-        /// If true, indicates that the number is reserved in the extension range,
-        /// and any extension field with the number will fail to compile. Set this
-        /// when a declared extension field is deleted.
-        /// </summary>
+        /**
+         * <summary>
+         *  If true, indicates that the number is reserved in the extension range,
+         *  and any extension field with the number will fail to compile. Set this
+         *  when a declared extension field is deleted.
+         * </summary>
+         */
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
         [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
         public bool Reserved {
@@ -3032,10 +3122,12 @@ namespace Google.Protobuf.Reflection {
         private readonly static bool RepeatedDefaultValue = false;
 
         private bool repeated_;
-        /// <summary>
-        /// If true, indicates that the extension must be defined as repeated.
-        /// Otherwise the extension must be defined as optional.
-        /// </summary>
+        /**
+         * <summary>
+         *  If true, indicates that the extension must be defined as repeated.
+         *  Otherwise the extension must be defined as optional.
+         * </summary>
+         */
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
         [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
         public bool Repeated {
@@ -3300,9 +3392,11 @@ namespace Google.Protobuf.Reflection {
 
   }
 
-  /// <summary>
-  /// Describes a field within a message.
-  /// </summary>
+  /**
+   * <summary>
+   *  Describes a field within a message.
+   * </summary>
+   */
   [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
   public sealed partial class FieldDescriptorProto : pb::IMessage<FieldDescriptorProto>
   #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
@@ -3445,10 +3539,12 @@ namespace Google.Protobuf.Reflection {
     private readonly static global::Google.Protobuf.Reflection.FieldDescriptorProto.Types.Type TypeDefaultValue = global::Google.Protobuf.Reflection.FieldDescriptorProto.Types.Type.Double;
 
     private global::Google.Protobuf.Reflection.FieldDescriptorProto.Types.Type type_;
-    /// <summary>
-    /// If type_name is set, this need not be set.  If both this and type_name
-    /// are set, this must be one of TYPE_ENUM, TYPE_MESSAGE or TYPE_GROUP.
-    /// </summary>
+    /**
+     * <summary>
+     *  If type_name is set, this need not be set.  If both this and type_name
+     *  are set, this must be one of TYPE_ENUM, TYPE_MESSAGE or TYPE_GROUP.
+     * </summary>
+     */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public global::Google.Protobuf.Reflection.FieldDescriptorProto.Types.Type Type {
@@ -3476,13 +3572,15 @@ namespace Google.Protobuf.Reflection {
     private readonly static string TypeNameDefaultValue = "";
 
     private string typeName_;
-    /// <summary>
-    /// For message and enum types, this is the name of the type.  If the name
-    /// starts with a '.', it is fully-qualified.  Otherwise, C++-like scoping
-    /// rules are used to find the type (i.e. first the nested types within this
-    /// message are searched, then within the parent, on up to the root
-    /// namespace).
-    /// </summary>
+    /**
+     * <summary>
+     *  For message and enum types, this is the name of the type.  If the name
+     *  starts with a '.', it is fully-qualified.  Otherwise, C++-like scoping
+     *  rules are used to find the type (i.e. first the nested types within this
+     *  message are searched, then within the parent, on up to the root
+     *  namespace).
+     * </summary>
+     */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public string TypeName {
@@ -3509,10 +3607,12 @@ namespace Google.Protobuf.Reflection {
     private readonly static string ExtendeeDefaultValue = "";
 
     private string extendee_;
-    /// <summary>
-    /// For extensions, this is the name of the type being extended.  It is
-    /// resolved in the same manner as type_name.
-    /// </summary>
+    /**
+     * <summary>
+     *  For extensions, this is the name of the type being extended.  It is
+     *  resolved in the same manner as type_name.
+     * </summary>
+     */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public string Extendee {
@@ -3539,12 +3639,14 @@ namespace Google.Protobuf.Reflection {
     private readonly static string DefaultValueDefaultValue = "";
 
     private string defaultValue_;
-    /// <summary>
-    /// For numeric types, contains the original text representation of the value.
-    /// For booleans, "true" or "false".
-    /// For strings, contains the default text contents (not escaped in any way).
-    /// For bytes, contains the C escaped value.  All bytes >= 128 are escaped.
-    /// </summary>
+    /**
+     * <summary>
+     *  For numeric types, contains the original text representation of the value.
+     *  For booleans, "true" or "false".
+     *  For strings, contains the default text contents (not escaped in any way).
+     *  For bytes, contains the C escaped value.  All bytes >= 128 are escaped.
+     * </summary>
+     */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public string DefaultValue {
@@ -3571,10 +3673,12 @@ namespace Google.Protobuf.Reflection {
     private readonly static int OneofIndexDefaultValue = 0;
 
     private int oneofIndex_;
-    /// <summary>
-    /// If set, gives the index of a oneof in the containing type's oneof_decl
-    /// list.  This field is a member of that oneof.
-    /// </summary>
+    /**
+     * <summary>
+     *  If set, gives the index of a oneof in the containing type's oneof_decl
+     *  list.  This field is a member of that oneof.
+     * </summary>
+     */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public int OneofIndex {
@@ -3602,12 +3706,14 @@ namespace Google.Protobuf.Reflection {
     private readonly static string JsonNameDefaultValue = "";
 
     private string jsonName_;
-    /// <summary>
-    /// JSON name of this field. The value is set by protocol compiler. If the
-    /// user has set a "json_name" option on this field, that option's value
-    /// will be used. Otherwise, it's deduced from the field's name by converting
-    /// it to camelCase.
-    /// </summary>
+    /**
+     * <summary>
+     *  JSON name of this field. The value is set by protocol compiler. If the
+     *  user has set a "json_name" option on this field, that option's value
+     *  will be used. Otherwise, it's deduced from the field's name by converting
+     *  it to camelCase.
+     * </summary>
+     */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public string JsonName {
@@ -3646,29 +3752,31 @@ namespace Google.Protobuf.Reflection {
     private readonly static bool Proto3OptionalDefaultValue = false;
 
     private bool proto3Optional_;
-    /// <summary>
-    /// If true, this is a proto3 "optional". When a proto3 field is optional, it
-    /// tracks presence regardless of field type.
-    ///
-    /// When proto3_optional is true, this field must belong to a oneof to signal
-    /// to old proto3 clients that presence is tracked for this field. This oneof
-    /// is known as a "synthetic" oneof, and this field must be its sole member
-    /// (each proto3 optional field gets its own synthetic oneof). Synthetic oneofs
-    /// exist in the descriptor only, and do not generate any API. Synthetic oneofs
-    /// must be ordered after all "real" oneofs.
-    ///
-    /// For message fields, proto3_optional doesn't create any semantic change,
-    /// since non-repeated message fields always track presence. However it still
-    /// indicates the semantic detail of whether the user wrote "optional" or not.
-    /// This can be useful for round-tripping the .proto file. For consistency we
-    /// give message fields a synthetic oneof also, even though it is not required
-    /// to track presence. This is especially important because the parser can't
-    /// tell if a field is a message or an enum, so it must always create a
-    /// synthetic oneof.
-    ///
-    /// Proto2 optional fields do not set this flag, because they already indicate
-    /// optional with `LABEL_OPTIONAL`.
-    /// </summary>
+    /**
+     * <summary>
+     *  If true, this is a proto3 "optional". When a proto3 field is optional, it
+     *  tracks presence regardless of field type.
+     * 
+     *  When proto3_optional is true, this field must belong to a oneof to signal
+     *  to old proto3 clients that presence is tracked for this field. This oneof
+     *  is known as a "synthetic" oneof, and this field must be its sole member
+     *  (each proto3 optional field gets its own synthetic oneof). Synthetic oneofs
+     *  exist in the descriptor only, and do not generate any API. Synthetic oneofs
+     *  must be ordered after all "real" oneofs.
+     * 
+     *  For message fields, proto3_optional doesn't create any semantic change,
+     *  since non-repeated message fields always track presence. However it still
+     *  indicates the semantic detail of whether the user wrote "optional" or not.
+     *  This can be useful for round-tripping the .proto file. For consistency we
+     *  give message fields a synthetic oneof also, even though it is not required
+     *  to track presence. This is especially important because the parser can't
+     *  tell if a field is a message or an enum, so it must always create a
+     *  synthetic oneof.
+     * 
+     *  Proto2 optional fields do not set this flag, because they already indicate
+     *  optional with `LABEL_OPTIONAL`.
+     * </summary>
+     */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public bool Proto3Optional {
@@ -4085,68 +4193,88 @@ namespace Google.Protobuf.Reflection {
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static partial class Types {
       public enum Type {
-        /// <summary>
-        /// 0 is reserved for errors.
-        /// Order is weird for historical reasons.
-        /// </summary>
+        /**
+         * <summary>
+         *  0 is reserved for errors.
+         *  Order is weird for historical reasons.
+         * </summary>
+         */
         [pbr::OriginalName("TYPE_DOUBLE")] Double = 1,
         [pbr::OriginalName("TYPE_FLOAT")] Float = 2,
-        /// <summary>
-        /// Not ZigZag encoded.  Negative numbers take 10 bytes.  Use TYPE_SINT64 if
-        /// negative values are likely.
-        /// </summary>
+        /**
+         * <summary>
+         *  Not ZigZag encoded.  Negative numbers take 10 bytes.  Use TYPE_SINT64 if
+         *  negative values are likely.
+         * </summary>
+         */
         [pbr::OriginalName("TYPE_INT64")] Int64 = 3,
         [pbr::OriginalName("TYPE_UINT64")] Uint64 = 4,
-        /// <summary>
-        /// Not ZigZag encoded.  Negative numbers take 10 bytes.  Use TYPE_SINT32 if
-        /// negative values are likely.
-        /// </summary>
+        /**
+         * <summary>
+         *  Not ZigZag encoded.  Negative numbers take 10 bytes.  Use TYPE_SINT32 if
+         *  negative values are likely.
+         * </summary>
+         */
         [pbr::OriginalName("TYPE_INT32")] Int32 = 5,
         [pbr::OriginalName("TYPE_FIXED64")] Fixed64 = 6,
         [pbr::OriginalName("TYPE_FIXED32")] Fixed32 = 7,
         [pbr::OriginalName("TYPE_BOOL")] Bool = 8,
         [pbr::OriginalName("TYPE_STRING")] String = 9,
-        /// <summary>
-        /// Tag-delimited aggregate.
-        /// Group type is deprecated and not supported after google.protobuf. However, Proto3
-        /// implementations should still be able to parse the group wire format and
-        /// treat group fields as unknown fields.  In Editions, the group wire format
-        /// can be enabled via the `message_encoding` feature.
-        /// </summary>
+        /**
+         * <summary>
+         *  Tag-delimited aggregate.
+         *  Group type is deprecated and not supported after google.protobuf. However, Proto3
+         *  implementations should still be able to parse the group wire format and
+         *  treat group fields as unknown fields.  In Editions, the group wire format
+         *  can be enabled via the `message_encoding` feature.
+         * </summary>
+         */
         [pbr::OriginalName("TYPE_GROUP")] Group = 10,
-        /// <summary>
-        /// Length-delimited aggregate.
-        /// </summary>
+        /**
+         * <summary>
+         *  Length-delimited aggregate.
+         * </summary>
+         */
         [pbr::OriginalName("TYPE_MESSAGE")] Message = 11,
-        /// <summary>
-        /// New in version 2.
-        /// </summary>
+        /**
+         * <summary>
+         *  New in version 2.
+         * </summary>
+         */
         [pbr::OriginalName("TYPE_BYTES")] Bytes = 12,
         [pbr::OriginalName("TYPE_UINT32")] Uint32 = 13,
         [pbr::OriginalName("TYPE_ENUM")] Enum = 14,
         [pbr::OriginalName("TYPE_SFIXED32")] Sfixed32 = 15,
         [pbr::OriginalName("TYPE_SFIXED64")] Sfixed64 = 16,
-        /// <summary>
-        /// Uses ZigZag encoding.
-        /// </summary>
+        /**
+         * <summary>
+         *  Uses ZigZag encoding.
+         * </summary>
+         */
         [pbr::OriginalName("TYPE_SINT32")] Sint32 = 17,
-        /// <summary>
-        /// Uses ZigZag encoding.
-        /// </summary>
+        /**
+         * <summary>
+         *  Uses ZigZag encoding.
+         * </summary>
+         */
         [pbr::OriginalName("TYPE_SINT64")] Sint64 = 18,
       }
 
       public enum Label {
-        /// <summary>
-        /// 0 is reserved for errors
-        /// </summary>
+        /**
+         * <summary>
+         *  0 is reserved for errors
+         * </summary>
+         */
         [pbr::OriginalName("LABEL_OPTIONAL")] Optional = 1,
         [pbr::OriginalName("LABEL_REPEATED")] Repeated = 3,
-        /// <summary>
-        /// The required label is only allowed in google.protobuf.  In proto3 and Editions
-        /// it's explicitly prohibited.  In Editions, the `field_presence` feature
-        /// can be used to get this behavior.
-        /// </summary>
+        /**
+         * <summary>
+         *  The required label is only allowed in google.protobuf.  In proto3 and Editions
+         *  it's explicitly prohibited.  In Editions, the `field_presence` feature
+         *  can be used to get this behavior.
+         * </summary>
+         */
         [pbr::OriginalName("LABEL_REQUIRED")] Required = 2,
       }
 
@@ -4155,9 +4283,11 @@ namespace Google.Protobuf.Reflection {
 
   }
 
-  /// <summary>
-  /// Describes a oneof.
-  /// </summary>
+  /**
+   * <summary>
+   *  Describes a oneof.
+   * </summary>
+   */
   [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
   public sealed partial class OneofDescriptorProto : pb::IMessage<OneofDescriptorProto>
   #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
@@ -4416,9 +4546,11 @@ namespace Google.Protobuf.Reflection {
 
   }
 
-  /// <summary>
-  /// Describes an enum type.
-  /// </summary>
+  /**
+   * <summary>
+   *  Describes an enum type.
+   * </summary>
+   */
   [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
   public sealed partial class EnumDescriptorProto : pb::IMessage<EnumDescriptorProto>
   #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
@@ -4525,11 +4657,13 @@ namespace Google.Protobuf.Reflection {
     private static readonly pb::FieldCodec<global::Google.Protobuf.Reflection.EnumDescriptorProto.Types.EnumReservedRange> _repeated_reservedRange_codec
         = pb::FieldCodec.ForMessage(34, global::Google.Protobuf.Reflection.EnumDescriptorProto.Types.EnumReservedRange.Parser);
     private readonly pbc::RepeatedField<global::Google.Protobuf.Reflection.EnumDescriptorProto.Types.EnumReservedRange> reservedRange_ = new pbc::RepeatedField<global::Google.Protobuf.Reflection.EnumDescriptorProto.Types.EnumReservedRange>();
-    /// <summary>
-    /// Range of reserved numeric values. Reserved numeric values may not be used
-    /// by enum values in the same enum declaration. Reserved ranges may not
-    /// overlap.
-    /// </summary>
+    /**
+     * <summary>
+     *  Range of reserved numeric values. Reserved numeric values may not be used
+     *  by enum values in the same enum declaration. Reserved ranges may not
+     *  overlap.
+     * </summary>
+     */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public pbc::RepeatedField<global::Google.Protobuf.Reflection.EnumDescriptorProto.Types.EnumReservedRange> ReservedRange {
@@ -4541,10 +4675,12 @@ namespace Google.Protobuf.Reflection {
     private static readonly pb::FieldCodec<string> _repeated_reservedName_codec
         = pb::FieldCodec.ForString(42);
     private readonly pbc::RepeatedField<string> reservedName_ = new pbc::RepeatedField<string>();
-    /// <summary>
-    /// Reserved enum value names, which may not be reused. A given name may only
-    /// be reserved once.
-    /// </summary>
+    /**
+     * <summary>
+     *  Reserved enum value names, which may not be reused. A given name may only
+     *  be reserved once.
+     * </summary>
+     */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public pbc::RepeatedField<string> ReservedName {
@@ -4556,9 +4692,11 @@ namespace Google.Protobuf.Reflection {
     private readonly static global::Google.Protobuf.Reflection.SymbolVisibility VisibilityDefaultValue = global::Google.Protobuf.Reflection.SymbolVisibility.VisibilityUnset;
 
     private global::Google.Protobuf.Reflection.SymbolVisibility visibility_;
-    /// <summary>
-    /// Support for `export` and `local` keywords on enums.
-    /// </summary>
+    /**
+     * <summary>
+     *  Support for `export` and `local` keywords on enums.
+     * </summary>
+     */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public global::Google.Protobuf.Reflection.SymbolVisibility Visibility {
@@ -4824,14 +4962,16 @@ namespace Google.Protobuf.Reflection {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static partial class Types {
-      /// <summary>
-      /// Range of reserved numeric values. Reserved values may not be used by
-      /// entries in the same enum. Reserved ranges may not overlap.
-      ///
-      /// Note that this is distinct from DescriptorProto.ReservedRange in that it
-      /// is inclusive such that it can appropriately represent the entire int32
-      /// domain.
-      /// </summary>
+      /**
+       * <summary>
+       *  Range of reserved numeric values. Reserved values may not be used by
+       *  entries in the same enum. Reserved ranges may not overlap.
+       * 
+       *  Note that this is distinct from DescriptorProto.ReservedRange in that it
+       *  is inclusive such that it can appropriately represent the entire int32
+       *  domain.
+       * </summary>
+       */
       [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
       public sealed partial class EnumReservedRange : pb::IMessage<EnumReservedRange>
       #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
@@ -4885,9 +5025,11 @@ namespace Google.Protobuf.Reflection {
         private readonly static int StartDefaultValue = 0;
 
         private int start_;
-        /// <summary>
-        /// Inclusive.
-        /// </summary>
+        /**
+         * <summary>
+         *  Inclusive.
+         * </summary>
+         */
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
         [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
         public int Start {
@@ -4915,9 +5057,11 @@ namespace Google.Protobuf.Reflection {
         private readonly static int EndDefaultValue = 0;
 
         private int end_;
-        /// <summary>
-        /// Inclusive.
-        /// </summary>
+        /**
+         * <summary>
+         *  Inclusive.
+         * </summary>
+         */
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
         [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
         public int End {
@@ -5110,9 +5254,11 @@ namespace Google.Protobuf.Reflection {
 
   }
 
-  /// <summary>
-  /// Describes a value within an enum.
-  /// </summary>
+  /**
+   * <summary>
+   *  Describes a value within an enum.
+   * </summary>
+   */
   [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
   public sealed partial class EnumValueDescriptorProto : pb::IMessage<EnumValueDescriptorProto>
   #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
@@ -5425,9 +5571,11 @@ namespace Google.Protobuf.Reflection {
 
   }
 
-  /// <summary>
-  /// Describes a service.
-  /// </summary>
+  /**
+   * <summary>
+   *  Describes a service.
+   * </summary>
+   */
   [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
   public sealed partial class ServiceDescriptorProto : pb::IMessage<ServiceDescriptorProto>
   #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
@@ -5712,9 +5860,11 @@ namespace Google.Protobuf.Reflection {
 
   }
 
-  /// <summary>
-  /// Describes a method of a service.
-  /// </summary>
+  /**
+   * <summary>
+   *  Describes a method of a service.
+   * </summary>
+   */
   [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
   public sealed partial class MethodDescriptorProto : pb::IMessage<MethodDescriptorProto>
   #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
@@ -5798,10 +5948,12 @@ namespace Google.Protobuf.Reflection {
     private readonly static string InputTypeDefaultValue = "";
 
     private string inputType_;
-    /// <summary>
-    /// Input and output type names.  These are resolved in the same way as
-    /// FieldDescriptorProto.type_name, but must refer to a message type.
-    /// </summary>
+    /**
+     * <summary>
+     *  Input and output type names.  These are resolved in the same way as
+     *  FieldDescriptorProto.type_name, but must refer to a message type.
+     * </summary>
+     */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public string InputType {
@@ -5866,9 +6018,11 @@ namespace Google.Protobuf.Reflection {
     private readonly static bool ClientStreamingDefaultValue = false;
 
     private bool clientStreaming_;
-    /// <summary>
-    /// Identifies if client streams multiple client messages
-    /// </summary>
+    /**
+     * <summary>
+     *  Identifies if client streams multiple client messages
+     * </summary>
+     */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public bool ClientStreaming {
@@ -5896,9 +6050,11 @@ namespace Google.Protobuf.Reflection {
     private readonly static bool ServerStreamingDefaultValue = false;
 
     private bool serverStreaming_;
-    /// <summary>
-    /// Identifies if server streams multiple server messages
-    /// </summary>
+    /**
+     * <summary>
+     *  Identifies if server streams multiple server messages
+     * </summary>
+     */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public bool ServerStreaming {
@@ -6200,7 +6356,7 @@ namespace Google.Protobuf.Reflection {
     private static readonly pb::MessageParser<FileOptions> _parser = new pb::MessageParser<FileOptions>(() => new FileOptions());
     private pb::UnknownFieldSet _unknownFields;
     internal pb::ExtensionSet<FileOptions> _extensions;
-    private pb::ExtensionSet<FileOptions> _Extensions { get { return _extensions; } }
+    private pb::ExtensionSet<FileOptions>  _Extensions { get { return _extensions; } }
     private int _hasBits0;
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -6266,12 +6422,14 @@ namespace Google.Protobuf.Reflection {
     private readonly static string JavaPackageDefaultValue = "";
 
     private string javaPackage_;
-    /// <summary>
-    /// Sets the Java package where classes generated from this .proto will be
-    /// placed.  By default, the proto package is used, but this is often
-    /// inappropriate because proto packages do not normally start with backwards
-    /// domain names.
-    /// </summary>
+    /**
+     * <summary>
+     *  Sets the Java package where classes generated from this .proto will be
+     *  placed.  By default, the proto package is used, but this is often
+     *  inappropriate because proto packages do not normally start with backwards
+     *  domain names.
+     * </summary>
+     */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public string JavaPackage {
@@ -6298,13 +6456,15 @@ namespace Google.Protobuf.Reflection {
     private readonly static string JavaOuterClassnameDefaultValue = "";
 
     private string javaOuterClassname_;
-    /// <summary>
-    /// Controls the name of the wrapper Java class generated for the .proto file.
-    /// That class will always contain the .proto file's getDescriptor() method as
-    /// well as any top-level extensions defined in the .proto file.
-    /// If java_multiple_files is disabled, then all the other classes from the
-    /// .proto file will be nested inside the single wrapper outer class.
-    /// </summary>
+    /**
+     * <summary>
+     *  Controls the name of the wrapper Java class generated for the .proto file.
+     *  That class will always contain the .proto file's getDescriptor() method as
+     *  well as any top-level extensions defined in the .proto file.
+     *  If java_multiple_files is disabled, then all the other classes from the
+     *  .proto file will be nested inside the single wrapper outer class.
+     * </summary>
+     */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public string JavaOuterClassname {
@@ -6331,14 +6491,16 @@ namespace Google.Protobuf.Reflection {
     private readonly static bool JavaMultipleFilesDefaultValue = false;
 
     private bool javaMultipleFiles_;
-    /// <summary>
-    /// If enabled, then the Java code generator will generate a separate .java
-    /// file for each top-level message, enum, and service defined in the .proto
-    /// file.  Thus, these types will *not* be nested inside the wrapper class
-    /// named by java_outer_classname.  However, the wrapper class will still be
-    /// generated to contain the file's getDescriptor() method as well as any
-    /// top-level extensions defined in the file.
-    /// </summary>
+    /**
+     * <summary>
+     *  If enabled, then the Java code generator will generate a separate .java
+     *  file for each top-level message, enum, and service defined in the .proto
+     *  file.  Thus, these types will *not* be nested inside the wrapper class
+     *  named by java_outer_classname.  However, the wrapper class will still be
+     *  generated to contain the file's getDescriptor() method as well as any
+     *  top-level extensions defined in the file.
+     * </summary>
+     */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public bool JavaMultipleFiles {
@@ -6366,9 +6528,11 @@ namespace Google.Protobuf.Reflection {
     private readonly static bool JavaGenerateEqualsAndHashDefaultValue = false;
 
     private bool javaGenerateEqualsAndHash_;
-    /// <summary>
-    /// This option does nothing.
-    /// </summary>
+    /**
+     * <summary>
+     *  This option does nothing.
+     * </summary>
+     */
     [global::System.ObsoleteAttribute]
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -6399,18 +6563,20 @@ namespace Google.Protobuf.Reflection {
     private readonly static bool JavaStringCheckUtf8DefaultValue = false;
 
     private bool javaStringCheckUtf8_;
-    /// <summary>
-    /// A proto2 file can set this to true to opt in to UTF-8 checking for Java,
-    /// which will throw an exception if invalid UTF-8 is parsed from the wire or
-    /// assigned to a string field.
-    ///
-    /// TODO: clarify exactly what kinds of field types this option
-    /// applies to, and update these docs accordingly.
-    ///
-    /// Proto3 files already perform these checks. Setting the option explicitly to
-    /// false has no effect: it cannot be used to opt proto3 files out of UTF-8
-    /// checks.
-    /// </summary>
+    /**
+     * <summary>
+     *  A proto2 file can set this to true to opt in to UTF-8 checking for Java,
+     *  which will throw an exception if invalid UTF-8 is parsed from the wire or
+     *  assigned to a string field.
+     * 
+     *  TODO: clarify exactly what kinds of field types this option
+     *  applies to, and update these docs accordingly.
+     * 
+     *  Proto3 files already perform these checks. Setting the option explicitly to
+     *  false has no effect: it cannot be used to opt proto3 files out of UTF-8
+     *  checks.
+     * </summary>
+     */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public bool JavaStringCheckUtf8 {
@@ -6465,13 +6631,15 @@ namespace Google.Protobuf.Reflection {
     private readonly static string GoPackageDefaultValue = "";
 
     private string goPackage_;
-    /// <summary>
-    /// Sets the Go package where structs generated from this .proto will be
-    /// placed. If omitted, the Go package will be derived from the following:
-    ///   - The basename of the package import path, if provided.
-    ///   - Otherwise, the package statement in the .proto file, if present.
-    ///   - Otherwise, the basename of the .proto file, without extension.
-    /// </summary>
+    /**
+     * <summary>
+     *  Sets the Go package where structs generated from this .proto will be
+     *  placed. If omitted, the Go package will be derived from the following:
+     *    - The basename of the package import path, if provided.
+     *    - Otherwise, the package statement in the .proto file, if present.
+     *    - Otherwise, the basename of the .proto file, without extension.
+     * </summary>
+     */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public string GoPackage {
@@ -6498,18 +6666,20 @@ namespace Google.Protobuf.Reflection {
     private readonly static bool CcGenericServicesDefaultValue = false;
 
     private bool ccGenericServices_;
-    /// <summary>
-    /// Should generic services be generated in each language?  "Generic" services
-    /// are not specific to any particular RPC system.  They are generated by the
-    /// main code generators in each language (without additional plugins).
-    /// Generic services were the only kind of service generation supported by
-    /// early versions of google.protobuf.
-    ///
-    /// Generic services are now considered deprecated in favor of using plugins
-    /// that generate code specific to your particular RPC system.  Therefore,
-    /// these default to false.  Old code which depends on generic services should
-    /// explicitly set them to true.
-    /// </summary>
+    /**
+     * <summary>
+     *  Should generic services be generated in each language?  "Generic" services
+     *  are not specific to any particular RPC system.  They are generated by the
+     *  main code generators in each language (without additional plugins).
+     *  Generic services were the only kind of service generation supported by
+     *  early versions of google.protobuf.
+     * 
+     *  Generic services are now considered deprecated in favor of using plugins
+     *  that generate code specific to your particular RPC system.  Therefore,
+     *  these default to false.  Old code which depends on generic services should
+     *  explicitly set them to true.
+     * </summary>
+     */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public bool CcGenericServices {
@@ -6591,12 +6761,14 @@ namespace Google.Protobuf.Reflection {
     private readonly static bool DeprecatedDefaultValue = false;
 
     private bool deprecated_;
-    /// <summary>
-    /// Is this file deprecated?
-    /// Depending on the target platform, this can emit Deprecated annotations
-    /// for everything in the file, or it will be completely ignored; in the very
-    /// least, this is a formalization for deprecating files.
-    /// </summary>
+    /**
+     * <summary>
+     *  Is this file deprecated?
+     *  Depending on the target platform, this can emit Deprecated annotations
+     *  for everything in the file, or it will be completely ignored; in the very
+     *  least, this is a formalization for deprecating files.
+     * </summary>
+     */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public bool Deprecated {
@@ -6624,10 +6796,12 @@ namespace Google.Protobuf.Reflection {
     private readonly static bool CcEnableArenasDefaultValue = true;
 
     private bool ccEnableArenas_;
-    /// <summary>
-    /// Enables the use of arenas for the proto messages in this file. This applies
-    /// only to generated classes for C++.
-    /// </summary>
+    /**
+     * <summary>
+     *  Enables the use of arenas for the proto messages in this file. This applies
+     *  only to generated classes for C++.
+     * </summary>
+     */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public bool CcEnableArenas {
@@ -6655,10 +6829,12 @@ namespace Google.Protobuf.Reflection {
     private readonly static string ObjcClassPrefixDefaultValue = "";
 
     private string objcClassPrefix_;
-    /// <summary>
-    /// Sets the objective c class prefix which is prepended to all objective c
-    /// generated classes from this .proto. There is no default.
-    /// </summary>
+    /**
+     * <summary>
+     *  Sets the objective c class prefix which is prepended to all objective c
+     *  generated classes from this .proto. There is no default.
+     * </summary>
+     */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public string ObjcClassPrefix {
@@ -6685,9 +6861,11 @@ namespace Google.Protobuf.Reflection {
     private readonly static string CsharpNamespaceDefaultValue = "";
 
     private string csharpNamespace_;
-    /// <summary>
-    /// Namespace for generated classes; defaults to the package.
-    /// </summary>
+    /**
+     * <summary>
+     *  Namespace for generated classes; defaults to the package.
+     * </summary>
+     */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public string CsharpNamespace {
@@ -6714,12 +6892,14 @@ namespace Google.Protobuf.Reflection {
     private readonly static string SwiftPrefixDefaultValue = "";
 
     private string swiftPrefix_;
-    /// <summary>
-    /// By default Swift generators will take the proto package and CamelCase it
-    /// replacing '.' with underscore and use that to prefix the types/symbols
-    /// defined. When this options is provided, they will use this value instead
-    /// to prefix the types/symbols defined.
-    /// </summary>
+    /**
+     * <summary>
+     *  By default Swift generators will take the proto package and CamelCase it
+     *  replacing '.' with underscore and use that to prefix the types/symbols
+     *  defined. When this options is provided, they will use this value instead
+     *  to prefix the types/symbols defined.
+     * </summary>
+     */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public string SwiftPrefix {
@@ -6746,10 +6926,12 @@ namespace Google.Protobuf.Reflection {
     private readonly static string PhpClassPrefixDefaultValue = "";
 
     private string phpClassPrefix_;
-    /// <summary>
-    /// Sets the php class prefix which is prepended to all php generated classes
-    /// from this .proto. Default is empty.
-    /// </summary>
+    /**
+     * <summary>
+     *  Sets the php class prefix which is prepended to all php generated classes
+     *  from this .proto. Default is empty.
+     * </summary>
+     */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public string PhpClassPrefix {
@@ -6776,11 +6958,13 @@ namespace Google.Protobuf.Reflection {
     private readonly static string PhpNamespaceDefaultValue = "";
 
     private string phpNamespace_;
-    /// <summary>
-    /// Use this option to change the namespace of php generated classes. Default
-    /// is empty. When this option is empty, the package name will be used for
-    /// determining the namespace.
-    /// </summary>
+    /**
+     * <summary>
+     *  Use this option to change the namespace of php generated classes. Default
+     *  is empty. When this option is empty, the package name will be used for
+     *  determining the namespace.
+     * </summary>
+     */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public string PhpNamespace {
@@ -6807,11 +6991,13 @@ namespace Google.Protobuf.Reflection {
     private readonly static string PhpMetadataNamespaceDefaultValue = "";
 
     private string phpMetadataNamespace_;
-    /// <summary>
-    /// Use this option to change the namespace of php generated metadata classes.
-    /// Default is empty. When this option is empty, the proto file name will be
-    /// used for determining the namespace.
-    /// </summary>
+    /**
+     * <summary>
+     *  Use this option to change the namespace of php generated metadata classes.
+     *  Default is empty. When this option is empty, the proto file name will be
+     *  used for determining the namespace.
+     * </summary>
+     */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public string PhpMetadataNamespace {
@@ -6838,11 +7024,13 @@ namespace Google.Protobuf.Reflection {
     private readonly static string RubyPackageDefaultValue = "";
 
     private string rubyPackage_;
-    /// <summary>
-    /// Use this option to change the package of ruby generated classes. Default
-    /// is empty. When this option is not set, the package name will be used for
-    /// determining the ruby package.
-    /// </summary>
+    /**
+     * <summary>
+     *  Use this option to change the package of ruby generated classes. Default
+     *  is empty. When this option is not set, the package name will be used for
+     *  determining the ruby package.
+     * </summary>
+     */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public string RubyPackage {
@@ -6867,12 +7055,14 @@ namespace Google.Protobuf.Reflection {
     /// <summary>Field number for the "features" field.</summary>
     public const int FeaturesFieldNumber = 50;
     private global::Google.Protobuf.Reflection.FeatureSet features_;
-    /// <summary>
-    /// Any features defined in the specific edition.
-    /// WARNING: This field should only be used by protobuf plugins or special
-    /// cases like the proto compiler. Other uses are discouraged and
-    /// developers should rely on the protoreflect APIs for their client language.
-    /// </summary>
+    /**
+     * <summary>
+     *  Any features defined in the specific edition.
+     *  WARNING: This field should only be used by protobuf plugins or special
+     *  cases like the proto compiler. Other uses are discouraged and
+     *  developers should rely on the protoreflect APIs for their client language.
+     * </summary>
+     */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public global::Google.Protobuf.Reflection.FeatureSet Features {
@@ -6887,10 +7077,12 @@ namespace Google.Protobuf.Reflection {
     private static readonly pb::FieldCodec<global::Google.Protobuf.Reflection.UninterpretedOption> _repeated_uninterpretedOption_codec
         = pb::FieldCodec.ForMessage(7994, global::Google.Protobuf.Reflection.UninterpretedOption.Parser);
     private readonly pbc::RepeatedField<global::Google.Protobuf.Reflection.UninterpretedOption> uninterpretedOption_ = new pbc::RepeatedField<global::Google.Protobuf.Reflection.UninterpretedOption>();
-    /// <summary>
-    /// The parser stores options it doesn't recognize here.
-    /// See the documentation for the "Options" section above.
-    /// </summary>
+    /**
+     * <summary>
+     *  The parser stores options it doesn't recognize here.
+     *  See the documentation for the "Options" section above.
+     * </summary>
+     */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public pbc::RepeatedField<global::Google.Protobuf.Reflection.UninterpretedOption> UninterpretedOption {
@@ -7562,21 +7754,29 @@ namespace Google.Protobuf.Reflection {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static partial class Types {
-      /// <summary>
-      /// Generated classes can be optimized for speed or code size.
-      /// </summary>
+      /**
+       * <summary>
+       *  Generated classes can be optimized for speed or code size.
+       * </summary>
+       */
       public enum OptimizeMode {
-        /// <summary>
-        /// Generate complete code for parsing, serialization,
-        /// </summary>
+        /**
+         * <summary>
+         *  Generate complete code for parsing, serialization,
+         * </summary>
+         */
         [pbr::OriginalName("SPEED")] Speed = 1,
-        /// <summary>
-        /// etc.
-        /// </summary>
+        /**
+         * <summary>
+         *  etc.
+         * </summary>
+         */
         [pbr::OriginalName("CODE_SIZE")] CodeSize = 2,
-        /// <summary>
-        /// Generate code using MessageLite and the lite runtime.
-        /// </summary>
+        /**
+         * <summary>
+         *  Generate code using MessageLite and the lite runtime.
+         * </summary>
+         */
         [pbr::OriginalName("LITE_RUNTIME")] LiteRuntime = 3,
       }
 
@@ -7594,7 +7794,7 @@ namespace Google.Protobuf.Reflection {
     private static readonly pb::MessageParser<MessageOptions> _parser = new pb::MessageParser<MessageOptions>(() => new MessageOptions());
     private pb::UnknownFieldSet _unknownFields;
     internal pb::ExtensionSet<MessageOptions> _extensions;
-    private pb::ExtensionSet<MessageOptions> _Extensions { get { return _extensions; } }
+    private pb::ExtensionSet<MessageOptions>  _Extensions { get { return _extensions; } }
     private int _hasBits0;
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -7646,26 +7846,28 @@ namespace Google.Protobuf.Reflection {
     private readonly static bool MessageSetWireFormatDefaultValue = false;
 
     private bool messageSetWireFormat_;
-    /// <summary>
-    /// Set true to use the old proto1 MessageSet wire format for extensions.
-    /// This is provided for backwards-compatibility with the MessageSet wire
-    /// format.  You should not use this for any other reason:  It's less
-    /// efficient, has fewer features, and is more complicated.
-    ///
-    /// The message must be defined exactly as follows:
-    ///   message Foo {
-    ///     option message_set_wire_format = true;
-    ///     extensions 4 to max;
-    ///   }
-    /// Note that the message cannot have any defined fields; MessageSets only
-    /// have extensions.
-    ///
-    /// All extensions of your type must be singular messages; e.g. they cannot
-    /// be int32s, enums, or repeated messages.
-    ///
-    /// Because this is an option, the above two restrictions are not enforced by
-    /// the protocol compiler.
-    /// </summary>
+    /**
+     * <summary>
+     *  Set true to use the old proto1 MessageSet wire format for extensions.
+     *  This is provided for backwards-compatibility with the MessageSet wire
+     *  format.  You should not use this for any other reason:  It's less
+     *  efficient, has fewer features, and is more complicated.
+     * 
+     *  The message must be defined exactly as follows:
+     *    message Foo {
+     *      option message_set_wire_format = true;
+     *      extensions 4 to max;
+     *    }
+     *  Note that the message cannot have any defined fields; MessageSets only
+     *  have extensions.
+     * 
+     *  All extensions of your type must be singular messages; e.g. they cannot
+     *  be int32s, enums, or repeated messages.
+     * 
+     *  Because this is an option, the above two restrictions are not enforced by
+     *  the protocol compiler.
+     * </summary>
+     */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public bool MessageSetWireFormat {
@@ -7693,11 +7895,13 @@ namespace Google.Protobuf.Reflection {
     private readonly static bool NoStandardDescriptorAccessorDefaultValue = false;
 
     private bool noStandardDescriptorAccessor_;
-    /// <summary>
-    /// Disables the generation of the standard "descriptor()" accessor, which can
-    /// conflict with a field of the same name.  This is meant to make migration
-    /// from proto1 easier; new code should avoid fields named "descriptor".
-    /// </summary>
+    /**
+     * <summary>
+     *  Disables the generation of the standard "descriptor()" accessor, which can
+     *  conflict with a field of the same name.  This is meant to make migration
+     *  from proto1 easier; new code should avoid fields named "descriptor".
+     * </summary>
+     */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public bool NoStandardDescriptorAccessor {
@@ -7725,12 +7929,14 @@ namespace Google.Protobuf.Reflection {
     private readonly static bool DeprecatedDefaultValue = false;
 
     private bool deprecated_;
-    /// <summary>
-    /// Is this message deprecated?
-    /// Depending on the target platform, this can emit Deprecated annotations
-    /// for the message, or it will be completely ignored; in the very least,
-    /// this is a formalization for deprecating messages.
-    /// </summary>
+    /**
+     * <summary>
+     *  Is this message deprecated?
+     *  Depending on the target platform, this can emit Deprecated annotations
+     *  for the message, or it will be completely ignored; in the very least,
+     *  this is a formalization for deprecating messages.
+     * </summary>
+     */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public bool Deprecated {
@@ -7758,29 +7964,31 @@ namespace Google.Protobuf.Reflection {
     private readonly static bool MapEntryDefaultValue = false;
 
     private bool mapEntry_;
-    /// <summary>
-    /// Whether the message is an automatically generated map entry type for the
-    /// maps field.
-    ///
-    /// For maps fields:
-    ///     map&lt;KeyType, ValueType> map_field = 1;
-    /// The parsed descriptor looks like:
-    ///     message MapFieldEntry {
-    ///         option map_entry = true;
-    ///         optional KeyType key = 1;
-    ///         optional ValueType value = 2;
-    ///     }
-    ///     repeated MapFieldEntry map_field = 1;
-    ///
-    /// Implementations may choose not to generate the map_entry=true message, but
-    /// use a native map in the target language to hold the keys and values.
-    /// The reflection APIs in such implementations still need to work as
-    /// if the field is a repeated message field.
-    ///
-    /// NOTE: Do not set the option in .proto files. Always use the maps syntax
-    /// instead. The option should only be implicitly set by the proto compiler
-    /// parser.
-    /// </summary>
+    /**
+     * <summary>
+     *  Whether the message is an automatically generated map entry type for the
+     *  maps field.
+     * 
+     *  For maps fields:
+     *      map&lt;KeyType, ValueType> map_field = 1;
+     *  The parsed descriptor looks like:
+     *      message MapFieldEntry {
+     *          option map_entry = true;
+     *          optional KeyType key = 1;
+     *          optional ValueType value = 2;
+     *      }
+     *      repeated MapFieldEntry map_field = 1;
+     * 
+     *  Implementations may choose not to generate the map_entry=true message, but
+     *  use a native map in the target language to hold the keys and values.
+     *  The reflection APIs in such implementations still need to work as
+     *  if the field is a repeated message field.
+     * 
+     *  NOTE: Do not set the option in .proto files. Always use the maps syntax
+     *  instead. The option should only be implicitly set by the proto compiler
+     *  parser.
+     * </summary>
+     */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public bool MapEntry {
@@ -7808,18 +8016,20 @@ namespace Google.Protobuf.Reflection {
     private readonly static bool DeprecatedLegacyJsonFieldConflictsDefaultValue = false;
 
     private bool deprecatedLegacyJsonFieldConflicts_;
-    /// <summary>
-    /// Enable the legacy handling of JSON field name conflicts.  This lowercases
-    /// and strips underscored from the fields before comparison in proto3 only.
-    /// The new behavior takes `json_name` into account and applies to proto2 as
-    /// well.
-    ///
-    /// This should only be used as a temporary measure against broken builds due
-    /// to the change in behavior for JSON field name conflicts.
-    ///
-    /// TODO This is legacy behavior we plan to remove once downstream
-    /// teams have had time to migrate.
-    /// </summary>
+    /**
+     * <summary>
+     *  Enable the legacy handling of JSON field name conflicts.  This lowercases
+     *  and strips underscored from the fields before comparison in proto3 only.
+     *  The new behavior takes `json_name` into account and applies to proto2 as
+     *  well.
+     * 
+     *  This should only be used as a temporary measure against broken builds due
+     *  to the change in behavior for JSON field name conflicts.
+     * 
+     *  TODO This is legacy behavior we plan to remove once downstream
+     *  teams have had time to migrate.
+     * </summary>
+     */
     [global::System.ObsoleteAttribute]
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -7848,12 +8058,14 @@ namespace Google.Protobuf.Reflection {
     /// <summary>Field number for the "features" field.</summary>
     public const int FeaturesFieldNumber = 12;
     private global::Google.Protobuf.Reflection.FeatureSet features_;
-    /// <summary>
-    /// Any features defined in the specific edition.
-    /// WARNING: This field should only be used by protobuf plugins or special
-    /// cases like the proto compiler. Other uses are discouraged and
-    /// developers should rely on the protoreflect APIs for their client language.
-    /// </summary>
+    /**
+     * <summary>
+     *  Any features defined in the specific edition.
+     *  WARNING: This field should only be used by protobuf plugins or special
+     *  cases like the proto compiler. Other uses are discouraged and
+     *  developers should rely on the protoreflect APIs for their client language.
+     * </summary>
+     */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public global::Google.Protobuf.Reflection.FeatureSet Features {
@@ -7868,9 +8080,11 @@ namespace Google.Protobuf.Reflection {
     private static readonly pb::FieldCodec<global::Google.Protobuf.Reflection.UninterpretedOption> _repeated_uninterpretedOption_codec
         = pb::FieldCodec.ForMessage(7994, global::Google.Protobuf.Reflection.UninterpretedOption.Parser);
     private readonly pbc::RepeatedField<global::Google.Protobuf.Reflection.UninterpretedOption> uninterpretedOption_ = new pbc::RepeatedField<global::Google.Protobuf.Reflection.UninterpretedOption>();
-    /// <summary>
-    /// The parser stores options it doesn't recognize here. See above.
-    /// </summary>
+    /**
+     * <summary>
+     *  The parser stores options it doesn't recognize here. See above.
+     * </summary>
+     */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public pbc::RepeatedField<global::Google.Protobuf.Reflection.UninterpretedOption> UninterpretedOption {
@@ -8212,7 +8426,7 @@ namespace Google.Protobuf.Reflection {
     private static readonly pb::MessageParser<FieldOptions> _parser = new pb::MessageParser<FieldOptions>(() => new FieldOptions());
     private pb::UnknownFieldSet _unknownFields;
     internal pb::ExtensionSet<FieldOptions> _extensions;
-    private pb::ExtensionSet<FieldOptions> _Extensions { get { return _extensions; } }
+    private pb::ExtensionSet<FieldOptions>  _Extensions { get { return _extensions; } }
     private int _hasBits0;
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -8271,15 +8485,17 @@ namespace Google.Protobuf.Reflection {
     private readonly static global::Google.Protobuf.Reflection.FieldOptions.Types.CType CtypeDefaultValue = global::Google.Protobuf.Reflection.FieldOptions.Types.CType.String;
 
     private global::Google.Protobuf.Reflection.FieldOptions.Types.CType ctype_;
-    /// <summary>
-    /// NOTE: ctype is deprecated. Use `features.(pb.cpp).string_type` instead.
-    /// The ctype option instructs the C++ code generator to use a different
-    /// representation of the field than it normally would.  See the specific
-    /// options below.  This option is only implemented to support use of
-    /// [ctype=CORD] and [ctype=STRING] (the default) on non-repeated fields of
-    /// type "bytes" in the open source release.
-    /// TODO: make ctype actually deprecated.
-    /// </summary>
+    /**
+     * <summary>
+     *  NOTE: ctype is deprecated. Use `features.(pb.cpp).string_type` instead.
+     *  The ctype option instructs the C++ code generator to use a different
+     *  representation of the field than it normally would.  See the specific
+     *  options below.  This option is only implemented to support use of
+     *  [ctype=CORD] and [ctype=STRING] (the default) on non-repeated fields of
+     *  type "bytes" in the open source release.
+     *  TODO: make ctype actually deprecated.
+     * </summary>
+     */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public global::Google.Protobuf.Reflection.FieldOptions.Types.CType Ctype {
@@ -8307,15 +8523,17 @@ namespace Google.Protobuf.Reflection {
     private readonly static bool PackedDefaultValue = false;
 
     private bool packed_;
-    /// <summary>
-    /// The packed option can be enabled for repeated primitive fields to enable
-    /// a more efficient representation on the wire. Rather than repeatedly
-    /// writing the tag and type for each element, the entire array is encoded as
-    /// a single length-delimited blob. In proto3, only explicit setting it to
-    /// false will avoid using packed encoding.  This option is prohibited in
-    /// Editions, but the `repeated_field_encoding` feature can be used to control
-    /// the behavior.
-    /// </summary>
+    /**
+     * <summary>
+     *  The packed option can be enabled for repeated primitive fields to enable
+     *  a more efficient representation on the wire. Rather than repeatedly
+     *  writing the tag and type for each element, the entire array is encoded as
+     *  a single length-delimited blob. In proto3, only explicit setting it to
+     *  false will avoid using packed encoding.  This option is prohibited in
+     *  Editions, but the `repeated_field_encoding` feature can be used to control
+     *  the behavior.
+     * </summary>
+     */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public bool Packed {
@@ -8343,19 +8561,21 @@ namespace Google.Protobuf.Reflection {
     private readonly static global::Google.Protobuf.Reflection.FieldOptions.Types.JSType JstypeDefaultValue = global::Google.Protobuf.Reflection.FieldOptions.Types.JSType.JsNormal;
 
     private global::Google.Protobuf.Reflection.FieldOptions.Types.JSType jstype_;
-    /// <summary>
-    /// The jstype option determines the JavaScript type used for values of the
-    /// field.  The option is permitted only for 64 bit integral and fixed types
-    /// (int64, uint64, sint64, fixed64, sfixed64).  A field with jstype JS_STRING
-    /// is represented as JavaScript string, which avoids loss of precision that
-    /// can happen when a large value is converted to a floating point JavaScript.
-    /// Specifying JS_NUMBER for the jstype causes the generated JavaScript code to
-    /// use the JavaScript "number" type.  The behavior of the default option
-    /// JS_NORMAL is implementation dependent.
-    ///
-    /// This option is an enum to permit additional types to be added, e.g.
-    /// goog.math.Integer.
-    /// </summary>
+    /**
+     * <summary>
+     *  The jstype option determines the JavaScript type used for values of the
+     *  field.  The option is permitted only for 64 bit integral and fixed types
+     *  (int64, uint64, sint64, fixed64, sfixed64).  A field with jstype JS_STRING
+     *  is represented as JavaScript string, which avoids loss of precision that
+     *  can happen when a large value is converted to a floating point JavaScript.
+     *  Specifying JS_NUMBER for the jstype causes the generated JavaScript code to
+     *  use the JavaScript "number" type.  The behavior of the default option
+     *  JS_NORMAL is implementation dependent.
+     * 
+     *  This option is an enum to permit additional types to be added, e.g.
+     *  goog.math.Integer.
+     * </summary>
+     */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public global::Google.Protobuf.Reflection.FieldOptions.Types.JSType Jstype {
@@ -8383,30 +8603,32 @@ namespace Google.Protobuf.Reflection {
     private readonly static bool LazyDefaultValue = false;
 
     private bool lazy_;
-    /// <summary>
-    /// Should this field be parsed lazily?  Lazy applies only to message-type
-    /// fields.  It means that when the outer message is initially parsed, the
-    /// inner message's contents will not be parsed but instead stored in encoded
-    /// form.  The inner message will actually be parsed when it is first accessed.
-    ///
-    /// This is only a hint.  Implementations are free to choose whether to use
-    /// eager or lazy parsing regardless of the value of this option.  However,
-    /// setting this option true suggests that the protocol author believes that
-    /// using lazy parsing on this field is worth the additional bookkeeping
-    /// overhead typically needed to implement it.
-    ///
-    /// This option does not affect the public interface of any generated code;
-    /// all method signatures remain the same.  Furthermore, thread-safety of the
-    /// interface is not affected by this option; const methods remain safe to
-    /// call from multiple threads concurrently, while non-const methods continue
-    /// to require exclusive access.
-    ///
-    /// Note that lazy message fields are still eagerly verified to check
-    /// ill-formed wireformat or missing required fields. Calling IsInitialized()
-    /// on the outer message would fail if the inner message has missing required
-    /// fields. Failed verification would result in parsing failure (except when
-    /// uninitialized messages are acceptable).
-    /// </summary>
+    /**
+     * <summary>
+     *  Should this field be parsed lazily?  Lazy applies only to message-type
+     *  fields.  It means that when the outer message is initially parsed, the
+     *  inner message's contents will not be parsed but instead stored in encoded
+     *  form.  The inner message will actually be parsed when it is first accessed.
+     * 
+     *  This is only a hint.  Implementations are free to choose whether to use
+     *  eager or lazy parsing regardless of the value of this option.  However,
+     *  setting this option true suggests that the protocol author believes that
+     *  using lazy parsing on this field is worth the additional bookkeeping
+     *  overhead typically needed to implement it.
+     * 
+     *  This option does not affect the public interface of any generated code;
+     *  all method signatures remain the same.  Furthermore, thread-safety of the
+     *  interface is not affected by this option; const methods remain safe to
+     *  call from multiple threads concurrently, while non-const methods continue
+     *  to require exclusive access.
+     * 
+     *  Note that lazy message fields are still eagerly verified to check
+     *  ill-formed wireformat or missing required fields. Calling IsInitialized()
+     *  on the outer message would fail if the inner message has missing required
+     *  fields. Failed verification would result in parsing failure (except when
+     *  uninitialized messages are acceptable).
+     * </summary>
+     */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public bool Lazy {
@@ -8434,11 +8656,13 @@ namespace Google.Protobuf.Reflection {
     private readonly static bool UnverifiedLazyDefaultValue = false;
 
     private bool unverifiedLazy_;
-    /// <summary>
-    /// unverified_lazy does no correctness checks on the byte stream. This should
-    /// only be used where lazy with verification is prohibitive for performance
-    /// reasons.
-    /// </summary>
+    /**
+     * <summary>
+     *  unverified_lazy does no correctness checks on the byte stream. This should
+     *  only be used where lazy with verification is prohibitive for performance
+     *  reasons.
+     * </summary>
+     */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public bool UnverifiedLazy {
@@ -8466,12 +8690,14 @@ namespace Google.Protobuf.Reflection {
     private readonly static bool DeprecatedDefaultValue = false;
 
     private bool deprecated_;
-    /// <summary>
-    /// Is this field deprecated?
-    /// Depending on the target platform, this can emit Deprecated annotations
-    /// for accessors, or it will be completely ignored; in the very least, this
-    /// is a formalization for deprecating fields.
-    /// </summary>
+    /**
+     * <summary>
+     *  Is this field deprecated?
+     *  Depending on the target platform, this can emit Deprecated annotations
+     *  for accessors, or it will be completely ignored; in the very least, this
+     *  is a formalization for deprecating fields.
+     * </summary>
+     */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public bool Deprecated {
@@ -8499,10 +8725,12 @@ namespace Google.Protobuf.Reflection {
     private readonly static bool WeakDefaultValue = false;
 
     private bool weak_;
-    /// <summary>
-    /// DEPRECATED. DO NOT USE!
-    /// For Google-internal migration only. Do not use.
-    /// </summary>
+    /**
+     * <summary>
+     *  DEPRECATED. DO NOT USE!
+     *  For Google-internal migration only. Do not use.
+     * </summary>
+     */
     [global::System.ObsoleteAttribute]
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -8533,10 +8761,12 @@ namespace Google.Protobuf.Reflection {
     private readonly static bool DebugRedactDefaultValue = false;
 
     private bool debugRedact_;
-    /// <summary>
-    /// Indicate that the field value should not be printed out when using debug
-    /// formats, e.g. when the field contains sensitive credentials.
-    /// </summary>
+    /**
+     * <summary>
+     *  Indicate that the field value should not be printed out when using debug
+     *  formats, e.g. when the field contains sensitive credentials.
+     * </summary>
+     */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public bool DebugRedact {
@@ -8611,12 +8841,14 @@ namespace Google.Protobuf.Reflection {
     /// <summary>Field number for the "features" field.</summary>
     public const int FeaturesFieldNumber = 21;
     private global::Google.Protobuf.Reflection.FeatureSet features_;
-    /// <summary>
-    /// Any features defined in the specific edition.
-    /// WARNING: This field should only be used by protobuf plugins or special
-    /// cases like the proto compiler. Other uses are discouraged and
-    /// developers should rely on the protoreflect APIs for their client language.
-    /// </summary>
+    /**
+     * <summary>
+     *  Any features defined in the specific edition.
+     *  WARNING: This field should only be used by protobuf plugins or special
+     *  cases like the proto compiler. Other uses are discouraged and
+     *  developers should rely on the protoreflect APIs for their client language.
+     * </summary>
+     */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public global::Google.Protobuf.Reflection.FeatureSet Features {
@@ -8643,9 +8875,11 @@ namespace Google.Protobuf.Reflection {
     private static readonly pb::FieldCodec<global::Google.Protobuf.Reflection.UninterpretedOption> _repeated_uninterpretedOption_codec
         = pb::FieldCodec.ForMessage(7994, global::Google.Protobuf.Reflection.UninterpretedOption.Parser);
     private readonly pbc::RepeatedField<global::Google.Protobuf.Reflection.UninterpretedOption> uninterpretedOption_ = new pbc::RepeatedField<global::Google.Protobuf.Reflection.UninterpretedOption>();
-    /// <summary>
-    /// The parser stores options it doesn't recognize here. See above.
-    /// </summary>
+    /**
+     * <summary>
+     *  The parser stores options it doesn't recognize here. See above.
+     * </summary>
+     */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public pbc::RepeatedField<global::Google.Protobuf.Reflection.UninterpretedOption> UninterpretedOption {
@@ -9141,51 +9375,65 @@ namespace Google.Protobuf.Reflection {
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static partial class Types {
       public enum CType {
-        /// <summary>
-        /// Default mode.
-        /// </summary>
+        /**
+         * <summary>
+         *  Default mode.
+         * </summary>
+         */
         [pbr::OriginalName("STRING")] String = 0,
-        /// <summary>
-        /// The option [ctype=CORD] may be applied to a non-repeated field of type
-        /// "bytes". It indicates that in C++, the data should be stored in a Cord
-        /// instead of a string.  For very large strings, this may reduce memory
-        /// fragmentation. It may also allow better performance when parsing from a
-        /// Cord, or when parsing with aliasing enabled, as the parsed Cord may then
-        /// alias the original buffer.
-        /// </summary>
+        /**
+         * <summary>
+         *  The option [ctype=CORD] may be applied to a non-repeated field of type
+         *  "bytes". It indicates that in C++, the data should be stored in a Cord
+         *  instead of a string.  For very large strings, this may reduce memory
+         *  fragmentation. It may also allow better performance when parsing from a
+         *  Cord, or when parsing with aliasing enabled, as the parsed Cord may then
+         *  alias the original buffer.
+         * </summary>
+         */
         [pbr::OriginalName("CORD")] Cord = 1,
         [pbr::OriginalName("STRING_PIECE")] StringPiece = 2,
       }
 
       public enum JSType {
-        /// <summary>
-        /// Use the default type.
-        /// </summary>
+        /**
+         * <summary>
+         *  Use the default type.
+         * </summary>
+         */
         [pbr::OriginalName("JS_NORMAL")] JsNormal = 0,
-        /// <summary>
-        /// Use JavaScript strings.
-        /// </summary>
+        /**
+         * <summary>
+         *  Use JavaScript strings.
+         * </summary>
+         */
         [pbr::OriginalName("JS_STRING")] JsString = 1,
-        /// <summary>
-        /// Use JavaScript numbers.
-        /// </summary>
+        /**
+         * <summary>
+         *  Use JavaScript numbers.
+         * </summary>
+         */
         [pbr::OriginalName("JS_NUMBER")] JsNumber = 2,
       }
 
-      /// <summary>
-      /// If set to RETENTION_SOURCE, the option will be omitted from the binary.
-      /// </summary>
+      /**
+       * <summary>
+       *  If set to RETENTION_SOURCE, the option will be omitted from the binary.
+       * </summary>
+       */
       public enum OptionRetention {
         [pbr::OriginalName("RETENTION_UNKNOWN")] RetentionUnknown = 0,
         [pbr::OriginalName("RETENTION_RUNTIME")] RetentionRuntime = 1,
         [pbr::OriginalName("RETENTION_SOURCE")] RetentionSource = 2,
       }
 
-      /// <summary>
-      /// This indicates the types of entities that the field may apply to when used
-      /// as an option. If it is unset, then the field may be freely used as an
-      /// option on any kind of entity.
-      /// </summary>
+      /**
+       * <summary>
+       *  This indicates the types of entities that the field may apply to when used
+       *  as an option. If it is unset, then the field may be freely used as an
+       *  option on any kind of entity.
+       * </summary>
+       */
       public enum OptionTargetType {
         [pbr::OriginalName("TARGET_TYPE_UNKNOWN")] TargetTypeUnknown = 0,
         [pbr::OriginalName("TARGET_TYPE_FILE")] TargetTypeFile = 1,
@@ -9279,9 +9527,11 @@ namespace Google.Protobuf.Reflection {
         private readonly static string ValueDefaultValue = "";
 
         private string value_;
-        /// <summary>
-        /// Textproto value.
-        /// </summary>
+        /**
+         * <summary>
+         *  Textproto value.
+         * </summary>
+         */
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
         [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
         public string Value {
@@ -9468,9 +9718,11 @@ namespace Google.Protobuf.Reflection {
 
       }
 
-      /// <summary>
-      /// Information about the support window of a feature.
-      /// </summary>
+      /**
+       * <summary>
+       *  Information about the support window of a feature.
+       * </summary>
+       */
       [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
       public sealed partial class FeatureSupport : pb::IMessage<FeatureSupport>
       #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
@@ -9527,11 +9779,13 @@ namespace Google.Protobuf.Reflection {
         private readonly static global::Google.Protobuf.Reflection.Edition EditionIntroducedDefaultValue = global::Google.Protobuf.Reflection.Edition.Unknown;
 
         private global::Google.Protobuf.Reflection.Edition editionIntroduced_;
-        /// <summary>
-        /// The edition that this feature was first available in.  In editions
-        /// earlier than this one, the default assigned to EDITION_LEGACY will be
-        /// used, and proto files will not be able to override it.
-        /// </summary>
+        /**
+         * <summary>
+         *  The edition that this feature was first available in.  In editions
+         *  earlier than this one, the default assigned to EDITION_LEGACY will be
+         *  used, and proto files will not be able to override it.
+         * </summary>
+         */
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
         [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
         public global::Google.Protobuf.Reflection.Edition EditionIntroduced {
@@ -9559,10 +9813,12 @@ namespace Google.Protobuf.Reflection {
         private readonly static global::Google.Protobuf.Reflection.Edition EditionDeprecatedDefaultValue = global::Google.Protobuf.Reflection.Edition.Unknown;
 
         private global::Google.Protobuf.Reflection.Edition editionDeprecated_;
-        /// <summary>
-        /// The edition this feature becomes deprecated in.  Using this after this
-        /// edition may trigger warnings.
-        /// </summary>
+        /**
+         * <summary>
+         *  The edition this feature becomes deprecated in.  Using this after this
+         *  edition may trigger warnings.
+         * </summary>
+         */
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
         [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
         public global::Google.Protobuf.Reflection.Edition EditionDeprecated {
@@ -9590,10 +9846,12 @@ namespace Google.Protobuf.Reflection {
         private readonly static string DeprecationWarningDefaultValue = "";
 
         private string deprecationWarning_;
-        /// <summary>
-        /// The deprecation warning text if this feature is used after the edition it
-        /// was marked deprecated in.
-        /// </summary>
+        /**
+         * <summary>
+         *  The deprecation warning text if this feature is used after the edition it
+         *  was marked deprecated in.
+         * </summary>
+         */
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
         [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
         public string DeprecationWarning {
@@ -9620,11 +9878,13 @@ namespace Google.Protobuf.Reflection {
         private readonly static global::Google.Protobuf.Reflection.Edition EditionRemovedDefaultValue = global::Google.Protobuf.Reflection.Edition.Unknown;
 
         private global::Google.Protobuf.Reflection.Edition editionRemoved_;
-        /// <summary>
-        /// The edition this feature is no longer available in.  In editions after
-        /// this one, the last default assigned will be used, and proto files will
-        /// not be able to override it.
-        /// </summary>
+        /**
+         * <summary>
+         *  The edition this feature is no longer available in.  In editions after
+         *  this one, the last default assigned will be used, and proto files will
+         *  not be able to override it.
+         * </summary>
+         */
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
         [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
         public global::Google.Protobuf.Reflection.Edition EditionRemoved {
@@ -9652,10 +9912,12 @@ namespace Google.Protobuf.Reflection {
         private readonly static string RemovalErrorDefaultValue = "";
 
         private string removalError_;
-        /// <summary>
-        /// The removal error text if this feature is used after the edition it was
-        /// removed in.
-        /// </summary>
+        /**
+         * <summary>
+         *  The removal error text if this feature is used after the edition it was
+         *  removed in.
+         * </summary>
+         */
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
         [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
         public string RemovalError {
@@ -9928,7 +10190,7 @@ namespace Google.Protobuf.Reflection {
     private static readonly pb::MessageParser<OneofOptions> _parser = new pb::MessageParser<OneofOptions>(() => new OneofOptions());
     private pb::UnknownFieldSet _unknownFields;
     internal pb::ExtensionSet<OneofOptions> _extensions;
-    private pb::ExtensionSet<OneofOptions> _Extensions { get { return _extensions; } }
+    private pb::ExtensionSet<OneofOptions>  _Extensions { get { return _extensions; } }
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pb::MessageParser<OneofOptions> Parser { get { return _parser; } }
@@ -9971,12 +10233,14 @@ namespace Google.Protobuf.Reflection {
     /// <summary>Field number for the "features" field.</summary>
     public const int FeaturesFieldNumber = 1;
     private global::Google.Protobuf.Reflection.FeatureSet features_;
-    /// <summary>
-    /// Any features defined in the specific edition.
-    /// WARNING: This field should only be used by protobuf plugins or special
-    /// cases like the proto compiler. Other uses are discouraged and
-    /// developers should rely on the protoreflect APIs for their client language.
-    /// </summary>
+    /**
+     * <summary>
+     *  Any features defined in the specific edition.
+     *  WARNING: This field should only be used by protobuf plugins or special
+     *  cases like the proto compiler. Other uses are discouraged and
+     *  developers should rely on the protoreflect APIs for their client language.
+     * </summary>
+     */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public global::Google.Protobuf.Reflection.FeatureSet Features {
@@ -9991,9 +10255,11 @@ namespace Google.Protobuf.Reflection {
     private static readonly pb::FieldCodec<global::Google.Protobuf.Reflection.UninterpretedOption> _repeated_uninterpretedOption_codec
         = pb::FieldCodec.ForMessage(7994, global::Google.Protobuf.Reflection.UninterpretedOption.Parser);
     private readonly pbc::RepeatedField<global::Google.Protobuf.Reflection.UninterpretedOption> uninterpretedOption_ = new pbc::RepeatedField<global::Google.Protobuf.Reflection.UninterpretedOption>();
-    /// <summary>
-    /// The parser stores options it doesn't recognize here. See above.
-    /// </summary>
+    /**
+     * <summary>
+     *  The parser stores options it doesn't recognize here. See above.
+     * </summary>
+     */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public pbc::RepeatedField<global::Google.Protobuf.Reflection.UninterpretedOption> UninterpretedOption {
@@ -10215,7 +10481,7 @@ namespace Google.Protobuf.Reflection {
     private static readonly pb::MessageParser<EnumOptions> _parser = new pb::MessageParser<EnumOptions>(() => new EnumOptions());
     private pb::UnknownFieldSet _unknownFields;
     internal pb::ExtensionSet<EnumOptions> _extensions;
-    private pb::ExtensionSet<EnumOptions> _Extensions { get { return _extensions; } }
+    private pb::ExtensionSet<EnumOptions>  _Extensions { get { return _extensions; } }
     private int _hasBits0;
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -10265,10 +10531,12 @@ namespace Google.Protobuf.Reflection {
     private readonly static bool AllowAliasDefaultValue = false;
 
     private bool allowAlias_;
-    /// <summary>
-    /// Set this option to true to allow mapping different tag names to the same
-    /// value.
-    /// </summary>
+    /**
+     * <summary>
+     *  Set this option to true to allow mapping different tag names to the same
+     *  value.
+     * </summary>
+     */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public bool AllowAlias {
@@ -10296,12 +10564,14 @@ namespace Google.Protobuf.Reflection {
     private readonly static bool DeprecatedDefaultValue = false;
 
     private bool deprecated_;
-    /// <summary>
-    /// Is this enum deprecated?
-    /// Depending on the target platform, this can emit Deprecated annotations
-    /// for the enum, or it will be completely ignored; in the very least, this
-    /// is a formalization for deprecating enums.
-    /// </summary>
+    /**
+     * <summary>
+     *  Is this enum deprecated?
+     *  Depending on the target platform, this can emit Deprecated annotations
+     *  for the enum, or it will be completely ignored; in the very least, this
+     *  is a formalization for deprecating enums.
+     * </summary>
+     */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public bool Deprecated {
@@ -10329,14 +10599,16 @@ namespace Google.Protobuf.Reflection {
     private readonly static bool DeprecatedLegacyJsonFieldConflictsDefaultValue = false;
 
     private bool deprecatedLegacyJsonFieldConflicts_;
-    /// <summary>
-    /// Enable the legacy handling of JSON field name conflicts.  This lowercases
-    /// and strips underscored from the fields before comparison in proto3 only.
-    /// The new behavior takes `json_name` into account and applies to proto2 as
-    /// well.
-    /// TODO Remove this legacy behavior once downstream teams have
-    /// had time to migrate.
-    /// </summary>
+    /**
+     * <summary>
+     *  Enable the legacy handling of JSON field name conflicts.  This lowercases
+     *  and strips underscored from the fields before comparison in proto3 only.
+     *  The new behavior takes `json_name` into account and applies to proto2 as
+     *  well.
+     *  TODO Remove this legacy behavior once downstream teams have
+     *  had time to migrate.
+     * </summary>
+     */
     [global::System.ObsoleteAttribute]
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -10365,12 +10637,14 @@ namespace Google.Protobuf.Reflection {
     /// <summary>Field number for the "features" field.</summary>
     public const int FeaturesFieldNumber = 7;
     private global::Google.Protobuf.Reflection.FeatureSet features_;
-    /// <summary>
-    /// Any features defined in the specific edition.
-    /// WARNING: This field should only be used by protobuf plugins or special
-    /// cases like the proto compiler. Other uses are discouraged and
-    /// developers should rely on the protoreflect APIs for their client language.
-    /// </summary>
+    /**
+     * <summary>
+     *  Any features defined in the specific edition.
+     *  WARNING: This field should only be used by protobuf plugins or special
+     *  cases like the proto compiler. Other uses are discouraged and
+     *  developers should rely on the protoreflect APIs for their client language.
+     * </summary>
+     */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public global::Google.Protobuf.Reflection.FeatureSet Features {
@@ -10385,9 +10659,11 @@ namespace Google.Protobuf.Reflection {
     private static readonly pb::FieldCodec<global::Google.Protobuf.Reflection.UninterpretedOption> _repeated_uninterpretedOption_codec
         = pb::FieldCodec.ForMessage(7994, global::Google.Protobuf.Reflection.UninterpretedOption.Parser);
     private readonly pbc::RepeatedField<global::Google.Protobuf.Reflection.UninterpretedOption> uninterpretedOption_ = new pbc::RepeatedField<global::Google.Protobuf.Reflection.UninterpretedOption>();
-    /// <summary>
-    /// The parser stores options it doesn't recognize here. See above.
-    /// </summary>
+    /**
+     * <summary>
+     *  The parser stores options it doesn't recognize here. See above.
+     * </summary>
+     */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public pbc::RepeatedField<global::Google.Protobuf.Reflection.UninterpretedOption> UninterpretedOption {
@@ -10681,7 +10957,7 @@ namespace Google.Protobuf.Reflection {
     private static readonly pb::MessageParser<EnumValueOptions> _parser = new pb::MessageParser<EnumValueOptions>(() => new EnumValueOptions());
     private pb::UnknownFieldSet _unknownFields;
     internal pb::ExtensionSet<EnumValueOptions> _extensions;
-    private pb::ExtensionSet<EnumValueOptions> _Extensions { get { return _extensions; } }
+    private pb::ExtensionSet<EnumValueOptions>  _Extensions { get { return _extensions; } }
     private int _hasBits0;
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -10731,12 +11007,14 @@ namespace Google.Protobuf.Reflection {
     private readonly static bool DeprecatedDefaultValue = false;
 
     private bool deprecated_;
-    /// <summary>
-    /// Is this enum value deprecated?
-    /// Depending on the target platform, this can emit Deprecated annotations
-    /// for the enum value, or it will be completely ignored; in the very least,
-    /// this is a formalization for deprecating enum values.
-    /// </summary>
+    /**
+     * <summary>
+     *  Is this enum value deprecated?
+     *  Depending on the target platform, this can emit Deprecated annotations
+     *  for the enum value, or it will be completely ignored; in the very least,
+     *  this is a formalization for deprecating enum values.
+     * </summary>
+     */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public bool Deprecated {
@@ -10762,12 +11040,14 @@ namespace Google.Protobuf.Reflection {
     /// <summary>Field number for the "features" field.</summary>
     public const int FeaturesFieldNumber = 2;
     private global::Google.Protobuf.Reflection.FeatureSet features_;
-    /// <summary>
-    /// Any features defined in the specific edition.
-    /// WARNING: This field should only be used by protobuf plugins or special
-    /// cases like the proto compiler. Other uses are discouraged and
-    /// developers should rely on the protoreflect APIs for their client language.
-    /// </summary>
+    /**
+     * <summary>
+     *  Any features defined in the specific edition.
+     *  WARNING: This field should only be used by protobuf plugins or special
+     *  cases like the proto compiler. Other uses are discouraged and
+     *  developers should rely on the protoreflect APIs for their client language.
+     * </summary>
+     */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public global::Google.Protobuf.Reflection.FeatureSet Features {
@@ -10782,11 +11062,13 @@ namespace Google.Protobuf.Reflection {
     private readonly static bool DebugRedactDefaultValue = false;
 
     private bool debugRedact_;
-    /// <summary>
-    /// Indicate that fields annotated with this enum value should not be printed
-    /// out when using debug formats, e.g. when the field contains sensitive
-    /// credentials.
-    /// </summary>
+    /**
+     * <summary>
+     *  Indicate that fields annotated with this enum value should not be printed
+     *  out when using debug formats, e.g. when the field contains sensitive
+     *  credentials.
+     * </summary>
+     */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public bool DebugRedact {
@@ -10812,9 +11094,11 @@ namespace Google.Protobuf.Reflection {
     /// <summary>Field number for the "feature_support" field.</summary>
     public const int FeatureSupportFieldNumber = 4;
     private global::Google.Protobuf.Reflection.FieldOptions.Types.FeatureSupport featureSupport_;
-    /// <summary>
-    /// Information about the support window of a feature value.
-    /// </summary>
+    /**
+     * <summary>
+     *  Information about the support window of a feature value.
+     * </summary>
+     */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public global::Google.Protobuf.Reflection.FieldOptions.Types.FeatureSupport FeatureSupport {
@@ -10829,9 +11113,11 @@ namespace Google.Protobuf.Reflection {
     private static readonly pb::FieldCodec<global::Google.Protobuf.Reflection.UninterpretedOption> _repeated_uninterpretedOption_codec
         = pb::FieldCodec.ForMessage(7994, global::Google.Protobuf.Reflection.UninterpretedOption.Parser);
     private readonly pbc::RepeatedField<global::Google.Protobuf.Reflection.UninterpretedOption> uninterpretedOption_ = new pbc::RepeatedField<global::Google.Protobuf.Reflection.UninterpretedOption>();
-    /// <summary>
-    /// The parser stores options it doesn't recognize here. See above.
-    /// </summary>
+    /**
+     * <summary>
+     *  The parser stores options it doesn't recognize here. See above.
+     * </summary>
+     */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public pbc::RepeatedField<global::Google.Protobuf.Reflection.UninterpretedOption> UninterpretedOption {
@@ -11134,7 +11420,7 @@ namespace Google.Protobuf.Reflection {
     private static readonly pb::MessageParser<ServiceOptions> _parser = new pb::MessageParser<ServiceOptions>(() => new ServiceOptions());
     private pb::UnknownFieldSet _unknownFields;
     internal pb::ExtensionSet<ServiceOptions> _extensions;
-    private pb::ExtensionSet<ServiceOptions> _Extensions { get { return _extensions; } }
+    private pb::ExtensionSet<ServiceOptions>  _Extensions { get { return _extensions; } }
     private int _hasBits0;
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -11180,12 +11466,14 @@ namespace Google.Protobuf.Reflection {
     /// <summary>Field number for the "features" field.</summary>
     public const int FeaturesFieldNumber = 34;
     private global::Google.Protobuf.Reflection.FeatureSet features_;
-    /// <summary>
-    /// Any features defined in the specific edition.
-    /// WARNING: This field should only be used by protobuf plugins or special
-    /// cases like the proto compiler. Other uses are discouraged and
-    /// developers should rely on the protoreflect APIs for their client language.
-    /// </summary>
+    /**
+     * <summary>
+     *  Any features defined in the specific edition.
+     *  WARNING: This field should only be used by protobuf plugins or special
+     *  cases like the proto compiler. Other uses are discouraged and
+     *  developers should rely on the protoreflect APIs for their client language.
+     * </summary>
+     */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public global::Google.Protobuf.Reflection.FeatureSet Features {
@@ -11200,12 +11488,14 @@ namespace Google.Protobuf.Reflection {
     private readonly static bool DeprecatedDefaultValue = false;
 
     private bool deprecated_;
-    /// <summary>
-    /// Is this service deprecated?
-    /// Depending on the target platform, this can emit Deprecated annotations
-    /// for the service, or it will be completely ignored; in the very least,
-    /// this is a formalization for deprecating services.
-    /// </summary>
+    /**
+     * <summary>
+     *  Is this service deprecated?
+     *  Depending on the target platform, this can emit Deprecated annotations
+     *  for the service, or it will be completely ignored; in the very least,
+     *  this is a formalization for deprecating services.
+     * </summary>
+     */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public bool Deprecated {
@@ -11233,9 +11523,11 @@ namespace Google.Protobuf.Reflection {
     private static readonly pb::FieldCodec<global::Google.Protobuf.Reflection.UninterpretedOption> _repeated_uninterpretedOption_codec
         = pb::FieldCodec.ForMessage(7994, global::Google.Protobuf.Reflection.UninterpretedOption.Parser);
     private readonly pbc::RepeatedField<global::Google.Protobuf.Reflection.UninterpretedOption> uninterpretedOption_ = new pbc::RepeatedField<global::Google.Protobuf.Reflection.UninterpretedOption>();
-    /// <summary>
-    /// The parser stores options it doesn't recognize here. See above.
-    /// </summary>
+    /**
+     * <summary>
+     *  The parser stores options it doesn't recognize here. See above.
+     * </summary>
+     */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public pbc::RepeatedField<global::Google.Protobuf.Reflection.UninterpretedOption> UninterpretedOption {
@@ -11481,7 +11773,7 @@ namespace Google.Protobuf.Reflection {
     private static readonly pb::MessageParser<MethodOptions> _parser = new pb::MessageParser<MethodOptions>(() => new MethodOptions());
     private pb::UnknownFieldSet _unknownFields;
     internal pb::ExtensionSet<MethodOptions> _extensions;
-    private pb::ExtensionSet<MethodOptions> _Extensions { get { return _extensions; } }
+    private pb::ExtensionSet<MethodOptions>  _Extensions { get { return _extensions; } }
     private int _hasBits0;
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -11530,12 +11822,14 @@ namespace Google.Protobuf.Reflection {
     private readonly static bool DeprecatedDefaultValue = false;
 
     private bool deprecated_;
-    /// <summary>
-    /// Is this method deprecated?
-    /// Depending on the target platform, this can emit Deprecated annotations
-    /// for the method, or it will be completely ignored; in the very least,
-    /// this is a formalization for deprecating methods.
-    /// </summary>
+    /**
+     * <summary>
+     *  Is this method deprecated?
+     *  Depending on the target platform, this can emit Deprecated annotations
+     *  for the method, or it will be completely ignored; in the very least,
+     *  this is a formalization for deprecating methods.
+     * </summary>
+     */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public bool Deprecated {
@@ -11588,12 +11882,14 @@ namespace Google.Protobuf.Reflection {
     /// <summary>Field number for the "features" field.</summary>
     public const int FeaturesFieldNumber = 35;
     private global::Google.Protobuf.Reflection.FeatureSet features_;
-    /// <summary>
-    /// Any features defined in the specific edition.
-    /// WARNING: This field should only be used by protobuf plugins or special
-    /// cases like the proto compiler. Other uses are discouraged and
-    /// developers should rely on the protoreflect APIs for their client language.
-    /// </summary>
+    /**
+     * <summary>
+     *  Any features defined in the specific edition.
+     *  WARNING: This field should only be used by protobuf plugins or special
+     *  cases like the proto compiler. Other uses are discouraged and
+     *  developers should rely on the protoreflect APIs for their client language.
+     * </summary>
+     */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public global::Google.Protobuf.Reflection.FeatureSet Features {
@@ -11608,9 +11904,11 @@ namespace Google.Protobuf.Reflection {
     private static readonly pb::FieldCodec<global::Google.Protobuf.Reflection.UninterpretedOption> _repeated_uninterpretedOption_codec
         = pb::FieldCodec.ForMessage(7994, global::Google.Protobuf.Reflection.UninterpretedOption.Parser);
     private readonly pbc::RepeatedField<global::Google.Protobuf.Reflection.UninterpretedOption> uninterpretedOption_ = new pbc::RepeatedField<global::Google.Protobuf.Reflection.UninterpretedOption>();
-    /// <summary>
-    /// The parser stores options it doesn't recognize here. See above.
-    /// </summary>
+    /**
+     * <summary>
+     *  The parser stores options it doesn't recognize here. See above.
+     * </summary>
+     */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public pbc::RepeatedField<global::Google.Protobuf.Reflection.UninterpretedOption> UninterpretedOption {
@@ -11874,20 +12172,26 @@ namespace Google.Protobuf.Reflection {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static partial class Types {
-      /// <summary>
-      /// Is this method side-effect-free (or safe in HTTP parlance), or idempotent,
-      /// or neither? HTTP based RPC implementation may choose GET verb for safe
-      /// methods, and PUT verb for idempotent methods instead of the default POST.
-      /// </summary>
+      /**
+       * <summary>
+       *  Is this method side-effect-free (or safe in HTTP parlance), or idempotent,
+       *  or neither? HTTP based RPC implementation may choose GET verb for safe
+       *  methods, and PUT verb for idempotent methods instead of the default POST.
+       * </summary>
+       */
       public enum IdempotencyLevel {
         [pbr::OriginalName("IDEMPOTENCY_UNKNOWN")] IdempotencyUnknown = 0,
-        /// <summary>
-        /// implies idempotent
-        /// </summary>
+        /**
+         * <summary>
+         *  implies idempotent
+         * </summary>
+         */
         [pbr::OriginalName("NO_SIDE_EFFECTS")] NoSideEffects = 1,
-        /// <summary>
-        /// idempotent, but may have side effects
-        /// </summary>
+        /**
+         * <summary>
+         *  idempotent, but may have side effects
+         * </summary>
+         */
         [pbr::OriginalName("IDEMPOTENT")] Idempotent = 2,
       }
 
@@ -11896,14 +12200,16 @@ namespace Google.Protobuf.Reflection {
 
   }
 
-  /// <summary>
-  /// A message representing a option the parser does not recognize. This only
-  /// appears in options protos created by the compiler::Parser class.
-  /// DescriptorPool resolves these when building Descriptor objects. Therefore,
-  /// options protos in descriptor objects (e.g. returned by Descriptor::options(),
-  /// or produced by Descriptor::CopyTo()) will never have UninterpretedOptions
-  /// in them.
-  /// </summary>
+  /**
+   * <summary>
+   *  A message representing a option the parser does not recognize. This only
+   *  appears in options protos created by the compiler::Parser class.
+   *  DescriptorPool resolves these when building Descriptor objects. Therefore,
+   *  options protos in descriptor objects (e.g. returned by Descriptor::options(),
+   *  or produced by Descriptor::CopyTo()) will never have UninterpretedOptions
+   *  in them.
+   * </summary>
+   */
   [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
   public sealed partial class UninterpretedOption : pb::IMessage<UninterpretedOption>
   #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
@@ -11973,10 +12279,12 @@ namespace Google.Protobuf.Reflection {
     private readonly static string IdentifierValueDefaultValue = "";
 
     private string identifierValue_;
-    /// <summary>
-    /// The value of the uninterpreted option, in whatever type the tokenizer
-    /// identified it as during parsing. Exactly one of these should be set.
-    /// </summary>
+    /**
+     * <summary>
+     *  The value of the uninterpreted option, in whatever type the tokenizer
+     *  identified it as during parsing. Exactly one of these should be set.
+     * </summary>
+     */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public string IdentifierValue {
@@ -12409,13 +12717,15 @@ namespace Google.Protobuf.Reflection {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static partial class Types {
-      /// <summary>
-      /// The name of the uninterpreted option.  Each string represents a segment in
-      /// a dot-separated name.  is_extension is true iff a segment represents an
-      /// extension (denoted with parentheses in options specs in .proto files).
-      /// E.g.,{ ["foo", false], ["bar.baz", true], ["moo", false] } represents
-      /// "foo.(bar.baz).moo".
-      /// </summary>
+      /**
+       * <summary>
+       *  The name of the uninterpreted option.  Each string represents a segment in
+       *  a dot-separated name.  is_extension is true iff a segment represents an
+       *  extension (denoted with parentheses in options specs in .proto files).
+       *  E.g.,{ ["foo", false], ["bar.baz", true], ["moo", false] } represents
+       *  "foo.(bar.baz).moo".
+       * </summary>
+       */
       [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
       public sealed partial class NamePart : pb::IMessage<NamePart>
       #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
@@ -12687,14 +12997,16 @@ namespace Google.Protobuf.Reflection {
 
   }
 
-  /// <summary>
-  /// TODO Enums in C++ gencode (and potentially other languages) are
-  /// not well scoped.  This means that each of the feature enums below can clash
-  /// with each other.  The short names we've chosen maximize call-site
-  /// readability, but leave us very open to this scenario.  A future feature will
-  /// be designed and implemented to handle this, hopefully before we ever hit a
-  /// conflict here.
-  /// </summary>
+  /**
+   * <summary>
+   *  TODO Enums in C++ gencode (and potentially other languages) are
+   *  not well scoped.  This means that each of the feature enums below can clash
+   *  with each other.  The short names we've chosen maximize call-site
+   *  readability, but leave us very open to this scenario.  A future feature will
+   *  be designed and implemented to handle this, hopefully before we ever hit a
+   *  conflict here.
+   * </summary>
+   */
   [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
   public sealed partial class FeatureSet : pb::IExtendableMessage<FeatureSet>
   #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
@@ -12704,7 +13016,7 @@ namespace Google.Protobuf.Reflection {
     private static readonly pb::MessageParser<FeatureSet> _parser = new pb::MessageParser<FeatureSet>(() => new FeatureSet());
     private pb::UnknownFieldSet _unknownFields;
     internal pb::ExtensionSet<FeatureSet> _extensions;
-    private pb::ExtensionSet<FeatureSet> _Extensions { get { return _extensions; } }
+    private pb::ExtensionSet<FeatureSet>  _Extensions { get { return _extensions; } }
     private int _hasBits0;
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -12742,6 +13054,7 @@ namespace Google.Protobuf.Reflection {
       jsonFormat_ = other.jsonFormat_;
       enforceNamingStyle_ = other.enforceNamingStyle_;
       defaultSymbolVisibility_ = other.defaultSymbolVisibility_;
+      enforceProtoLimits_ = other.enforceProtoLimits_;
       _unknownFields = pb::UnknownFieldSet.Clone(other._unknownFields);
       _extensions = pb::ExtensionSet.Clone(other._extensions);
     }
@@ -12968,6 +13281,33 @@ namespace Google.Protobuf.Reflection {
       _hasBits0 &= ~128;
     }
 
+    /// <summary>Field number for the "enforce_proto_limits" field.</summary>
+    public const int EnforceProtoLimitsFieldNumber = 9;
+    private readonly static global::Google.Protobuf.Reflection.FeatureSet.Types.ProtoLimitsFeature.Types.EnforceProtoLimits EnforceProtoLimitsDefaultValue = global::Google.Protobuf.Reflection.FeatureSet.Types.ProtoLimitsFeature.Types.EnforceProtoLimits.ProtoLimitsUnknown;
+
+    private global::Google.Protobuf.Reflection.FeatureSet.Types.ProtoLimitsFeature.Types.EnforceProtoLimits enforceProtoLimits_;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public global::Google.Protobuf.Reflection.FeatureSet.Types.ProtoLimitsFeature.Types.EnforceProtoLimits EnforceProtoLimits {
+      get { if ((_hasBits0 & 256) != 0) { return enforceProtoLimits_; } else { return EnforceProtoLimitsDefaultValue; } }
+      set {
+        _hasBits0 |= 256;
+        enforceProtoLimits_ = value;
+      }
+    }
+    /// <summary>Gets whether the "enforce_proto_limits" field is set</summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public bool HasEnforceProtoLimits {
+      get { return (_hasBits0 & 256) != 0; }
+    }
+    /// <summary>Clears the value of the "enforce_proto_limits" field</summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void ClearEnforceProtoLimits() {
+      _hasBits0 &= ~256;
+    }
+
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public override bool Equals(object other) {
@@ -12991,6 +13331,7 @@ namespace Google.Protobuf.Reflection {
       if (JsonFormat != other.JsonFormat) return false;
       if (EnforceNamingStyle != other.EnforceNamingStyle) return false;
       if (DefaultSymbolVisibility != other.DefaultSymbolVisibility) return false;
+      if (EnforceProtoLimits != other.EnforceProtoLimits) return false;
       if (!Equals(_extensions, other._extensions)) {
         return false;
       }
@@ -13009,6 +13350,7 @@ namespace Google.Protobuf.Reflection {
       if (HasJsonFormat) hash ^= JsonFormat.GetHashCode();
       if (HasEnforceNamingStyle) hash ^= EnforceNamingStyle.GetHashCode();
       if (HasDefaultSymbolVisibility) hash ^= DefaultSymbolVisibility.GetHashCode();
+      if (HasEnforceProtoLimits) hash ^= EnforceProtoLimits.GetHashCode();
       if (_extensions != null) {
         hash ^= _extensions.GetHashCode();
       }
@@ -13062,6 +13404,10 @@ namespace Google.Protobuf.Reflection {
         output.WriteRawTag(64);
         output.WriteEnum((int) DefaultSymbolVisibility);
       }
+      if (HasEnforceProtoLimits) {
+        output.WriteRawTag(72);
+        output.WriteEnum((int) EnforceProtoLimits);
+      }
       if (_extensions != null) {
         _extensions.WriteTo(output);
       }
@@ -13107,6 +13453,10 @@ namespace Google.Protobuf.Reflection {
         output.WriteRawTag(64);
         output.WriteEnum((int) DefaultSymbolVisibility);
       }
+      if (HasEnforceProtoLimits) {
+        output.WriteRawTag(72);
+        output.WriteEnum((int) EnforceProtoLimits);
+      }
       if (_extensions != null) {
         _extensions.WriteTo(ref output);
       }
@@ -13143,6 +13493,9 @@ namespace Google.Protobuf.Reflection {
       }
       if (HasDefaultSymbolVisibility) {
         size += 1 + pb::CodedOutputStream.ComputeEnumSize((int) DefaultSymbolVisibility);
+      }
+      if (HasEnforceProtoLimits) {
+        size += 1 + pb::CodedOutputStream.ComputeEnumSize((int) EnforceProtoLimits);
       }
       if (_extensions != null) {
         size += _extensions.CalculateSize();
@@ -13182,6 +13535,9 @@ namespace Google.Protobuf.Reflection {
       }
       if (other.HasDefaultSymbolVisibility) {
         DefaultSymbolVisibility = other.DefaultSymbolVisibility;
+      }
+      if (other.HasEnforceProtoLimits) {
+        EnforceProtoLimits = other.EnforceProtoLimits;
       }
       pb::ExtensionSet.MergeFrom(ref _extensions, other._extensions);
       _unknownFields = pb::UnknownFieldSet.MergeFrom(_unknownFields, other._unknownFields);
@@ -13237,6 +13593,10 @@ namespace Google.Protobuf.Reflection {
             DefaultSymbolVisibility = (global::Google.Protobuf.Reflection.FeatureSet.Types.VisibilityFeature.Types.DefaultSymbolVisibility) input.ReadEnum();
             break;
           }
+          case 72: {
+            EnforceProtoLimits = (global::Google.Protobuf.Reflection.FeatureSet.Types.ProtoLimitsFeature.Types.EnforceProtoLimits) input.ReadEnum();
+            break;
+          }
         }
       }
     #endif
@@ -13288,6 +13648,10 @@ namespace Google.Protobuf.Reflection {
           }
           case 64: {
             DefaultSymbolVisibility = (global::Google.Protobuf.Reflection.FeatureSet.Types.VisibilityFeature.Types.DefaultSymbolVisibility) input.ReadEnum();
+            break;
+          }
+          case 72: {
+            EnforceProtoLimits = (global::Google.Protobuf.Reflection.FeatureSet.Types.ProtoLimitsFeature.Types.EnforceProtoLimits) input.ReadEnum();
             break;
           }
         }
@@ -13532,24 +13896,221 @@ namespace Google.Protobuf.Reflection {
         public static partial class Types {
           public enum DefaultSymbolVisibility {
             [pbr::OriginalName("DEFAULT_SYMBOL_VISIBILITY_UNKNOWN")] Unknown = 0,
-            /// <summary>
-            /// Default pre-EDITION_2024, all UNSET visibility are export.
-            /// </summary>
+            /**
+             * <summary>
+             *  Default pre-EDITION_2024, all UNSET visibility are export.
+             * </summary>
+             */
             [pbr::OriginalName("EXPORT_ALL")] ExportAll = 1,
-            /// <summary>
-            /// All top-level symbols default to export, nested default to local.
-            /// </summary>
+            /**
+             * <summary>
+             *  All top-level symbols default to export, nested default to local.
+             * </summary>
+             */
             [pbr::OriginalName("EXPORT_TOP_LEVEL")] ExportTopLevel = 2,
-            /// <summary>
-            /// All symbols default to local.
-            /// </summary>
+            /**
+             * <summary>
+             *  All symbols default to local.
+             * </summary>
+             */
             [pbr::OriginalName("LOCAL_ALL")] LocalAll = 3,
-            /// <summary>
-            /// All symbols local by default. Nested types cannot be exported.
-            /// With special case caveat for message { enum {} reserved 1 to max; }
-            /// This is the recommended setting for new protos.
-            /// </summary>
+            /**
+             * <summary>
+             *  All symbols local by default. Nested types cannot be exported.
+             *  With special case caveat for message { enum {} reserved 1 to max; }
+             *  This is the recommended setting for new protos.
+             * </summary>
+             */
             [pbr::OriginalName("STRICT")] Strict = 4,
+          }
+
+        }
+        #endregion
+
+      }
+
+      [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
+      public sealed partial class ProtoLimitsFeature : pb::IMessage<ProtoLimitsFeature>
+      #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+          , pb::IBufferMessage
+      #endif
+      {
+        private static readonly pb::MessageParser<ProtoLimitsFeature> _parser = new pb::MessageParser<ProtoLimitsFeature>(() => new ProtoLimitsFeature());
+        private pb::UnknownFieldSet _unknownFields;
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+        [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+        public static pb::MessageParser<ProtoLimitsFeature> Parser { get { return _parser; } }
+
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+        [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+        public static pbr::MessageDescriptor Descriptor {
+          get { return global::Google.Protobuf.Reflection.FeatureSet.Descriptor.NestedTypes[1]; }
+        }
+
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+        [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+        pbr::MessageDescriptor pb::IMessage.Descriptor {
+          get { return Descriptor; }
+        }
+
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+        [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+        public ProtoLimitsFeature() {
+          OnConstruction();
+        }
+
+        partial void OnConstruction();
+
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+        [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+        public ProtoLimitsFeature(ProtoLimitsFeature other) : this() {
+          _unknownFields = pb::UnknownFieldSet.Clone(other._unknownFields);
+        }
+
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+        [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+        public ProtoLimitsFeature Clone() {
+          return new ProtoLimitsFeature(this);
+        }
+
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+        [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+        public override bool Equals(object other) {
+          return Equals(other as ProtoLimitsFeature);
+        }
+
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+        [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+        public bool Equals(ProtoLimitsFeature other) {
+          if (ReferenceEquals(other, null)) {
+            return false;
+          }
+          if (ReferenceEquals(other, this)) {
+            return true;
+          }
+          return Equals(_unknownFields, other._unknownFields);
+        }
+
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+        [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+        public override int GetHashCode() {
+          int hash = 1;
+          if (_unknownFields != null) {
+            hash ^= _unknownFields.GetHashCode();
+          }
+          return hash;
+        }
+
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+        [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+        public override string ToString() {
+          return pb::JsonFormatter.ToDiagnosticString(this);
+        }
+
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+        [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+        public void WriteTo(pb::CodedOutputStream output) {
+        #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+          output.WriteRawMessage(this);
+        #else
+          if (_unknownFields != null) {
+            _unknownFields.WriteTo(output);
+          }
+        #endif
+        }
+
+        #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+        [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+        void pb::IBufferMessage.InternalWriteTo(ref pb::WriteContext output) {
+          if (_unknownFields != null) {
+            _unknownFields.WriteTo(ref output);
+          }
+        }
+        #endif
+
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+        [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+        public int CalculateSize() {
+          int size = 0;
+          if (_unknownFields != null) {
+            size += _unknownFields.CalculateSize();
+          }
+          return size;
+        }
+
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+        [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+        public void MergeFrom(ProtoLimitsFeature other) {
+          if (other == null) {
+            return;
+          }
+          _unknownFields = pb::UnknownFieldSet.MergeFrom(_unknownFields, other._unknownFields);
+        }
+
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+        [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+        public void MergeFrom(pb::CodedInputStream input) {
+        #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+          input.ReadRawMessage(this);
+        #else
+          uint tag;
+          while ((tag = input.ReadTag()) != 0) {
+          if ((tag & 7) == 4) {
+            // Abort on any end group tag.
+            return;
+          }
+          switch(tag) {
+              default:
+                _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, input);
+                break;
+            }
+          }
+        #endif
+        }
+
+        #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+        [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+        void pb::IBufferMessage.InternalMergeFrom(ref pb::ParseContext input) {
+          uint tag;
+          while ((tag = input.ReadTag()) != 0) {
+          if ((tag & 7) == 4) {
+            // Abort on any end group tag.
+            return;
+          }
+          switch(tag) {
+              default:
+                _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, ref input);
+                break;
+            }
+          }
+        }
+        #endif
+
+        #region Nested types
+        /// <summary>Container for nested types declared in the ProtoLimitsFeature message type.</summary>
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+        [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+        public static partial class Types {
+          public enum EnforceProtoLimits {
+            [pbr::OriginalName("PROTO_LIMITS_UNKNOWN")] ProtoLimitsUnknown = 0,
+            /**
+             * <summary>
+             *  Default pre-EDITION_2026: there are no limit enforcement at the protoc
+             *  level. Practical limits still exist, but they will tend to fail while
+             *  compiling protoc-generated code, and these limits tend to be language
+             *  or toolchain specific.
+             * </summary>
+             */
+            [pbr::OriginalName("LEGACY_NO_EXPLICIT_LIMITS")] LegacyNoExplicitLimits = 1,
+            /**
+             * <summary>
+             *  A set of limits enforced by Edition 2026 by default. For a detailed
+             *  list of all the limits please consult the Edition 2026 documentation.
+             * </summary>
+             */
+            [pbr::OriginalName("PROTO_LIMITS2026")] ProtoLimits2026 = 2,
           }
 
         }
@@ -13562,12 +14123,14 @@ namespace Google.Protobuf.Reflection {
 
   }
 
-  /// <summary>
-  /// A compiled specification for the defaults of a set of features.  These
-  /// messages are generated from FeatureSet extensions and can be used to seed
-  /// feature resolution. The resolution with this object becomes a simple search
-  /// for the closest matching edition, followed by proto merges.
-  /// </summary>
+  /**
+   * <summary>
+   *  A compiled specification for the defaults of a set of features.  These
+   *  messages are generated from FeatureSet extensions and can be used to seed
+   *  feature resolution. The resolution with this object becomes a simple search
+   *  for the closest matching edition, followed by proto merges.
+   * </summary>
+   */
   [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
   public sealed partial class FeatureSetDefaults : pb::IMessage<FeatureSetDefaults>
   #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
@@ -13633,10 +14196,12 @@ namespace Google.Protobuf.Reflection {
     private readonly static global::Google.Protobuf.Reflection.Edition MinimumEditionDefaultValue = global::Google.Protobuf.Reflection.Edition.Unknown;
 
     private global::Google.Protobuf.Reflection.Edition minimumEdition_;
-    /// <summary>
-    /// The minimum supported edition (inclusive) when this was constructed.
-    /// Editions before this will not have defaults.
-    /// </summary>
+    /**
+     * <summary>
+     *  The minimum supported edition (inclusive) when this was constructed.
+     *  Editions before this will not have defaults.
+     * </summary>
+     */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public global::Google.Protobuf.Reflection.Edition MinimumEdition {
@@ -13664,10 +14229,12 @@ namespace Google.Protobuf.Reflection {
     private readonly static global::Google.Protobuf.Reflection.Edition MaximumEditionDefaultValue = global::Google.Protobuf.Reflection.Edition.Unknown;
 
     private global::Google.Protobuf.Reflection.Edition maximumEdition_;
-    /// <summary>
-    /// The maximum known edition (inclusive) when this was constructed. Editions
-    /// after this will not have reliable defaults.
-    /// </summary>
+    /**
+     * <summary>
+     *  The maximum known edition (inclusive) when this was constructed. Editions
+     *  after this will not have reliable defaults.
+     * </summary>
+     */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public global::Google.Protobuf.Reflection.Edition MaximumEdition {
@@ -13872,12 +14439,14 @@ namespace Google.Protobuf.Reflection {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static partial class Types {
-      /// <summary>
-      /// A map from every known edition with a unique set of defaults to its
-      /// defaults. Not all editions may be contained here.  For a given edition,
-      /// the defaults at the closest matching edition ordered at or before it should
-      /// be used.  This field must be in strict ascending order by edition.
-      /// </summary>
+      /**
+       * <summary>
+       *  A map from every known edition with a unique set of defaults to its
+       *  defaults. Not all editions may be contained here.  For a given edition,
+       *  the defaults at the closest matching edition ordered at or before it should
+       *  be used.  This field must be in strict ascending order by edition.
+       * </summary>
+       */
       [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
       public sealed partial class FeatureSetEditionDefault : pb::IMessage<FeatureSetEditionDefault>
       #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
@@ -13957,9 +14526,11 @@ namespace Google.Protobuf.Reflection {
         /// <summary>Field number for the "overridable_features" field.</summary>
         public const int OverridableFeaturesFieldNumber = 4;
         private global::Google.Protobuf.Reflection.FeatureSet overridableFeatures_;
-        /// <summary>
-        /// Defaults of features that can be overridden in this edition.
-        /// </summary>
+        /**
+         * <summary>
+         *  Defaults of features that can be overridden in this edition.
+         * </summary>
+         */
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
         [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
         public global::Google.Protobuf.Reflection.FeatureSet OverridableFeatures {
@@ -13972,9 +14543,11 @@ namespace Google.Protobuf.Reflection {
         /// <summary>Field number for the "fixed_features" field.</summary>
         public const int FixedFeaturesFieldNumber = 5;
         private global::Google.Protobuf.Reflection.FeatureSet fixedFeatures_;
-        /// <summary>
-        /// Defaults of features that can't be overridden in this edition.
-        /// </summary>
+        /**
+         * <summary>
+         *  Defaults of features that can't be overridden in this edition.
+         * </summary>
+         */
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
         [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
         public global::Google.Protobuf.Reflection.FeatureSet FixedFeatures {
@@ -14196,10 +14769,12 @@ namespace Google.Protobuf.Reflection {
 
   }
 
-  /// <summary>
-  /// Encapsulates information about the original source file from which a
-  /// FileDescriptorProto was generated.
-  /// </summary>
+  /**
+   * <summary>
+   *  Encapsulates information about the original source file from which a
+   *  FileDescriptorProto was generated.
+   * </summary>
+   */
   [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
   public sealed partial class SourceCodeInfo : pb::IExtendableMessage<SourceCodeInfo>
   #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
@@ -14209,7 +14784,7 @@ namespace Google.Protobuf.Reflection {
     private static readonly pb::MessageParser<SourceCodeInfo> _parser = new pb::MessageParser<SourceCodeInfo>(() => new SourceCodeInfo());
     private pb::UnknownFieldSet _unknownFields;
     internal pb::ExtensionSet<SourceCodeInfo> _extensions;
-    private pb::ExtensionSet<SourceCodeInfo> _Extensions { get { return _extensions; } }
+    private pb::ExtensionSet<SourceCodeInfo>  _Extensions { get { return _extensions; } }
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pb::MessageParser<SourceCodeInfo> Parser { get { return _parser; } }
@@ -14253,51 +14828,53 @@ namespace Google.Protobuf.Reflection {
     private static readonly pb::FieldCodec<global::Google.Protobuf.Reflection.SourceCodeInfo.Types.Location> _repeated_location_codec
         = pb::FieldCodec.ForMessage(10, global::Google.Protobuf.Reflection.SourceCodeInfo.Types.Location.Parser);
     private readonly pbc::RepeatedField<global::Google.Protobuf.Reflection.SourceCodeInfo.Types.Location> location_ = new pbc::RepeatedField<global::Google.Protobuf.Reflection.SourceCodeInfo.Types.Location>();
-    /// <summary>
-    /// A Location identifies a piece of source code in a .proto file which
-    /// corresponds to a particular definition.  This information is intended
-    /// to be useful to IDEs, code indexers, documentation generators, and similar
-    /// tools.
-    ///
-    /// For example, say we have a file like:
-    ///   message Foo {
-    ///     optional string foo = 1;
-    ///   }
-    /// Let's look at just the field definition:
-    ///   optional string foo = 1;
-    ///   ^       ^^     ^^  ^  ^^^
-    ///   a       bc     de  f  ghi
-    /// We have the following locations:
-    ///   span   path               represents
-    ///   [a,i)  [ 4, 0, 2, 0 ]     The whole field definition.
-    ///   [a,b)  [ 4, 0, 2, 0, 4 ]  The label (optional).
-    ///   [c,d)  [ 4, 0, 2, 0, 5 ]  The type (string).
-    ///   [e,f)  [ 4, 0, 2, 0, 1 ]  The name (foo).
-    ///   [g,h)  [ 4, 0, 2, 0, 3 ]  The number (1).
-    ///
-    /// Notes:
-    /// - A location may refer to a repeated field itself (i.e. not to any
-    ///   particular index within it).  This is used whenever a set of elements are
-    ///   logically enclosed in a single code segment.  For example, an entire
-    ///   extend block (possibly containing multiple extension definitions) will
-    ///   have an outer location whose path refers to the "extensions" repeated
-    ///   field without an index.
-    /// - Multiple locations may have the same path.  This happens when a single
-    ///   logical declaration is spread out across multiple places.  The most
-    ///   obvious example is the "extend" block again -- there may be multiple
-    ///   extend blocks in the same scope, each of which will have the same path.
-    /// - A location's span is not always a subset of its parent's span.  For
-    ///   example, the "extendee" of an extension declaration appears at the
-    ///   beginning of the "extend" block and is shared by all extensions within
-    ///   the block.
-    /// - Just because a location's span is a subset of some other location's span
-    ///   does not mean that it is a descendant.  For example, a "group" defines
-    ///   both a type and a field in a single declaration.  Thus, the locations
-    ///   corresponding to the type and field and their components will overlap.
-    /// - Code which tries to interpret locations should probably be designed to
-    ///   ignore those that it doesn't understand, as more types of locations could
-    ///   be recorded in the future.
-    /// </summary>
+    /**
+     * <summary>
+     *  A Location identifies a piece of source code in a .proto file which
+     *  corresponds to a particular definition.  This information is intended
+     *  to be useful to IDEs, code indexers, documentation generators, and similar
+     *  tools.
+     * 
+     *  For example, say we have a file like:
+     *    message Foo {
+     *      optional string foo = 1;
+     *    }
+     *  Let's look at just the field definition:
+     *    optional string foo = 1;
+     *    ^       ^^     ^^  ^  ^^^
+     *    a       bc     de  f  ghi
+     *  We have the following locations:
+     *    span   path               represents
+     *    [a,i)  [ 4, 0, 2, 0 ]     The whole field definition.
+     *    [a,b)  [ 4, 0, 2, 0, 4 ]  The label (optional).
+     *    [c,d)  [ 4, 0, 2, 0, 5 ]  The type (string).
+     *    [e,f)  [ 4, 0, 2, 0, 1 ]  The name (foo).
+     *    [g,h)  [ 4, 0, 2, 0, 3 ]  The number (1).
+     * 
+     *  Notes:
+     *  - A location may refer to a repeated field itself (i.e. not to any
+     *    particular index within it).  This is used whenever a set of elements are
+     *    logically enclosed in a single code segment.  For example, an entire
+     *    extend block (possibly containing multiple extension definitions) will
+     *    have an outer location whose path refers to the "extensions" repeated
+     *    field without an index.
+     *  - Multiple locations may have the same path.  This happens when a single
+     *    logical declaration is spread out across multiple places.  The most
+     *    obvious example is the "extend" block again -- there may be multiple
+     *    extend blocks in the same scope, each of which will have the same path.
+     *  - A location's span is not always a subset of its parent's span.  For
+     *    example, the "extendee" of an extension declaration appears at the
+     *    beginning of the "extend" block and is shared by all extensions within
+     *    the block.
+     *  - Just because a location's span is a subset of some other location's span
+     *    does not mean that it is a descendant.  For example, a "group" defines
+     *    both a type and a field in a single declaration.  Thus, the locations
+     *    corresponding to the type and field and their components will overlap.
+     *  - Code which tries to interpret locations should probably be designed to
+     *    ignore those that it doesn't understand, as more types of locations could
+     *    be recorded in the future.
+     * </summary>
+     */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public pbc::RepeatedField<global::Google.Protobuf.Reflection.SourceCodeInfo.Types.Location> Location {
@@ -14534,31 +15111,76 @@ namespace Google.Protobuf.Reflection {
         private static readonly pb::FieldCodec<int> _repeated_path_codec
             = pb::FieldCodec.ForInt32(10);
         private readonly pbc::RepeatedField<int> path_ = new pbc::RepeatedField<int>();
-        /// <summary>
-        /// Identifies which part of the FileDescriptorProto was defined at this
-        /// location.
-        ///
-        /// Each element is a field number or an index.  They form a path from
-        /// the root FileDescriptorProto to the place where the definition appears.
-        /// For example, this path:
-        ///   [ 4, 3, 2, 7, 1 ]
-        /// refers to:
-        ///   file.message_type(3)  // 4, 3
-        ///       .field(7)         // 2, 7
-        ///       .name()           // 1
-        /// This is because FileDescriptorProto.message_type has field number 4:
-        ///   repeated DescriptorProto message_type = 4;
-        /// and DescriptorProto.field has field number 2:
-        ///   repeated FieldDescriptorProto field = 2;
-        /// and FieldDescriptorProto.name has field number 1:
-        ///   optional string name = 1;
-        ///
-        /// Thus, the above path gives the location of a field name.  If we removed
-        /// the last element:
-        ///   [ 4, 3, 2, 7 ]
-        /// this path refers to the whole field declaration (from the beginning
-        /// of the label to the terminating semicolon).
-        /// </summary>
+        /**
+         * <summary>
+         *  Identifies which part of the FileDescriptorProto was defined at this
+         *  location.
+         * 
+         *  Each element is a field number or an index.  They form a path from
+         *  the root FileDescriptorProto to the place where the definition appears.
+         *  For example, this path:
+         *    [ 4, 3, 2, 7, 1 ]
+         *  refers to:
+         *    file.message_type(3)  // 4, 3
+         *        .field(7)         // 2, 7
+         *        .name()           // 1
+         *  This is because FileDescriptorProto.message_type has field number 4:
+         *    repeated DescriptorProto message_type = 4;
+         *  and DescriptorProto.field has field number 2:
+         *    repeated FieldDescriptorProto field = 2;
+         *  and FieldDescriptorProto.name has field number 1:
+         *    optional string name = 1;
+         * 
+         *  Thus, the above path gives the location of a field name.  If we removed
+         *  the last element:
+         *    [ 4, 3, 2, 7 ]
+         *  this path refers to the whole field declaration (from the beginning
+         *  of the label to the terminating semicolon).
+         * 
+         *  For options, the path refers to the interpreted option in the descriptor.
+         *  E.g., for a custom option `(my_opt) = "foo"` on a message using extension
+         *  number 10101, the path is:
+         *    [ 4, 3, 7, 10101 ]
+         *  refers to:
+         *    file.message_type(3)     // 4, 3
+         *        .options()           // 7
+         *        .my_opt()            // 10101
+         * 
+         *  Option parts, e.g. name and value are also appended using field numbers
+         *  from `UninterpretedOption`, which deviates from the actual
+         *  FileDescriptorProto path and uses negative values.
+         *  E.g., for `(my_opt) = "foo"` the name `(my_opt)` is:
+         *    [ 4, 3, 7, 10101, -2 ]
+         *  where -2 is negative of `UninterpretedOption.name`.
+         *  The value "foo" is:
+         *    [ 4, 3, 7, 10101, -7 ]
+         *  where -7 is the negative of `UninterpretedOption.string_value`.
+         * 
+         *  For complex options (e.g., "(my_opt) = {a: 100}"), the path
+         *  will include -UninterpretedOption.aggregate_value (field number -8) as a
+         *  marker for each level of nesting.
+         * 
+         *  For example, given:
+         *    option (my_opt) = {a: 100};
+         * 
+         *  The path for the `a` identifier would look like:
+         *    [ 4, 3, 7, 10101, -8, 1, -2 ]
+         * 
+         *  And for the value 100:
+         *    [ 4, 3, 7, 10101, -8, 1, -4 ]
+         * 
+         *  Where:
+         *    -8: UninterpretedOption.aggregate_value marker
+         *     1: The field number of "a" inside "my_opt"
+         *    -2: UninterpretedOption.name
+         *    -4: UninterpretedOption.positive_int_value
+         * 
+         *  We use negative values for UninterpretedOption due to keep it backward
+         *  compatible with pre-existing undocumented behavior where options using
+         *  dot-notation (e.g. `(my_opt).a = 100`) also produce a path like
+         *  [ 4, 3, 7, 10101, 1] that spans the entire option.
+         * </summary>
+         */
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
         [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
         public pbc::RepeatedField<int> Path {
@@ -14570,13 +15192,15 @@ namespace Google.Protobuf.Reflection {
         private static readonly pb::FieldCodec<int> _repeated_span_codec
             = pb::FieldCodec.ForInt32(18);
         private readonly pbc::RepeatedField<int> span_ = new pbc::RepeatedField<int>();
-        /// <summary>
-        /// Always has exactly three or four elements: start line, start column,
-        /// end line (optional, otherwise assumed same as start line), end column.
-        /// These are packed into a single field for efficiency.  Note that line
-        /// and column numbers are zero-based -- typically you will want to add
-        /// 1 to each before displaying to a user.
-        /// </summary>
+        /**
+         * <summary>
+         *  Always has exactly three or four elements: start line, start column,
+         *  end line (optional, otherwise assumed same as start line), end column.
+         *  These are packed into a single field for efficiency.  Note that line
+         *  and column numbers are zero-based -- typically you will want to add
+         *  1 to each before displaying to a user.
+         * </summary>
+         */
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
         [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
         public pbc::RepeatedField<int> Span {
@@ -14588,55 +15212,57 @@ namespace Google.Protobuf.Reflection {
         private readonly static string LeadingCommentsDefaultValue = "";
 
         private string leadingComments_;
-        /// <summary>
-        /// If this SourceCodeInfo represents a complete declaration, these are any
-        /// comments appearing before and after the declaration which appear to be
-        /// attached to the declaration.
-        ///
-        /// A series of line comments appearing on consecutive lines, with no other
-        /// tokens appearing on those lines, will be treated as a single comment.
-        ///
-        /// leading_detached_comments will keep paragraphs of comments that appear
-        /// before (but not connected to) the current element. Each paragraph,
-        /// separated by empty lines, will be one comment element in the repeated
-        /// field.
-        ///
-        /// Only the comment content is provided; comment markers (e.g. //) are
-        /// stripped out.  For block comments, leading whitespace and an asterisk
-        /// will be stripped from the beginning of each line other than the first.
-        /// Newlines are included in the output.
-        ///
-        /// Examples:
-        ///
-        ///   optional int32 foo = 1;  // Comment attached to foo.
-        ///   // Comment attached to bar.
-        ///   optional int32 bar = 2;
-        ///
-        ///   optional string baz = 3;
-        ///   // Comment attached to baz.
-        ///   // Another line attached to baz.
-        ///
-        ///   // Comment attached to moo.
-        ///   //
-        ///   // Another line attached to moo.
-        ///   optional double moo = 4;
-        ///
-        ///   // Detached comment for corge. This is not leading or trailing comments
-        ///   // to moo or corge because there are blank lines separating it from
-        ///   // both.
-        ///
-        ///   // Detached comment for corge paragraph 2.
-        ///
-        ///   optional string corge = 5;
-        ///   /* Block comment attached
-        ///    * to corge.  Leading asterisks
-        ///    * will be removed. */
-        ///   /* Block comment attached to
-        ///    * grault. */
-        ///   optional int32 grault = 6;
-        ///
-        ///   // ignored detached comments.
-        /// </summary>
+        /**
+         * <summary>
+         *  If this SourceCodeInfo represents a complete declaration, these are any
+         *  comments appearing before and after the declaration which appear to be
+         *  attached to the declaration.
+         * 
+         *  A series of line comments appearing on consecutive lines, with no other
+         *  tokens appearing on those lines, will be treated as a single comment.
+         * 
+         *  leading_detached_comments will keep paragraphs of comments that appear
+         *  before (but not connected to) the current element. Each paragraph,
+         *  separated by empty lines, will be one comment element in the repeated
+         *  field.
+         * 
+         *  Only the comment content is provided; comment markers (e.g. //) are
+         *  stripped out.  For block comments, leading whitespace and an asterisk
+         *  will be stripped from the beginning of each line other than the first.
+         *  Newlines are included in the output.
+         * 
+         *  Examples:
+         * 
+         *    optional int32 foo = 1;  // Comment attached to foo.
+         *    // Comment attached to bar.
+         *    optional int32 bar = 2;
+         * 
+         *    optional string baz = 3;
+         *    // Comment attached to baz.
+         *    // Another line attached to baz.
+         * 
+         *    // Comment attached to moo.
+         *    //
+         *    // Another line attached to moo.
+         *    optional double moo = 4;
+         * 
+         *    // Detached comment for corge. This is not leading or trailing comments
+         *    // to moo or corge because there are blank lines separating it from
+         *    // both.
+         * 
+         *    // Detached comment for corge paragraph 2.
+         * 
+         *    optional string corge = 5;
+         *    /&#42; Block comment attached
+         *     * to corge.  Leading asterisks
+         *     * will be removed. *&#47;
+         *    /&#42; Block comment attached to
+         *     * grault. *&#47;
+         *    optional int32 grault = 6;
+         * 
+         *    // ignored detached comments.
+         * </summary>
+         */
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
         [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
         public string LeadingComments {
@@ -14911,11 +15537,13 @@ namespace Google.Protobuf.Reflection {
 
   }
 
-  /// <summary>
-  /// Describes the relationship between generated code and its original source
-  /// file. A GeneratedCodeInfo message is associated with only one generated
-  /// source file, but may contain references to different source .proto files.
-  /// </summary>
+  /**
+   * <summary>
+   *  Describes the relationship between generated code and its original source
+   *  file. A GeneratedCodeInfo message is associated with only one generated
+   *  source file, but may contain references to different source .proto files.
+   * </summary>
+   */
   [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
   public sealed partial class GeneratedCodeInfo : pb::IMessage<GeneratedCodeInfo>
   #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
@@ -14966,10 +15594,12 @@ namespace Google.Protobuf.Reflection {
     private static readonly pb::FieldCodec<global::Google.Protobuf.Reflection.GeneratedCodeInfo.Types.Annotation> _repeated_annotation_codec
         = pb::FieldCodec.ForMessage(10, global::Google.Protobuf.Reflection.GeneratedCodeInfo.Types.Annotation.Parser);
     private readonly pbc::RepeatedField<global::Google.Protobuf.Reflection.GeneratedCodeInfo.Types.Annotation> annotation_ = new pbc::RepeatedField<global::Google.Protobuf.Reflection.GeneratedCodeInfo.Types.Annotation>();
-    /// <summary>
-    /// An Annotation connects some span of text in generated code to an element
-    /// of its generating .proto file.
-    /// </summary>
+    /**
+     * <summary>
+     *  An Annotation connects some span of text in generated code to an element
+     *  of its generating .proto file.
+     * </summary>
+     */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public pbc::RepeatedField<global::Google.Protobuf.Reflection.GeneratedCodeInfo.Types.Annotation> Annotation {
@@ -15166,10 +15796,12 @@ namespace Google.Protobuf.Reflection {
         private static readonly pb::FieldCodec<int> _repeated_path_codec
             = pb::FieldCodec.ForInt32(10);
         private readonly pbc::RepeatedField<int> path_ = new pbc::RepeatedField<int>();
-        /// <summary>
-        /// Identifies the element in the original source .proto file. This field
-        /// is formatted the same as SourceCodeInfo.Location.path.
-        /// </summary>
+        /**
+         * <summary>
+         *  Identifies the element in the original source .proto file. This field
+         *  is formatted the same as SourceCodeInfo.Location.path.
+         * </summary>
+         */
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
         [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
         public pbc::RepeatedField<int> Path {
@@ -15181,9 +15813,11 @@ namespace Google.Protobuf.Reflection {
         private readonly static string SourceFileDefaultValue = "";
 
         private string sourceFile_;
-        /// <summary>
-        /// Identifies the filesystem path to the original source .proto.
-        /// </summary>
+        /**
+         * <summary>
+         *  Identifies the filesystem path to the original source .proto.
+         * </summary>
+         */
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
         [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
         public string SourceFile {
@@ -15210,10 +15844,12 @@ namespace Google.Protobuf.Reflection {
         private readonly static int BeginDefaultValue = 0;
 
         private int begin_;
-        /// <summary>
-        /// Identifies the starting offset in bytes in the generated code
-        /// that relates to the identified object.
-        /// </summary>
+        /**
+         * <summary>
+         *  Identifies the starting offset in bytes in the generated code
+         *  that relates to the identified object.
+         * </summary>
+         */
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
         [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
         public int Begin {
@@ -15241,11 +15877,13 @@ namespace Google.Protobuf.Reflection {
         private readonly static int EndDefaultValue = 0;
 
         private int end_;
-        /// <summary>
-        /// Identifies the ending offset in bytes in the generated code that
-        /// relates to the identified object. The end offset should be one past
-        /// the last relevant byte (so the length of the text = end - begin).
-        /// </summary>
+        /**
+         * <summary>
+         *  Identifies the ending offset in bytes in the generated code that
+         *  relates to the identified object. The end offset should be one past
+         *  the last relevant byte (so the length of the text = end - begin).
+         * </summary>
+         */
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
         [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
         public int End {
@@ -15527,22 +16165,30 @@ namespace Google.Protobuf.Reflection {
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
         [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
         public static partial class Types {
-          /// <summary>
-          /// Represents the identified object's effect on the element in the original
-          /// .proto file.
-          /// </summary>
+          /**
+           * <summary>
+           *  Represents the identified object's effect on the element in the original
+           *  .proto file.
+           * </summary>
+           */
           public enum Semantic {
-            /// <summary>
-            /// There is no effect or the effect is indescribable.
-            /// </summary>
+            /**
+             * <summary>
+             *  There is no effect or the effect is indescribable.
+             * </summary>
+             */
             [pbr::OriginalName("NONE")] None = 0,
-            /// <summary>
-            /// The element is set or otherwise mutated.
-            /// </summary>
+            /**
+             * <summary>
+             *  The element is set or otherwise mutated.
+             * </summary>
+             */
             [pbr::OriginalName("SET")] Set = 1,
-            /// <summary>
-            /// An alias to the element is returned.
-            /// </summary>
+            /**
+             * <summary>
+             *  An alias to the element is returned.
+             * </summary>
+             */
             [pbr::OriginalName("ALIAS")] Alias = 2,
           }
 
