@@ -10,15 +10,27 @@
 namespace google {
 namespace protobuf {
 
-template <typename ElementType>
+template <typename T>
 class RepeatedFieldProxy;
 
 namespace internal {
 
+template <typename ElementType, bool kOrProxy>
+class MutableRepeatedFieldProxyImpl;
+
+template <typename ElementType, bool kOrProxy>
+class RepeatedFieldProxyInternalPrivateAccessHelper;
+
 template <typename ElementType>
 class RepeatedFieldProxyIteratorInternalPrivateAccessHelper;
 
-template <typename ElementType, bool kReverse>
+// kOrProxy is a phony parameter just to force `RepeatedFieldProxy` and
+// `RepeatedFieldOrProxy` to have different iterator types. When the backing
+// representation of `RepeatedFieldProxy` changes, we will need these iterators
+// to have different types. By making the type different now, it makes writing
+// code that mixes iterators from `RepeatedFieldProxy` and
+// `RepeatedFieldOrProxy` impossible.
+template <typename ElementType, bool kReverse, bool kOrProxy>
 class RepeatedFieldProxyIteratorImpl {
   // An alias for self.
   using iterator = RepeatedFieldProxyIteratorImpl;
@@ -44,6 +56,11 @@ class RepeatedFieldProxyIteratorImpl {
  private:
   static constexpr bool kReturnByValue = !std::is_reference_v<reference>;
 
+  struct ArrowProxy {
+    value_type view;
+    const value_type* operator->() const { return &view; }
+  };
+
  public:
   // When returning elements by value, this iterator does not satisfy the
   // pre-C++20 requirement that "If i and j are both dereferenceable, then i ==
@@ -58,36 +75,31 @@ class RepeatedFieldProxyIteratorImpl {
   // value-returning and reference-returning iterators.
   using iterator_concept = std::random_access_iterator_tag;
 
- private:
-  struct ArrowProxy {
-    value_type view;
-    const value_type* operator->() const { return &view; }
-  };
-
- public:
   explicit RepeatedFieldProxyIteratorImpl(InternalIterator it) : it_(it) {}
 
   template <typename E = ElementType,
             typename = std::enable_if_t<std::is_const_v<E>>>
   // NOLINTNEXTLINE(google-explicit-constructor)
   RepeatedFieldProxyIteratorImpl(
-      const RepeatedFieldProxyIteratorImpl<std::remove_const_t<E>, kReverse>&
-          other)
+      const RepeatedFieldProxyIteratorImpl<std::remove_const_t<E>, kReverse,
+                                           kOrProxy>& other)
       : it_(other.it_) {}
 
   // Allow explicit conversion from forward to reverse iterators.
   template <bool R = kReverse, typename = std::enable_if_t<R>>
   explicit RepeatedFieldProxyIteratorImpl(
-      RepeatedFieldProxyIteratorImpl<ElementType, !R> other)
+      RepeatedFieldProxyIteratorImpl<ElementType, !R, kOrProxy> other)
       : it_(std::make_reverse_iterator(other.it_)) {}
 
-  [[nodiscard]] reference operator*() const { return *it_; }
+  [[nodiscard]] reference operator*() const {
+    return static_cast<reference>(*it_);
+  }
   [[nodiscard]] auto operator->() const {
     if constexpr (kReturnByValue) {
       // Since operator-> needs to return a pointer-like object, we return a
       // struct that holds a copy of the element value, with an overloaded
       // operator-> returning a pointer to this object.
-      return ArrowProxy{*it_};
+      return ArrowProxy{static_cast<value_type>(*it_)};
     } else {
       return &(operator*());
     }
@@ -145,17 +157,20 @@ class RepeatedFieldProxyIteratorImpl {
     return it;
   }
 
-  [[nodiscard]] reference operator[](difference_type d) const { return it_[d]; }
+  [[nodiscard]] reference operator[](difference_type d) const {
+    return static_cast<reference>(it_[d]);
+  }
 
   friend difference_type operator-(iterator it1, iterator it2) {
     return it1.it_ - it2.it_;
   }
 
  private:
-  template <typename, bool>
+  template <typename, bool, bool>
   friend class RepeatedFieldProxyIteratorImpl;
   friend RepeatedFieldProxyIteratorInternalPrivateAccessHelper<ElementType>;
-  friend RepeatedFieldProxy<std::remove_const_t<ElementType>>;
+  friend MutableRepeatedFieldProxyImpl<std::remove_const_t<ElementType>,
+                                       kOrProxy>;
 
   // Allow explicit conversion to the internal iterator.
   explicit operator InternalIterator() const { return it_; }
@@ -168,26 +183,91 @@ class RepeatedFieldProxyIteratorInternalPrivateAccessHelper {
   using Traits = RepeatedFieldTraits<std::remove_const_t<ElementType>>;
 
  public:
-  template <bool kReverse>
-  static typename Traits::type::iterator iterator(
-      const RepeatedFieldProxyIteratorImpl<ElementType, kReverse>& it) {
+  template <bool kReverse, bool kOrProxy>
+  static auto iterator(
+      const RepeatedFieldProxyIteratorImpl<ElementType, kReverse, kOrProxy>&
+          it) {
     return it.it_;
   }
 };
 
-template <typename ElementType>
-using RepeatedFieldProxyIterator =
-    RepeatedFieldProxyIteratorImpl<ElementType, /*kReverse=*/false>;
-template <typename ElementType>
-using RepeatedFieldProxyReverseIterator =
-    RepeatedFieldProxyIteratorImpl<ElementType, /*kReverse=*/true>;
+template <typename ElementType, bool kOrProxy>
+class RepeatedFieldProxyBackInsertIteratorImpl {
+  using Proxy = MutableRepeatedFieldProxyImpl<ElementType, kOrProxy>;
+
+ public:
+  using iterator_category = std::output_iterator_tag;
+  using value_type = std::remove_const_t<ElementType>;
+  using pointer = void;
+  using reference = void;
+  using difference_type = std::ptrdiff_t;
+
+  explicit RepeatedFieldProxyBackInsertIteratorImpl(Proxy proxy)
+      : proxy_(proxy) {}
+
+  RepeatedFieldProxyBackInsertIteratorImpl(
+      const RepeatedFieldProxyBackInsertIteratorImpl&) = default;
+  RepeatedFieldProxyBackInsertIteratorImpl(
+      RepeatedFieldProxyBackInsertIteratorImpl&&) = default;
+
+  // Since operator= is deleted for mutable proxies, we have to manually copy
+  // the iterator.
+  RepeatedFieldProxyBackInsertIteratorImpl& operator=(
+      const RepeatedFieldProxyBackInsertIteratorImpl& other) {
+    RepeatedFieldProxyInternalPrivateAccessHelper<
+        ElementType, kOrProxy>::rebind(proxy_, other.proxy_);
+    return *this;
+  }
+  RepeatedFieldProxyBackInsertIteratorImpl& operator=(
+      RepeatedFieldProxyBackInsertIteratorImpl&& other) {
+    RepeatedFieldProxyInternalPrivateAccessHelper<
+        ElementType, kOrProxy>::rebind(proxy_, other.proxy_);
+    return *this;
+  }
+
+  template <typename T = ElementType,
+            typename = std::enable_if_t<RepeatedElementTypeIsPrimitive<T>>>
+  RepeatedFieldProxyBackInsertIteratorImpl& operator=(ElementType value) {
+    proxy_.push_back(value);
+    return *this;
+  }
+
+  template <typename T = ElementType,
+            typename = std::enable_if_t<RepeatedElementTypeIsMessage<T>>>
+  RepeatedFieldProxyBackInsertIteratorImpl& operator=(
+      const ElementType& value) {
+    proxy_.push_back(value);
+    return *this;
+  }
+  template <typename T = ElementType,
+            typename = std::enable_if_t<RepeatedElementTypeIsMessage<T>>>
+  RepeatedFieldProxyBackInsertIteratorImpl& operator=(ElementType&& value) {
+    proxy_.push_back(std::move(value));
+    return *this;
+  }
+
+  template <typename U, typename T = ElementType,
+            typename = std::enable_if_t<RepeatedElementTypeIsString<T>>>
+  RepeatedFieldProxyBackInsertIteratorImpl& operator=(U&& value) {
+    proxy_.push_back(std::forward<U>(value));
+    return *this;
+  }
+
+  RepeatedFieldProxyBackInsertIteratorImpl& operator*() { return *this; }
+  RepeatedFieldProxyBackInsertIteratorImpl& operator++() { return *this; }
+  RepeatedFieldProxyBackInsertIteratorImpl& operator++(int) { return *this; }
+
+ private:
+  Proxy proxy_;
+};
 
 }  // namespace internal
 
 // Like C++20's std::sort, for RepeatedFieldProxy.
-template <int&..., typename T, typename Compare>
-void sort(internal::RepeatedFieldProxyIterator<T> begin,
-          internal::RepeatedFieldProxyIterator<T> end, Compare cmp) {
+template <int&..., typename T, bool kReverse, bool kOrProxy, typename Compare>
+void sort(internal::RepeatedFieldProxyIteratorImpl<T, kReverse, kOrProxy> begin,
+          internal::RepeatedFieldProxyIteratorImpl<T, kReverse, kOrProxy> end,
+          Compare cmp) {
   auto begin_it =
       internal::RepeatedFieldProxyIteratorInternalPrivateAccessHelper<
           T>::iterator(begin);
@@ -196,9 +276,9 @@ void sort(internal::RepeatedFieldProxyIterator<T> begin,
   google::protobuf::sort(begin_it, end_it, cmp);
 }
 // Like C++20's std::sort, for RepeatedFieldProxy, with default comparison.
-template <int&..., typename T>
-void sort(internal::RepeatedFieldProxyIterator<T> begin,
-          internal::RepeatedFieldProxyIterator<T> end) {
+template <int&..., typename T, bool kReverse, bool kOrProxy>
+void sort(internal::RepeatedFieldProxyIteratorImpl<T, kReverse, kOrProxy> begin,
+          internal::RepeatedFieldProxyIteratorImpl<T, kReverse, kOrProxy> end) {
   auto begin_it =
       internal::RepeatedFieldProxyIteratorInternalPrivateAccessHelper<
           T>::iterator(begin);
@@ -207,9 +287,11 @@ void sort(internal::RepeatedFieldProxyIterator<T> begin,
   google::protobuf::sort(begin_it, end_it);
 }
 // Like C++20's std::stable_sort, for RepeatedFieldProxy.
-template <int&..., typename T, typename Compare>
-void stable_sort(internal::RepeatedFieldProxyIterator<T> begin,
-                 internal::RepeatedFieldProxyIterator<T> end, Compare cmp) {
+template <int&..., typename T, bool kReverse, bool kOrProxy, typename Compare>
+void stable_sort(
+    internal::RepeatedFieldProxyIteratorImpl<T, kReverse, kOrProxy> begin,
+    internal::RepeatedFieldProxyIteratorImpl<T, kReverse, kOrProxy> end,
+    Compare cmp) {
   auto begin_it =
       internal::RepeatedFieldProxyIteratorInternalPrivateAccessHelper<
           T>::iterator(begin);
@@ -219,9 +301,10 @@ void stable_sort(internal::RepeatedFieldProxyIterator<T> begin,
 }
 // Like C++20's std::stable_sort, for RepeatedFieldProxy, with default
 // comparison.
-template <int&..., typename T>
-void stable_sort(internal::RepeatedFieldProxyIterator<T> begin,
-                 internal::RepeatedFieldProxyIterator<T> end) {
+template <int&..., typename T, bool kReverse, bool kOrProxy>
+void stable_sort(
+    internal::RepeatedFieldProxyIteratorImpl<T, kReverse, kOrProxy> begin,
+    internal::RepeatedFieldProxyIteratorImpl<T, kReverse, kOrProxy> end) {
   auto begin_it =
       internal::RepeatedFieldProxyIteratorInternalPrivateAccessHelper<
           T>::iterator(begin);

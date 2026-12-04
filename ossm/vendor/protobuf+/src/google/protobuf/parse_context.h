@@ -34,9 +34,11 @@
 #include "google/protobuf/io/coded_stream.h"
 #include "google/protobuf/io/zero_copy_stream.h"
 #include "google/protobuf/message_lite.h"
+#include "google/protobuf/message_traits.h"
 #include "google/protobuf/metadata_lite.h"
 #include "google/protobuf/micro_string.h"
 #include "google/protobuf/port.h"
+#include "google/protobuf/private_access.h"
 #include "google/protobuf/repeated_field.h"
 #include "google/protobuf/repeated_ptr_field.h"
 #include "google/protobuf/wire_format_lite.h"
@@ -173,20 +175,34 @@ class PROTOBUF_EXPORT EpsCopyInputStream {
     // This add is safe due to the invariant above, because
     // ptr - buffer_end_ <= kSlopBytes.
     limit += static_cast<int>(ptr - buffer_end_);
-    limit_end_ = buffer_end_ + (std::min)(0, limit);
+    if (ABSL_PREDICT_TRUE(limit <= 0)) {
+      limit_end_ = buffer_end_ + limit;
+    } else {
+      limit_end_ = buffer_end_;
+    }
     auto old_limit = limit_;
     limit_ = limit;
     return LimitToken(old_limit - limit);
   }
 
-  [[nodiscard]] bool PopLimit(LimitToken delta) {
+  // Takes the token by rvalue reference rather than by value. LimitToken uses
+  // ASan memory poisoning, and a by-value parameter can share a stack slot with
+  // the moved-from caller token; the move then poisons the slot the parameter
+  // occupies, and reading it here trips a use-after-poison. Binding directly to
+  // the caller's token avoids the extra copy and the shared-slot hazard.
+  [[nodiscard]] bool PopLimit(LimitToken&& delta) {
     // We must update the limit first before the early return. Otherwise, we can
     // end up with an invalid limit and it can lead to integer overflows.
-    limit_ = limit_ + std::move(delta).token();
+    int old_limit = limit_ + std::move(delta).token();
+    limit_ = old_limit;
     if (ABSL_PREDICT_FALSE(!EndedAtLimit())) return false;
     // TODO We could remove this line and hoist the code to
     // DoneFallback. Study the perf/bin-size effects.
-    limit_end_ = buffer_end_ + (std::min)(0, limit_);
+    if (ABSL_PREDICT_TRUE(old_limit <= 0)) {
+      limit_end_ = buffer_end_ + old_limit;
+    } else {
+      limit_end_ = buffer_end_;
+    }
     return true;
   }
 
@@ -223,13 +239,16 @@ class PROTOBUF_EXPORT EpsCopyInputStream {
   [[nodiscard]] const char* VerifyUTF8(const char* ptr, size_t size);
 
   [[nodiscard]] const char* ReadMicroString(const char* ptr, MicroString& str,
-                                            Arena* arena);
+                                            size_t inline_capacity,
+                                            const MessageLite& parent);
   [[nodiscard]] const char* ReadMicroStringWithSize(const char* ptr, int size,
                                                     MicroString& str,
-                                                    Arena* arena);
+                                                    size_t inline_capacity,
+                                                    const MessageLite& parent);
   [[nodiscard]] const char* ReadMicroStringFallback(const char* ptr, int size,
                                                     MicroString& str,
-                                                    Arena* arena);
+                                                    size_t inline_capacity,
+                                                    const MessageLite& parent);
 
   // Implemented in arenastring.cc
   [[nodiscard]] const char* ReadArenaString(const char* ptr, ArenaStringPtr* s,
@@ -262,8 +281,9 @@ class PROTOBUF_EXPORT EpsCopyInputStream {
                                               RepeatedField<T>* out);
 
   template <typename T>
-  [[nodiscard]] const char* ReadPackedFixed(const char* ptr, Arena* arena,
-                                            int size, RepeatedField<T>* out);
+  [[nodiscard]] const char* ReadPackedFixed(const MessageLite& parent,
+                                            const char* ptr, int size,
+                                            RepeatedField<T>* out);
   // Helpers for ReadPackedVarint and ReadPackedVarintWithField.
   template <typename Add>
   static const char* ReadPackedVarintArray(const char* ptr, const char* end,
@@ -667,7 +687,7 @@ class PROTOBUF_EXPORT EpsCopyInputStream {
 
 using LazyEagerVerifyFnType = const char* (*)(const char* ptr,
                                               ParseContext* ctx);
-using LazyEagerVerifyFnRef = std::remove_pointer<LazyEagerVerifyFnType>::type&;
+using LazyEagerVerifyFnRef = std::remove_pointer_t<LazyEagerVerifyFnType>&;
 
 // ParseContext holds all data that is global to the entire parse. Most
 // importantly it contains the input stream, but also recursion depth and also
@@ -686,20 +706,27 @@ class PROTOBUF_EXPORT ParseContext : public EpsCopyInputStream {
     *start = InitFrom(std::forward<T>(args)...);
   }
 
+  template <int kReduction>
   struct Spawn {};
-  static constexpr Spawn kSpawn = {};
+  static constexpr Spawn<0> kSpawn = {};
 
   // Creates a new context from a given "ctx" to inherit a few attributes to
   // emulate continued parsing. For example, recursion depth or descriptor pools
   // must be passed down to a new "spawned" context to maintain the same parse
   // context. Note that the spawned context always disables aliasing (different
   // input).
-  template <typename... T>
-  ParseContext(Spawn, const ParseContext& ctx, const char** start, T&&... args)
+  template <int kDepthReduction, typename... T>
+  ParseContext(Spawn<kDepthReduction>, const ParseContext& ctx,
+               const char** start, T&&... args)
       : EpsCopyInputStream(false),
-        depth_(ctx.depth_),
+        depth_(ctx.depth_ - kDepthReduction),
         data_(ctx.data_)
   {
+    if (kDepthReduction != 0 && depth_ < 0) {
+      // Fail right away.
+      *start = nullptr;
+      return;
+    }
     *start = InitFrom(std::forward<T>(args)...);
   }
 
@@ -790,9 +817,6 @@ class PROTOBUF_EXPORT ParseContext : public EpsCopyInputStream {
     if (ABSL_PREDICT_FALSE(!ConsumeEndGroup(tag))) return nullptr;
     return ptr;
   }
-  template <typename Func>
-  [[nodiscard]] PROTOBUF_ALWAYS_INLINE const char* ParseWithLengthInlined(
-      const char* ptr, uint32_t length, const Func& func);
 
  private:
   // Out-of-line routine to save space in ParseContext::ParseMessage<T>
@@ -825,7 +849,7 @@ class PROTOBUF_EXPORT ParseContext : public EpsCopyInputStream {
 };
 
 // Sink types for AdvancePtrMaybeFlush.
-struct WireFormatStringSink {
+struct PROTOBUF_EXPORT WireFormatStringSink {
   static constexpr bool kIsLazySink = false;
   explicit WireFormatStringSink(const char* ptr) : prev(ptr) {}
 
@@ -1365,9 +1389,14 @@ PROTOBUF_FUTURE_ADD_EARLY_NODISCARD
 inline uint32_t ReadSize(const char** pp) {
   auto p = *pp;
   uint32_t res = static_cast<uint8_t>(p[0]);
-  if (res < 128) {
+  if (ABSL_PREDICT_TRUE(res < 128)) {
     *pp = p + 1;
     return res;
+  }
+  uint32_t b1 = static_cast<uint8_t>(p[1]);
+  if (ABSL_PREDICT_TRUE(b1 < 128)) {
+    *pp = p + 2;
+    return (res & 0x7F) | (b1 << 7);
   }
   auto x = ReadSizeFallback(p, res);
   *pp = x.first;
@@ -1452,41 +1481,23 @@ inline const char* ParseContext::ReadSizeAndPushLimitAndDepthInlined(
   return ptr;
 }
 
-// Note that "length" is read outside of this function.
-template <typename Func>
-[[nodiscard]] PROTOBUF_ALWAYS_INLINE const char*
-ParseContext::ParseWithLengthInlined(const char* ptr, uint32_t length,
-                                     const Func& func) {
-  ABSL_DCHECK_NE(ptr, nullptr);
-  LimitToken old;
-  old = PushLimit(ptr, length);
-  --depth_;
-  auto old_depth = depth_;
-  PROTOBUF_ALWAYS_INLINE_CALL ptr = func(ptr);
-  if (ptr != nullptr) ABSL_DCHECK_EQ(old_depth, depth_);
-  depth_++;
-  if (!PopLimit(std::move(old))) return nullptr;
-  return ptr;
-}
-
-inline const char* EpsCopyInputStream::ReadMicroString(const char* ptr,
-                                                       MicroString& str,
-                                                       Arena* arena) {
+inline const char* EpsCopyInputStream::ReadMicroString(
+    const char* ptr, MicroString& str, size_t inline_capacity,
+    const MessageLite& parent) {
   int size = ReadSize(&ptr);
   if (!ptr) return nullptr;
 
-  return ReadMicroStringWithSize(ptr, size, str, arena);
+  return ReadMicroStringWithSize(ptr, size, str, inline_capacity, parent);
 }
 
-inline const char* EpsCopyInputStream::ReadMicroStringWithSize(const char* ptr,
-                                                               int size,
-                                                               MicroString& str,
-                                                               Arena* arena) {
+inline const char* EpsCopyInputStream::ReadMicroStringWithSize(
+    const char* ptr, int size, MicroString& str, size_t inline_capacity,
+    const MessageLite& parent) {
   if (size <= BytesAvailable(ptr)) {
-    str.Set(absl::string_view(ptr, size), arena);
+    str.Set(absl::string_view(ptr, size), parent, inline_capacity);
     return ptr + size;
   }
-  return ReadMicroStringFallback(ptr, size, str, arena);
+  return ReadMicroStringFallback(ptr, size, str, inline_capacity, parent);
 }
 
 template <typename Tag, typename T>
@@ -1514,16 +1525,16 @@ const char* EpsCopyInputStream::ReadRepeatedFixed(const char* ptr, Arena* arena,
   GOOGLE_PROTOBUF_ASSERT_RETURN(predicate, nullptr)
 
 template <typename T>
-const char* EpsCopyInputStream::ReadPackedFixed(const char* ptr, Arena* arena,
-                                                int size,
+const char* EpsCopyInputStream::ReadPackedFixed(const MessageLite& parent,
+                                                const char* ptr, int size,
                                                 RepeatedField<T>* out) {
-  ABSL_DCHECK_EQ(arena, out->GetArena());
+  ABSL_DCHECK_EQ(parent.GetArena(), out->GetArena());
   GOOGLE_PROTOBUF_PARSER_ASSERT(ptr);
   int nbytes = BytesAvailable(ptr);
   while (size > nbytes) {
     int num = nbytes / sizeof(T);
     int old_entries = out->size();
-    out->ReserveWithArena(arena, old_entries + num);
+    out->ReserveWithArena(&parent, old_entries + num);
     int block_size = num * sizeof(T);
     auto dst = out->AddNAlreadyReserved(num);
 #ifdef ABSL_IS_LITTLE_ENDIAN
@@ -1543,7 +1554,7 @@ const char* EpsCopyInputStream::ReadPackedFixed(const char* ptr, Arena* arena,
   int block_size = num * sizeof(T);
   if (num == 0) return size == block_size ? ptr : nullptr;
   int old_entries = out->size();
-  out->ReserveWithArena(arena, old_entries + num);
+  out->ReserveWithArena(&parent, old_entries + num);
   auto dst = out->AddNAlreadyReserved(num);
 #ifdef ABSL_IS_LITTLE_ENDIAN
   ABSL_CHECK(dst != nullptr) << out << "," << num;
@@ -1586,7 +1597,7 @@ const char* EpsCopyInputStream::ReadPackedVarintArrayWithField(
         if (VerifyBoolsAssumingLargeArray(ptr, end)) {
           // Each byte is 0 or 1.
           const int count = end - ptr;
-          out.ReserveWithArena(arena, out.size() + count);
+          out.ReserveWithArena(arena, internal::CheckedAdd(out.size(), count));
           T* x = out.AddNAlreadyReserved(count);
           // For T being bool, conv must be equivalent to a conversion to bool
           // (zigzag encoding is not applicable), so it can be skipped.
@@ -1599,7 +1610,7 @@ const char* EpsCopyInputStream::ReadPackedVarintArrayWithField(
     if (count == end - ptr) {
       // We have exactly one element per byte, so avoid the costly varint
       // parsing.
-      out.ReserveWithArena(arena, out.size() + count);
+      out.ReserveWithArena(arena, internal::CheckedAdd(out.size(), count));
       T* x = out.AddNAlreadyReserved(count);
       for (; ptr != end; ++ptr) {
         *x = conv(static_cast<uint8_t>(*ptr));
@@ -1610,7 +1621,7 @@ const char* EpsCopyInputStream::ReadPackedVarintArrayWithField(
       // we need to account for that.
       if (end[-1] & 0x80) count++;
       int old_size = out.size();
-      out.ReserveWithArena(arena, old_size + count);
+      out.ReserveWithArena(arena, internal::CheckedAdd(old_size, count));
       T* x = out.AddNAlreadyReserved(count);
       ptr = ReadPackedVarintArray(ptr, end, [&](uint64_t varint) {
         *x = conv(varint);
@@ -1799,71 +1810,67 @@ template <typename T>
 // corresponding field
 
 // These are packed varints
-[[nodiscard]] PROTOBUF_EXPORT const char* PackedInt32Parser(void* object,
-                                                            Arena* arena,
-                                                            const char* ptr,
-                                                            ParseContext* ctx);
-[[nodiscard]] PROTOBUF_EXPORT const char* PackedUInt32Parser(void* object,
-                                                             Arena* arena,
-                                                             const char* ptr,
-                                                             ParseContext* ctx);
-[[nodiscard]] PROTOBUF_EXPORT const char* PackedInt64Parser(void* object,
-                                                            Arena* arena,
-                                                            const char* ptr,
-                                                            ParseContext* ctx);
-[[nodiscard]] PROTOBUF_EXPORT const char* PackedUInt64Parser(void* object,
-                                                             Arena* arena,
-                                                             const char* ptr,
-                                                             ParseContext* ctx);
-[[nodiscard]] PROTOBUF_EXPORT const char* PackedSInt32Parser(void* object,
-                                                             Arena* arena,
-                                                             const char* ptr,
-                                                             ParseContext* ctx);
-[[nodiscard]] PROTOBUF_EXPORT const char* PackedSInt64Parser(void* object,
-                                                             Arena* arena,
-                                                             const char* ptr,
-                                                             ParseContext* ctx);
-[[nodiscard]] PROTOBUF_EXPORT const char* PackedEnumParser(void* object,
-                                                           Arena* arena,
-                                                           const char* ptr,
-                                                           ParseContext* ctx);
+[[nodiscard]] PROTOBUF_EXPORT const char* PackedInt32Parser(
+    const MessageLite& parent, void* object, const char* ptr,
+    ParseContext* ctx);
+[[nodiscard]] PROTOBUF_EXPORT const char* PackedUInt32Parser(
+    const MessageLite& parent, void* object, const char* ptr,
+    ParseContext* ctx);
+[[nodiscard]] PROTOBUF_EXPORT const char* PackedInt64Parser(
+    const MessageLite& parent, void* object, const char* ptr,
+    ParseContext* ctx);
+[[nodiscard]] PROTOBUF_EXPORT const char* PackedUInt64Parser(
+    const MessageLite& parent, void* object, const char* ptr,
+    ParseContext* ctx);
+[[nodiscard]] PROTOBUF_EXPORT const char* PackedSInt32Parser(
+    const MessageLite& parent, void* object, const char* ptr,
+    ParseContext* ctx);
+[[nodiscard]] PROTOBUF_EXPORT const char* PackedSInt64Parser(
+    const MessageLite& parent, void* object, const char* ptr,
+    ParseContext* ctx);
+[[nodiscard]] PROTOBUF_EXPORT const char* PackedEnumParser(
+    const MessageLite& parent, void* object, const char* ptr,
+    ParseContext* ctx);
 
 template <typename T, typename Validator>
-[[nodiscard]] const char* PackedEnumParserArg(void* object, const char* ptr,
+[[nodiscard]] const char* PackedEnumParserArg(MessageLite& parent, void* object,
+                                              const char* ptr,
                                               ParseContext* ctx,
                                               Validator validator,
-                                              InternalMetadata* metadata,
                                               int field_num) {
   return ctx->ReadPackedVarint(
-      ptr, [object, validator, metadata, field_num](int32_t val) {
+      ptr, [&parent, object, validator, field_num](int32_t val) {
         if (validator.IsValid(val)) {
           static_cast<RepeatedField<int>*>(object)->Add(val);
         } else {
-          WriteVarint(field_num, val, metadata->mutable_unknown_fields<T>());
+          WriteVarint(field_num, val,
+                      PrivateAccess::GetInternalMetadata(parent)
+                          .mutable_unknown_fields<T>());
         }
       });
 }
 
-[[nodiscard]] PROTOBUF_EXPORT const char* PackedBoolParser(void* object,
-                                                           Arena* arena,
-                                                           const char* ptr,
-                                                           ParseContext* ctx);
+[[nodiscard]] PROTOBUF_EXPORT const char* PackedBoolParser(
+    const MessageLite& parent, void* object, const char* ptr,
+    ParseContext* ctx);
 [[nodiscard]] PROTOBUF_EXPORT const char* PackedFixed32Parser(
-    void* object, Arena* arena, const char* ptr, ParseContext* ctx);
+    const MessageLite& parent, void* object, const char* ptr,
+    ParseContext* ctx);
 [[nodiscard]] PROTOBUF_EXPORT const char* PackedSFixed32Parser(
-    void* object, Arena* arena, const char* ptr, ParseContext* ctx);
+    const MessageLite& parent, void* object, const char* ptr,
+    ParseContext* ctx);
 [[nodiscard]] PROTOBUF_EXPORT const char* PackedFixed64Parser(
-    void* object, Arena* arena, const char* ptr, ParseContext* ctx);
+    const MessageLite& parent, void* object, const char* ptr,
+    ParseContext* ctx);
 [[nodiscard]] PROTOBUF_EXPORT const char* PackedSFixed64Parser(
-    void* object, Arena* arena, const char* ptr, ParseContext* ctx);
-[[nodiscard]] PROTOBUF_EXPORT const char* PackedFloatParser(void* object,
-                                                            Arena* arena,
-                                                            const char* ptr,
-                                                            ParseContext* ctx);
-[[nodiscard]] PROTOBUF_EXPORT const char* PackedDoubleParser(void* object,
-                                                             Arena* arena,
-                                                             const char* ptr,
-                                                             ParseContext* ctx);
+    const MessageLite& parent, void* object, const char* ptr,
+    ParseContext* ctx);
+[[nodiscard]] PROTOBUF_EXPORT const char* PackedFloatParser(
+    const MessageLite& parent, void* object, const char* ptr,
+    ParseContext* ctx);
+[[nodiscard]] PROTOBUF_EXPORT const char* PackedDoubleParser(
+    const MessageLite& parent, void* object, const char* ptr,
+    ParseContext* ctx);
 
 // This is the only recursive parser.
 [[nodiscard]] PROTOBUF_EXPORT const char* UnknownGroupLiteParse(

@@ -228,6 +228,12 @@ class PROTOC_EXPORT CommandLineInterface {
   bool EnforceProtocEditionsSupport(
       const std::vector<const FileDescriptor*>& parsed_files) const;
 
+  // Remaps each file in allowed_public_dependencies_ so that it is relative
+  // to one of the directories in proto_path_.  Returns false if an error
+  // occurred.
+  bool MakeAllowedPublicDependenciesBeProtoPathRelative(
+      DiskSourceTree* source_tree, DescriptorDatabase* fallback_database);
+
 
   // Return status for ParseArguments() and InterpretArgument().
   enum ParseArgumentStatus {
@@ -319,6 +325,10 @@ class PROTOC_EXPORT CommandLineInterface {
   bool WriteDescriptorSet(
       const std::vector<const FileDescriptor*>& parsed_files);
 
+  // Implements the --source_code_info_out option.
+  bool WriteSourceCodeInfoSet(
+      const std::vector<const FileDescriptor*>& parsed_files);
+
   // Implements the --edition_defaults_out option.
   bool WriteEditionDefaults(const DescriptorPool& pool);
 
@@ -360,6 +370,27 @@ class PROTOC_EXPORT CommandLineInterface {
       const TransitiveDependencyOptions& options =
           TransitiveDependencyOptions()) const;
 
+  // Like GetTransitiveDependencies, but only includes option dependencies.
+  // Option dependencies are only needed for files that are parsed by the protoc
+  // compiler.
+  void GetTransitiveOptionDependencies(
+      const FileDescriptor* file,
+      absl::flat_hash_set<const FileDescriptor*>* already_seen,
+      RepeatedPtrField<FileDescriptorProto>* output,
+      const TransitiveDependencyOptions& options =
+          TransitiveDependencyOptions()) const;
+
+  // Computes the set of already seen dependencies for descriptor set generation
+  // when transitive imports are not requested.
+  absl::flat_hash_set<const FileDescriptor*> GetDescriptorSetAlreadySeen(
+      const std::vector<const FileDescriptor*>& parsed_files) const;
+
+  // Gathers the list of FileDescriptorProtos for descriptor set output.
+  void GetDescriptorSetFiles(
+      const std::vector<const FileDescriptor*>& parsed_files,
+      const TransitiveDependencyOptions& options,
+      RepeatedPtrField<FileDescriptorProto>* output) const;
+
 
   // -----------------------------------------------------------------
 
@@ -393,6 +424,11 @@ class PROTOC_EXPORT CommandLineInterface {
 
   // See AllowPlugins().  If this is empty, plugins aren't allowed.
   std::string plugin_prefix_;
+  // Optional per-plugin prefix command used to invoke a plugin. Populated from
+  // --<lang>_prefix. The key is the resolved plugin name (e.g.
+  // "protoc-gen-foo"), the value is the prefix command split into argv tokens.
+  absl::flat_hash_map<std::string, std::vector<std::string>>
+      plugin_command_prefixes_;
 
   // Maps specific plugin names to files.  When executing a plugin, this map
   // is searched first to find the plugin executable.  If not found here, the
@@ -471,6 +507,11 @@ class PROTOC_EXPORT CommandLineInterface {
   // FileDescriptorSet should be written.  Otherwise, empty.
   std::string descriptor_set_out_name_;
 
+  // If --source_code_info_out was given, this is the filename to which the
+  // FileDescriptorSet containing only name and SourceCodeInfo should be
+  // written. Otherwise, empty.
+  std::string source_code_info_out_name_;
+
   std::string edition_defaults_out_name_;
   Edition edition_defaults_minimum_;
   Edition edition_defaults_maximum_;
@@ -478,6 +519,12 @@ class PROTOC_EXPORT CommandLineInterface {
   // If --dependency_out was given, this is the path to the file where the
   // dependency file will be written. Otherwise, empty.
   std::string dependency_out_name_;
+
+  // Names of proto files allowed in public imports.
+  absl::flat_hash_set<std::string> allowed_public_imports_;
+
+  // True iff --allowed_public_imports flag was set on the compilation.
+  bool has_allowed_public_imports_ = false;
 
   bool experimental_editions_ = false;
 

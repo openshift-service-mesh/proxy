@@ -39,8 +39,7 @@ struct [[nodiscard]] ThreadSafeArenaStats
   // blocking for any readers that are currently sampling the object.  The
   // 'stride' parameter is the number of ThreadSafeArenas that were instantiated
   // between this sample and the previous one.
-  void PrepareForSampling(int64_t stride)
-      ABSL_EXCLUSIVE_LOCKS_REQUIRED(init_mu);
+  void PrepareForSampling(int64_t stride);
 
   // These fields are mutated by the various Record* APIs and need to be
   // thread-safe.
@@ -59,7 +58,7 @@ struct [[nodiscard]] ThreadSafeArenaStats
   // 1 << (kLogMaxSizeForBinZero + i)].  The final bin stores info about blocks
   // of size \in [kMaxSizeForPenultimateBin + 1,
   // std::numeric_limits<size_t>::max()].
-  static constexpr size_t kBlockHistogramBins = 15;
+  static constexpr size_t kBlockHistogramBins = 16;
   static constexpr size_t kLogMaxSizeForBinZero = 7;
   static constexpr size_t kMaxSizeForBinZero = (1 << kLogMaxSizeForBinZero);
   static constexpr size_t kMaxSizeForPenultimateBin =

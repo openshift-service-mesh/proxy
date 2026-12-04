@@ -1,5 +1,6 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_java//java:java_library.bzl", "java_library")
+load("@rules_java//java:java_test.bzl", "java_test")
 load("//:protobuf.bzl", "internal_gen_well_known_protos_java")
 load("//:protobuf_version.bzl", "PROTOBUF_JAVA_VERSION")
 load("//bazel:cc_proto_library.bzl", "cc_proto_library")
@@ -20,10 +21,8 @@ LITE_SRCS = [
     "src/main/java/com/google/protobuf/AllocatedBuffer.java",
     "src/main/java/com/google/protobuf/Android.java",
     "src/main/java/com/google/protobuf/ArrayDecoders.java",
-    "src/main/java/com/google/protobuf/BinaryReader.java",
     "src/main/java/com/google/protobuf/BooleanArrayList.java",
     "src/main/java/com/google/protobuf/BufferAllocator.java",
-    "src/main/java/com/google/protobuf/ByteBufferWriter.java",
     "src/main/java/com/google/protobuf/ByteOutput.java",
     "src/main/java/com/google/protobuf/ByteString.java",
     "src/main/java/com/google/protobuf/CanIgnoreReturnValue.java",
@@ -46,6 +45,7 @@ LITE_SRCS = [
     "src/main/java/com/google/protobuf/FieldSet.java",
     "src/main/java/com/google/protobuf/FieldType.java",
     "src/main/java/com/google/protobuf/FloatArrayList.java",
+    "src/main/java/com/google/protobuf/ForLiteOnly.java",
     "src/main/java/com/google/protobuf/Generated.java",
     "src/main/java/com/google/protobuf/GeneratedMessageInfoFactory.java",
     "src/main/java/com/google/protobuf/GeneratedMessageLite.java",
@@ -91,11 +91,9 @@ LITE_SRCS = [
     "src/main/java/com/google/protobuf/ProtobufArrayList.java",
     "src/main/java/com/google/protobuf/ProtocolStringList.java",
     "src/main/java/com/google/protobuf/RawMessageInfo.java",
-    "src/main/java/com/google/protobuf/Reader.java",
     "src/main/java/com/google/protobuf/RopeByteString.java",
     "src/main/java/com/google/protobuf/RuntimeVersion.java",
     "src/main/java/com/google/protobuf/Schema.java",
-    "src/main/java/com/google/protobuf/SchemaFactory.java",
     "src/main/java/com/google/protobuf/SchemaUtil.java",
     "src/main/java/com/google/protobuf/SmallSortedMap.java",
     "src/main/java/com/google/protobuf/StructuralMessageInfo.java",
@@ -109,7 +107,6 @@ LITE_SRCS = [
     "src/main/java/com/google/protobuf/UnsafeUtil.java",
     "src/main/java/com/google/protobuf/Utf8.java",
     "src/main/java/com/google/protobuf/WireFormat.java",
-    "src/main/java/com/google/protobuf/Writer.java",
 ]
 
 FULL_SRCS = glob(
@@ -197,7 +194,7 @@ proto_library(
         "//:__pkg__",
         "//editions:__pkg__",
         "//java/__subpackages__",
-        "//pkg:__pkg__",
+        "//src/google/protobuf:__pkg__",
     ],
     deps = ["//:descriptor_proto"],
 )
@@ -215,8 +212,8 @@ filegroup(
     name = "java_features_proto_srcs",
     srcs = ["src/main/resources/google/protobuf/java_features.proto"],
     visibility = [
-        "//pkg:__pkg__",
         "//python:__pkg__",
+        "//src/google/protobuf:__pkg__",
     ],
 )
 
@@ -226,7 +223,7 @@ compile_edition_defaults(
         "//:descriptor_proto",
         "//:java_features_proto",
     ],
-    maximum_edition = "2024",
+    maximum_edition = "2026",
     minimum_edition = "PROTO2",
 )
 
@@ -428,7 +425,7 @@ build_test(
 conformance_test(
     name = "conformance_test",
     failure_list = "//conformance:failure_list_java.txt",
-    maximum_edition = "2024",
+    maximum_edition = "2026",
     testee = "//conformance:conformance_java",
     text_format_failure_list = "//conformance:text_format_failure_list_java.txt",
 )
@@ -441,9 +438,17 @@ junit_tests(
         exclude = [
             "src/test/java/com/google/protobuf/DecodeUtf8Test.java",
             "src/test/java/com/google/protobuf/IsValidUtf8Test.java",
+            "src/test/java/com/google/protobuf/IsValidUtf8FourByteTest.java",
             "src/test/java/com/google/protobuf/TestUtil.java",
             "src/test/java/com/google/protobuf/TestUtilLite.java",
             "src/test/java/com/google/protobuf/RuntimeVersionTest.java",
+            "src/test/java/com/google/protobuf/ParserLiteTest.java",
+            # Defunct experimental schema tests
+            "src/test/java/com/google/protobuf/Proto2LiteSchemaTest.java",
+            "src/test/java/com/google/protobuf/Proto3LiteSchemaTest.java",
+            "src/test/java/com/google/protobuf/Proto2ExtensionLiteLookupSchemaTest.java",
+            "src/test/java/com/google/protobuf/MessageSetLiteSchemaTest.java",
+            "src/test/java/com/google/protobuf/CodedAdapterTest.java",
         ],
     ),
     data = ["//src/google/protobuf:testdata"],
@@ -472,6 +477,25 @@ junit_tests(
         "src/test/java/com/google/protobuf/IsValidUtf8Test.java",
         "src/test/java/com/google/protobuf/IsValidUtf8TestUtil.java",
     ],
+    deps = [
+        ":core",
+        "@protobuf_maven_dev//:com_google_guava_guava",
+        "@protobuf_maven_dev//:com_google_truth_truth",
+        "@protobuf_maven_dev//:junit_junit",
+    ],
+)
+
+java_test(
+    name = "IsValidUtf8FourByteTest",
+    size = "large",
+    timeout = "eternal",
+    srcs = [
+        "src/test/java/com/google/protobuf/IsValidUtf8FourByteTest.java",
+        "src/test/java/com/google/protobuf/IsValidUtf8TestUtil.java",
+    ],
+    shard_count = 50,
+    tags = ["manual"],
+    test_class = "com.google.protobuf.IsValidUtf8FourByteTest",
     deps = [
         ":core",
         "@protobuf_maven_dev//:com_google_guava_guava",
@@ -542,17 +566,22 @@ LITE_TEST_EXCLUSIONS = [
     "src/test/java/com/google/protobuf/AnyTest.java",
     "src/test/java/com/google/protobuf/CodedInputStreamTest.java",
     "src/test/java/com/google/protobuf/DeprecatedFieldTest.java",
+    "src/test/java/com/google/protobuf/ImportJavaFeaturesTest.java",
     "src/test/java/com/google/protobuf/DebugFormatTest.java",
     "src/test/java/com/google/protobuf/ConcurrentDescriptorsTest.java",
+    "src/test/java/com/google/protobuf/MergeFromSplitRuntimeTest.java",
     "src/test/java/com/google/protobuf/DescriptorsTest.java",
     "src/test/java/com/google/protobuf/DiscardUnknownFieldsTest.java",
     "src/test/java/com/google/protobuf/DynamicMessageTest.java",
     "src/test/java/com/google/protobuf/ExtensionRegistryFactoryTest.java",
     "src/test/java/com/google/protobuf/FieldPresenceTest.java",
     "src/test/java/com/google/protobuf/ForceFieldBuildersPreRun.java",
+    "src/test/java/com/google/protobuf/GeneratedMessageLazyEqualsTest.java",
     "src/test/java/com/google/protobuf/GeneratedMessageTest.java",
     "src/test/java/com/google/protobuf/GeneratorNamesTest.java",
     "src/test/java/com/google/protobuf/ImportOptionTest.java",
+    "src/test/java/com/google/protobuf/InternalLazyFieldTest.java",
+    "src/test/java/com/google/protobuf/IsValidUtf8FourByteTest.java",
     "src/test/java/com/google/protobuf/LargeEnumTest.java",
     "src/test/java/com/google/protobuf/LazilyParsedMessageSetTest.java",
     "src/test/java/com/google/protobuf/LazyFieldTest.java",
@@ -632,8 +661,10 @@ junit_tests(
     srcs = glob(
         ["src/test/java/**/*.java"],
         exclude = [
-            # Depends on test protos or API changes added in v4.x.x (e.g. editions)
+            # Depends on test protos or API changes added in v4.x.x (e.g. editions) or later
+            "src/test/java/com/google/protobuf/MergeFromSplitRuntimeTest.java",
             "src/test/java/com/google/protobuf/TextFormatTest.java",
+            "src/test/java/com/google/protobuf/GeneratedMessageLazyEqualsTest.java",
             "src/test/java/com/google/protobuf/DescriptorsTest.java",
             "src/test/java/com/google/protobuf/DebugFormatTest.java",
             "src/test/java/com/google/protobuf/CodedOutputStreamTest.java",
@@ -645,12 +676,21 @@ junit_tests(
             "src/test/java/com/google/protobuf/LargeEnumTest.java",
             "src/test/java/com/google/protobuf/LargeEnumLiteTest.java",
             "src/test/java/com/google/protobuf/ImportOptionTest.java",
+            "src/test/java/com/google/protobuf/ImportJavaFeaturesTest.java",
             # Excluded in core_tests
             "src/test/java/com/google/protobuf/DecodeUtf8Test.java",
             "src/test/java/com/google/protobuf/IsValidUtf8Test.java",
+            "src/test/java/com/google/protobuf/IsValidUtf8FourByteTest.java",
             "src/test/java/com/google/protobuf/TestUtil.java",
             "src/test/java/com/google/protobuf/TestUtilLite.java",
             "src/test/java/com/google/protobuf/RuntimeVersionTest.java",
+            "src/test/java/com/google/protobuf/ParserLiteTest.java",
+            # Defunct experimental schema tests
+            "src/test/java/com/google/protobuf/Proto2LiteSchemaTest.java",
+            "src/test/java/com/google/protobuf/Proto3LiteSchemaTest.java",
+            "src/test/java/com/google/protobuf/Proto2ExtensionLiteLookupSchemaTest.java",
+            "src/test/java/com/google/protobuf/MessageSetLiteSchemaTest.java",
+            "src/test/java/com/google/protobuf/CodedAdapterTest.java",
         ],
     ),
     test_prefix = "v25SrcJar",
@@ -687,8 +727,10 @@ junit_tests(
     srcs = glob(
         ["src/test/java/**/*.java"],
         exclude = [
-            # Depends on test protos or API changes added in v4.x.x (e.g. editions)
+            # Depends on test protos or API changes added in v4.x.x (e.g. editions) or later
+            "src/test/java/com/google/protobuf/MergeFromSplitRuntimeTest.java",
             "src/test/java/com/google/protobuf/TextFormatTest.java",
+            "src/test/java/com/google/protobuf/GeneratedMessageLazyEqualsTest.java",
             "src/test/java/com/google/protobuf/DescriptorsTest.java",
             "src/test/java/com/google/protobuf/DebugFormatTest.java",
             "src/test/java/com/google/protobuf/CodedOutputStreamTest.java",
@@ -699,12 +741,21 @@ junit_tests(
             "src/test/java/com/google/protobuf/LargeEnumTest.java",
             "src/test/java/com/google/protobuf/LargeEnumLiteTest.java",
             "src/test/java/com/google/protobuf/ImportOptionTest.java",
+            "src/test/java/com/google/protobuf/ImportJavaFeaturesTest.java",
             # Excluded in core_tests
             "src/test/java/com/google/protobuf/DecodeUtf8Test.java",
             "src/test/java/com/google/protobuf/IsValidUtf8Test.java",
+            "src/test/java/com/google/protobuf/IsValidUtf8FourByteTest.java",
             "src/test/java/com/google/protobuf/TestUtil.java",
             "src/test/java/com/google/protobuf/TestUtilLite.java",
             "src/test/java/com/google/protobuf/RuntimeVersionTest.java",
+            "src/test/java/com/google/protobuf/ParserLiteTest.java",
+            # Defunct experimental schema tests
+            "src/test/java/com/google/protobuf/Proto2LiteSchemaTest.java",
+            "src/test/java/com/google/protobuf/Proto3LiteSchemaTest.java",
+            "src/test/java/com/google/protobuf/Proto2ExtensionLiteLookupSchemaTest.java",
+            "src/test/java/com/google/protobuf/MessageSetLiteSchemaTest.java",
+            "src/test/java/com/google/protobuf/CodedAdapterTest.java",
         ],
     ),
     test_prefix = "v25Jar",

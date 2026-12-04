@@ -236,6 +236,20 @@ FileGenerator::FileGenerator(const FileDescriptor* file, const Options& options,
 FileGenerator::~FileGenerator() = default;
 
 bool FileGenerator::Validate(std::string* error) {
+  // Check for only a subset of characters which are definitely invalid to
+  // use as a java package or classname to prevent any risk of code injection
+  // via the java_package option.
+  if (java_package_.find_first_of(";\r\n ") != std::string::npos) {
+    absl::StrAppend(error, file_->name(),
+                    ": java_package contains invalid characters (",
+                    java_package_, ")\n");
+  }
+  if (classname_.find_first_of(";\r\n ") != std::string::npos) {
+    absl::StrAppend(error, file_->name(),
+                    ": classname contains invalid characters (", classname_,
+                    ")\n");
+  }
+
   // Check that no class name matches the file's class name.  This is a common
   // problem that leads to Java compile errors that can be hard to understand.
   // It's especially bad when using the java_multiple_files, since we would
@@ -489,15 +503,35 @@ void FileGenerator::GenerateDescriptorInitializationCodeForImmutable(
       "  return descriptor;\n"
       "}\n"
       "private static final com.google.protobuf.Descriptors.FileDescriptor\n"
-      "    descriptor;\n"
-      "static {\n");
-  printer->Indent();
+      "    descriptor;\n");
 
   if (google::protobuf::internal::IsOss()) {
+    // In OSS protobuf, generate an inner nested class to hold the descriptors
+    // to be accessed by the depending message in order to avoid statically
+    // initializing the generated file outer class when only the descriptor is
+    // needed.
+    printer->Print(
+        "public static final class InternalDescriptors {\n"
+        "  public static final com.google.protobuf.Descriptors.FileDescriptor\n"
+        "      descriptor;\n"
+        "  static {\n");
+    printer->Indent();
+    printer->Indent();
     SharedCodeGenerator shared_code_generator(file_, options_);
     shared_code_generator.GenerateDescriptors(printer);
-  } else {
+    printer->Outdent();
+    printer->Outdent();
+    printer->Print(
+        "  }\n"
+        "}\n\n");
   }
+
+  printer->Print("static {\n");
+  printer->Indent();
+
+  printer->Print("descriptor = $descriptor_classname$.descriptor;\n",
+                 "descriptor_classname",
+                 name_resolver_->GetDescriptorClassName(file_));
 
   std::string method_name = "_clinit_autosplit_dinit";
   int bytecode_estimate = 0;

@@ -367,7 +367,7 @@ void FieldMaskTree::AddPath(absl::string_view path) {
     std::unique_ptr<Node>& child = node->children[node_name];
     if (child == nullptr) {
       new_branch = true;
-      child = absl::make_unique<Node>();
+      child = std::make_unique<Node>();
     }
     node = child.get();
   }
@@ -413,7 +413,7 @@ void FieldMaskTree::RemovePath(absl::string_view path,
       }
       for (int j = 0; j < current_descriptor->field_count(); ++j) {
         node->children[current_descriptor->field(j)->name()] =
-            absl::make_unique<Node>();
+            std::make_unique<Node>();
       }
     }
     auto it = node->children.find(parts[i]);
@@ -522,7 +522,7 @@ void FieldMaskTree::MergeMessage(const Node* node, const Message& source,
         COPY_VALUE(UINT64, UInt64)
         COPY_VALUE(FLOAT, Float)
         COPY_VALUE(DOUBLE, Double)
-        COPY_VALUE(ENUM, Enum)
+        COPY_VALUE(ENUM, EnumValue)
         COPY_VALUE(STRING, String)
 #undef COPY_VALUE
         case FieldDescriptor::CPPTYPE_MESSAGE: {
@@ -558,7 +558,7 @@ void FieldMaskTree::MergeMessage(const Node* node, const Message& source,
         COPY_REPEATED_VALUE(UINT64, UInt64)
         COPY_REPEATED_VALUE(FLOAT, Float)
         COPY_REPEATED_VALUE(DOUBLE, Double)
-        COPY_REPEATED_VALUE(ENUM, Enum)
+        COPY_REPEATED_VALUE(ENUM, EnumValue)
         COPY_REPEATED_VALUE(STRING, String)
 #undef COPY_REPEATED_VALUE
         case FieldDescriptor::CPPTYPE_MESSAGE: {
@@ -585,7 +585,7 @@ void FieldMaskTree::AddRequiredFieldPath(Node* node,
       std::unique_ptr<Node>& child = node->children[node_name];
       if (child == nullptr) {
         // Add required field path to the tree
-        child = absl::make_unique<Node>();
+        child = std::make_unique<Node>();
       } else if (child->children.empty()) {
         // If the required field is in the tree and does not have any children,
         // do nothing.

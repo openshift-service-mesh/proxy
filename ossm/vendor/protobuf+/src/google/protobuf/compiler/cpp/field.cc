@@ -25,6 +25,7 @@
 #include "absl/types/optional.h"
 #include "absl/types/span.h"
 #include "google/protobuf/compiler/cpp/field_generators/generators.h"
+#include "google/protobuf/compiler/cpp/field_layout.h"
 #include "google/protobuf/compiler/cpp/generator.h"
 #include "google/protobuf/compiler/cpp/helpers.h"
 #include "google/protobuf/compiler/cpp/options.h"
@@ -33,6 +34,7 @@
 #include "google/protobuf/descriptor.h"
 #include "google/protobuf/descriptor.pb.h"
 #include "google/protobuf/io/printer.h"
+#include "google/protobuf/port.h"
 #include "google/protobuf/wire_format.h"
 
 namespace google {
@@ -45,6 +47,13 @@ using Sub = ::google::protobuf::io::Printer::Sub;
 
 std::vector<Sub> FieldVars(const FieldDescriptor* field, const Options& opts) {
   bool split = ShouldSplit(field, opts);
+  const auto add_as_const = [](auto str) {
+    // We want to make sure `this_field` is used correctly but we don't want to
+    // generate the bloat in normal mode.
+    return google::protobuf::internal::GenerateCompileTimeHardeningInProtoc()
+               ? absl::StrFormat("::std::as_const(%s)", str)
+               : str;
+  };
   std::vector<Sub> vars = {
       // This will eventually be renamed to "field", once the existing "field"
       // variable is replaced with "field_" everywhere.
@@ -55,6 +64,12 @@ std::vector<Sub> FieldVars(const FieldDescriptor* field, const Options& opts) {
       {"index", field->index()},
       {"number", field->number()},
       {"pkg.Msg.field", field->full_name()},
+
+      {"this_field",
+       add_as_const(absl::StrCat("this_.", FieldMemberName(field, split)))},
+      {"this_mutable_field",
+       absl::StrCat("this_.", FieldMemberName(field, split))},
+      {"from_field", absl::StrCat("from.", FieldMemberName(field, split))},
 
       {"field_", FieldMemberName(field, split)},
       {"DeclaredType", DeclaredTypeMethodName(field->type())},
@@ -83,12 +98,7 @@ std::vector<Sub> FieldVars(const FieldDescriptor* field, const Options& opts) {
                     "::internal::TSanRead(&_impl_)")},
 
       // Old-style names.
-      {"field", FieldMemberName(field, split)},
-      {"declared_type", DeclaredTypeMethodName(field->type())},
-      {"classname", ClassName(FieldScope(field), false)},
       {"ns", Namespace(field)},
-      {"tag_size", WireFormat::TagSize(field->number(), field->type())},
-      {"deprecated_attr", DeprecatedAttribute(opts, field)},
       Sub("WeakDescriptorSelfPin",
           UsingImplicitWeakDescriptor(field->file(), opts)
               ? absl::StrCat(
@@ -141,7 +151,7 @@ FieldGeneratorBase::FieldGeneratorBase(const FieldDescriptor* field,
       is_message_ = true;
       is_group_ = field->type() == FieldDescriptor::TYPE_GROUP;
       is_foreign_ = IsCrossFileMessage(field);
-      is_weak_ = IsImplicitWeakField(field, options);
+      is_weak_ = IsImplicitWeakField(field, options) || IsWeak(field, options);
       is_lazy_ = IsLazy(field, options);
       has_trivial_value_ = !(is_repeated_or_map || is_lazy_);
       has_default_constexpr_constructor_ = is_repeated_or_map || is_lazy_;
@@ -190,7 +200,7 @@ void FieldGeneratorBase::GenerateMemberCopyConstructor(io::Printer* p) const {
     p->Emit({InternalMetadataOffsetSub(p)},
             R"cc(
               $name$_ {
-                visibility, $internal_metadata_offset$, from.$name$_
+                visibility, $internal_metadata_offset$, arena, from.$name$_
               }
             )cc");
   } else {
@@ -202,7 +212,7 @@ void FieldGeneratorBase::GenerateOneofCopyConstruct(io::Printer* p) const {
   ABSL_CHECK(!field_->is_extension()) << "Not supported";
   ABSL_CHECK(!field_->is_repeated()) << "Not supported";
   ABSL_CHECK(!field_->is_map()) << "Not supported";
-  p->Emit("$field$ = from.$field$;\n");
+  p->Emit("$field_$ = $from_field$;\n");
 }
 
 void FieldGeneratorBase::GenerateAggregateInitializer(io::Printer* p) const {
@@ -212,7 +222,7 @@ void FieldGeneratorBase::GenerateAggregateInitializer(io::Printer* p) const {
     )cc");
   } else {
     p->Emit(R"cc(
-      decltype($field$){arena},
+      decltype($field_$){arena},
     )cc");
   }
 }
@@ -220,14 +230,14 @@ void FieldGeneratorBase::GenerateAggregateInitializer(io::Printer* p) const {
 void FieldGeneratorBase::GenerateConstexprAggregateInitializer(
     io::Printer* p) const {
   p->Emit(R"cc(
-    /*decltype($field$)*/ {},
+    /*decltype($field_$)*/ {},
   )cc");
 }
 
 void FieldGeneratorBase::GenerateCopyAggregateInitializer(
     io::Printer* p) const {
   p->Emit(R"cc(
-    decltype($field$){from.$field$},
+    decltype($field_$){$from_field$},
   )cc");
 }
 
@@ -236,7 +246,7 @@ void FieldGeneratorBase::GenerateCopyConstructorCode(io::Printer* p) const {
     // There is no copy constructor for the `Split` struct, so we need to copy
     // the value here.
     Formatter format(p, variables_);
-    format("$field$ = from.$field$;\n");
+    format("$field_$ = $from_field$;\n");
   }
 }
 
@@ -309,7 +319,7 @@ std::unique_ptr<FieldGeneratorBase> MakeGenerator(const FieldDescriptor* field,
               return MakeSingularCordGenerator(field, options);
             }
           }
-          ABSL_FALLTHROUGH_INTENDED;
+          [[fallthrough]];
         default:
           return MakeSinguarStringGenerator(field, options);
       }
@@ -363,17 +373,12 @@ FieldGenerator::FieldGenerator(const FieldDescriptor* field,
 }
 
 void FieldGeneratorTable::Build(const Options& options,
-                                absl::Span<const int32_t> has_bit_indices) {
+                                const FieldLayout& field_layout) {
   // Construct all the FieldGenerators.
   fields_.reserve(static_cast<size_t>(descriptor_->field_count()));
   for (const auto* field : internal::FieldRange(descriptor_)) {
-    size_t index = static_cast<size_t>(field->index());
-    absl::optional<uint32_t> has_bit_index;
-    if (!has_bit_indices.empty() && has_bit_indices[index] >= 0) {
-      has_bit_index = static_cast<uint32_t>(has_bit_indices[index]);
-    }
-
-    fields_.push_back(FieldGenerator(field, options, has_bit_index));
+    fields_.push_back(
+        FieldGenerator(field, options, field_layout.GetHasBitIndex(field)));
   }
 }
 

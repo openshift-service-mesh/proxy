@@ -1,7 +1,7 @@
 load("@bazel_skylib//lib:versions.bzl", "versions")
+load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("@rules_cc//cc:defs.bzl", "objc_library")
 load("@rules_python//python:defs.bzl", "py_library")
-load("//bazel/common:proto_common.bzl", "proto_common")
 load("//bazel/common:proto_info.bzl", "ProtoInfo")
 load("//bazel/private:toolchain_helpers.bzl", "toolchains")
 
@@ -81,20 +81,32 @@ _PROTOC_ATTRS = toolchains.if_legacy_toolchain({
         cfg = "exec",
         executable = True,
         allow_files = True,
-        default = configuration_field("proto", "proto_compiler"),
+        default = "//bazel/flags:proto_compiler",
+    ),
+    "_protocopt": attr.label(
+        default = "//bazel/flags:protocopt",
     ),
 })
 _PROTOC_FRAGMENTS = ["proto"]
 _PROTOC_TOOLCHAINS = toolchains.use_toolchain(toolchains.PROTO_TOOLCHAIN)
 
 def _protoc_files_to_run(ctx):
-    if proto_common.INCOMPATIBLE_ENABLE_PROTO_TOOLCHAIN_RESOLUTION:
+    if toolchains.INCOMPATIBLE_ENABLE_PROTO_TOOLCHAIN_RESOLUTION:
         toolchain = ctx.toolchains[toolchains.PROTO_TOOLCHAIN]
         if not toolchain:
             fail("Protocol compiler toolchain could not be resolved.")
         return toolchain.proto.proto_compiler
     else:
-        return ctx.attr._proto_compiler[DefaultInfo].files_to_run
+        return ctx.attr._proto_compiler.files_to_run
+
+def _protoc_opts(ctx):
+    if toolchains.INCOMPATIBLE_ENABLE_PROTO_TOOLCHAIN_RESOLUTION:
+        toolchain = ctx.toolchains[toolchains.PROTO_TOOLCHAIN]
+        if not toolchain:
+            fail("Protocol compiler toolchain could not be resolved.")
+        return toolchain.proto.protoc_opts
+    else:
+        return ctx.attr._protocopt[BuildSettingInfo].value
 
 ProtoGenInfo = provider(
     fields = ["srcs", "import_flags", "deps"],
@@ -700,6 +712,11 @@ def internal_py_proto_library(
         labels = [_to_label(lib) for lib in py_libs + deps]
         if not _to_label(default_runtime) in labels:
             py_libs = py_libs + [default_runtime]
+
+    if "deprecation" not in kargs:
+        kargs["deprecation"] = (
+            "internal_py_proto_library is deprecated and will be removed in 2027 Q1. Migrate to py_proto_library from @protobuf//bazel/py_proto_library.bzl."
+        )
 
     py_library(
         name = name,

@@ -11,10 +11,13 @@
 #ifndef GOOGLE_PROTOBUF_PYTHON_CPP_MESSAGE_H__
 #define GOOGLE_PROTOBUF_PYTHON_CPP_MESSAGE_H__
 
-#include <atomic>
 #define PY_SSIZE_T_CLEAN
 #include <Python.h>
 
+#include <cstdint>
+#include <optional>
+
+#include "absl/log/absl_check.h"
 #include "absl/strings/string_view.h"
 #include "google/protobuf/pyext/lazy_unique_ptr.h"
 #include "google/protobuf/pyext/weak_value_map.h"
@@ -44,6 +47,31 @@ struct CMessageClass;
 //
 // ExtensionDicts and UnknownFields containers do NOT follow this rule. They
 // don't store any data, and always refer to their parent message.
+
+// Defines the mutability and promotion state of a CMessage.
+enum MessageMutabilityState : uint8_t {
+  // Backed by a fully allocated, mutable C++ Message object whose parent
+  // hierarchy is already mutable / marked dirty. Mutations on this message
+  // do not require promoting the parent hierarchy.
+  MESSAGE_MUTABLE = 0,
+
+  // Backed by a const Message* (e.g., a default instance, a submessage inside
+  // an unpromoted parent, a message backed by a LazyField, or a read-only
+  // element from a repeated or map field) that is mutable on write (not
+  // frozen).
+  //
+  // Even if the C++ Message* is already allocated (e.g., in a RepeatedPtrField
+  // or Map), it must remain in MESSAGE_UNPROMOTED until the first mutation so
+  // that AssureWritable promotes the entire parent hierarchy (e.g., allocating
+  // default submessages, setting oneof cases, and marking LazyField ancestors
+  // as dirty). Transitions to MESSAGE_MUTABLE upon the first mutation via
+  // AssureWritable.
+  MESSAGE_UNPROMOTED = 1,
+
+  // Permanently read-only (e.g., Descriptor Options).
+  // Any attempt to mutate will raise a Python FrozenInstanceError.
+  MESSAGE_FROZEN = 2,
+};
 
 struct ContainerBase {
   // clang-format off
@@ -80,12 +108,13 @@ typedef struct CMessage : public ContainerBase {
   // Pointer to the C++ Message object for this CMessage.
   // - If this object has no parent, we own this pointer.
   // - If this object has a parent message, the parent owns this pointer.
-  Message* message;
+  const Message* message;
 
-  // Indicates this submessage is pointing to a default instance of a message.
-  // Submessages are always first created as read only messages and are then
-  // made writable, at which point this field is set to false.
-  bool read_only;
+  // Indicates the mutability state of this CMessage wrapper.
+  MessageMutabilityState state;
+
+  // Whether there is a map ancestor anywhere in the hierarchy.
+  bool has_mutable_map_ancestor;
 
   // A mapping indexed by field, containing weak references to contained objects
   // which need to implement the "Release" mechanism:
@@ -110,12 +139,38 @@ typedef struct CMessage : public ContainerBase {
     return reinterpret_cast<CMessageClass*>(Py_TYPE(this));
   }
 
+  // Returns true if this CMessage is quiescent: either being deallocated
+  // (ob_refcnt == 0), or uniquely referenced by the current thread with no
+  // parent.
+  bool IsQuiescent() const {
+    if (Py_REFCNT(this) == 0) return true;
+#ifdef Py_GIL_DISABLED
+    if (!PyUnstable_Object_IsUniquelyReferenced(
+            reinterpret_cast<PyObject*>(const_cast<CMessage*>(this)))) {
+      return false;
+    }
+#else
+    if (Py_REFCNT(this) != 1) return false;
+#endif
+    return parent == nullptr;
+  }
+
+  // Returns the underlying mutable Message* without locking. Must ONLY be used
+  // when this CMessage is quiescent.
+  Message* GetQuiescent() const {
+    ABSL_DCHECK(IsQuiescent());
+    ABSL_DCHECK_EQ(state, MESSAGE_MUTABLE);
+    // Cast away constness is safe because of the checks above.
+    return const_cast<Message*>(message);
+  }
+
   // For container containing messages, return a Python object for the given
   // pointer to a message.
   CMessage* BuildSubMessageFromPointer(const FieldDescriptor* field_descriptor,
-                                       Message* sub_message,
-                                       CMessageClass* message_class);
-  CMessage* MaybeReleaseSubMessage(Message* sub_message);
+                                       const Message* sub_message,
+                                       CMessageClass* message_class,
+                                       MessageMutabilityState state);
+  CMessage* MaybeReleaseSubMessage(const Message* sub_message);
 } CMessage;
 
 // The (meta) type of all Messages classes.
@@ -153,6 +208,9 @@ namespace cmessage {
 // The caller must fill self->message, self->owner and eventually self->parent.
 CMessage* NewEmptyMessage(CMessageClass* type);
 
+// Creates a new CMessage Python object and allocates its C++ Message.
+CMessage* NewCMessage(CMessageClass* type);
+
 // Retrieves the C++ descriptor of a Python Extension descriptor.
 // On error, return NULL with an exception set.
 const FieldDescriptor* GetExtensionDescriptor(PyObject* extension);
@@ -175,6 +233,15 @@ void DeleteLastRepeatedWithSize(CMessage* self,
 // Corresponds to reflection api method RemoveLast.
 int DeleteRepeatedField(CMessage* self, const FieldDescriptor* field_descriptor,
                         PyObject* slice);
+
+// Check if a deletion operation on a repeated field is a no-op, valid or error.
+// Returns:
+//  1 if the deletion is a no-op (empty slice deletion).
+//  0 if the deletion is valid and requires mutating the container.
+// -1 if an error occurred.
+int CheckRepeatedFieldDeletion(CMessage* parent,
+                               const FieldDescriptor* field_descriptor,
+                               PyObject* slice);
 
 // Sets the specified scalar value to the message.
 int InternalSetScalar(CMessage* self, const FieldDescriptor* field_descriptor,
@@ -238,7 +305,7 @@ int SetFieldValue(CMessage* self, const FieldDescriptor* field_descriptor,
 
 PyObject* FindInitializationErrors(CMessage* self);
 
-int AssureWritable(CMessage* self);
+Message* AssureWritable(CMessage* self);
 
 // Returns the message factory for the given message.
 // This is equivalent to message.MESSAGE_FACTORY
@@ -308,7 +375,11 @@ bool CheckAndGetInteger(PyObject* arg, T* value);
 bool CheckAndGetDouble(PyObject* arg, double* value);
 bool CheckAndGetFloat(PyObject* arg, float* value);
 bool CheckAndGetBool(PyObject* arg, bool* value);
-PyObject* CheckString(PyObject* arg, const FieldDescriptor* descriptor);
+
+// Validates arg for a string or bytes field, and returns the string view if
+// valid. Returns std::nullopt and sets a Python exception on failure.
+std::optional<absl::string_view> CheckString(PyObject* arg,
+                                             const FieldDescriptor* descriptor);
 bool CheckAndSetString(PyObject* arg, Message* message,
                        const FieldDescriptor* descriptor,
                        const Reflection* reflection, bool append, int index);
@@ -321,6 +392,20 @@ bool CheckFieldBelongsToMessage(const FieldDescriptor* field_descriptor,
                                 const Message* message);
 
 extern PyObject* PickleError_class;
+
+extern PyObject* FrozenInstanceError_class;
+// Sets a Python FrozenInstanceError with the given message and returns nullptr.
+PyObject* SetFrozenError(const char* msg);
+
+// Sets a Python FrozenInstanceError with the default error message for messages
+// type and returns nullptr.
+PyObject* SetMessageFrozenError();
+// Emits a DeprecationWarning when mutating a frozen message or container in
+// OSS.
+int WarnMessageFrozen();
+// Returns 0 if writable (might have thrown warning).
+// Returns -1 on error (sets Python exception).
+int CheckFrozen(CMessage* parent, const char* error_msg);
 
 PyObject* PyMessage_New(const Descriptor* descriptor,
                         PyObject* py_message_factory);

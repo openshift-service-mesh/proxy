@@ -33,6 +33,7 @@
 #include <utility>
 
 #include "absl/base/attributes.h"
+#include "absl/base/macros.h"
 #include "absl/base/no_destructor.h"
 #include "absl/base/optimization.h"
 #include "absl/base/prefetch.h"
@@ -41,11 +42,13 @@
 #include "absl/strings/string_view.h"
 #include "google/protobuf/arena.h"
 #include "google/protobuf/arena_align.h"
+#include "google/protobuf/class_data.h"
 #include "google/protobuf/field_with_arena.h"
 #include "google/protobuf/internal_metadata_locator.h"
 #include "google/protobuf/internal_visibility.h"
 #include "google/protobuf/message_lite.h"
 #include "google/protobuf/port.h"
+#include "google/protobuf/serial_arena.h"
 
 // Must be included last.
 #include "google/protobuf/port_def.inc"
@@ -65,10 +68,10 @@ class Reflection;
 template <typename T>
 struct WeakRepeatedPtrField;
 
-template <typename ElementType>
-class RepeatedFieldProxy;
-
 namespace internal {
+
+template <typename ElementType, bool kOrProxy>
+class MutableRepeatedFieldProxyImpl;
 
 class MergePartialFromCodedStreamHelper;
 class SwapFieldHelper;
@@ -201,9 +204,9 @@ class PROTOBUF_EXPORT RepeatedPtrFieldBase {
   // We use the same TypeHandler for all Message types to deduplicate generated
   // code.
   template <typename TypeHandler>
-  using CommonHandler = typename std::conditional<
-      std::is_base_of<MessageLite, Value<TypeHandler>>::value,
-      GenericTypeHandler<MessageLite>, TypeHandler>::type;
+  using CommonHandler =
+      std::conditional_t<std::is_base_of_v<MessageLite, Value<TypeHandler>>,
+                         GenericTypeHandler<MessageLite>, TypeHandler>;
 
   constexpr RepeatedPtrFieldBase()
       : tagged_rep_or_elem_(nullptr), current_size_(0) {}
@@ -224,14 +227,22 @@ class PROTOBUF_EXPORT RepeatedPtrFieldBase {
   }
 
   bool empty() const { return current_size_ == 0; }
-  int size() const { return current_size_; }
+  int size() const {
+    int res = current_size_;
+    PROTOBUF_ASSUME(res >= 0);
+    return res;
+  }
   // Returns the size of the buffer with pointers to elements.
   //
   // Note:
   //
   //   * prefer `SizeAtCapacity()` to `size() == Capacity()`;
   //   * prefer `AllocatedSizeAtCapacity()` to `allocated_size() == Capacity()`.
-  int Capacity() const { return using_sso() ? kSSOCapacity : rep()->capacity; }
+  int Capacity() const {
+    int res = using_sso() ? kSSOCapacity : rep()->capacity;
+    PROTOBUF_ASSUME(res >= 0);
+    return res;
+  }
 
   template <typename TypeHandler>
   const Value<TypeHandler>& at(int index) const {
@@ -249,7 +260,7 @@ class PROTOBUF_EXPORT RepeatedPtrFieldBase {
 
   template <typename TypeHandler>
   Value<TypeHandler>* Mutable(int index) {
-    RuntimeAssertInBounds(index, current_size_);
+    RuntimeAssertInBounds(index, size());
     return cast<TypeHandler>(element_at(index));
   }
 
@@ -323,7 +334,12 @@ class PROTOBUF_EXPORT RepeatedPtrFieldBase {
     }
   }
 
-  inline bool NeedsDestroy() const {
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+  // Specialized destructor routine for repeated message objects.
+  void DestroyMessageLites(const ClassData* class_data);
+#endif  // PROTOBUF_CUSTOM_VTABLE
+
+  bool NeedsDestroy() const {
     // Either there is an allocated element in SSO buffer or there is an
     // allocated Rep.
     return tagged_rep_or_elem_ != nullptr;
@@ -340,7 +356,7 @@ class PROTOBUF_EXPORT RepeatedPtrFieldBase {
   template <typename TypeHandler>
   PROTOBUF_FUTURE_ADD_NODISCARD const Value<TypeHandler>& Get(int index) const {
     if constexpr (GetBoundsCheckMode() == BoundsCheckMode::kReturnDefault) {
-      if (ABSL_PREDICT_FALSE(index < 0 || index >= current_size_)) {
+      if (ABSL_PREDICT_FALSE(index < 0 || index >= size())) {
         // `default_instance()` is not supported for MessageLite and Message.
         if constexpr (TypeHandler::has_default_instance()) {
           LogIndexOutOfBounds(index, current_size_);
@@ -350,14 +366,14 @@ class PROTOBUF_EXPORT RepeatedPtrFieldBase {
     }
     // We refactor this to a separate function instead of inlining it so we
     // can measure the performance impact more easily.
-    RuntimeAssertInBounds(index, current_size_);
+    RuntimeAssertInBounds(index, size());
     return *cast<TypeHandler>(element_at(index));
   }
 
   // Creates and adds an element using the given prototype, without introducing
   // a link-time dependency on the concrete message type.
   //
-  // Pre-condition: `prototype` must not be nullptr.
+  // Pre-condition: prototype must not be nullptr.
   template <typename TypeHandler>
   PROTOBUF_ALWAYS_INLINE Value<TypeHandler>* AddFromPrototype(
       Arena* arena, const Value<TypeHandler>* prototype) {
@@ -416,15 +432,15 @@ class PROTOBUF_EXPORT RepeatedPtrFieldBase {
   // Appends all message values from `from` to this instance.
   template <typename T>
   void MergeFrom(const RepeatedPtrFieldBase& from, Arena* arena) {
-    static_assert(std::is_base_of<MessageLite, T>::value, "");
-    if constexpr (!std::is_base_of<Message, T>::value) {
+    static_assert(std::is_base_of_v<MessageLite, T>, "");
+    if constexpr (!std::is_base_of_v<Message, T>) {
       // For LITE objects we use the generic MergeFrom to save on binary size.
       return MergeFrom<MessageLite>(from, arena);
     }
     MergeFromConcreteMessage(from, arena, Arena::CopyConstruct<T>);
   }
 
-  inline void InternalSwap(RepeatedPtrFieldBase* PROTOBUF_RESTRICT rhs) {
+  void InternalSwap(RepeatedPtrFieldBase* PROTOBUF_RESTRICT rhs) {
     ABSL_DCHECK(this != rhs);
 
     // Swap all fields except arena offset and arena pointer at once.
@@ -433,16 +449,12 @@ class PROTOBUF_EXPORT RepeatedPtrFieldBase {
         reinterpret_cast<char*>(this), reinterpret_cast<char*>(rhs));
   }
 
-  // Returns true if there are no preallocated elements in the array.
-  PROTOBUF_FUTURE_ADD_NODISCARD bool PrepareForParse() {
-    return allocated_size() == current_size_;
-  }
-
-  // Similar to `AddAllocated` but faster.
+  // Similar to `AddAllocated` but faster when we know there are no cleared
+  // elements.
   //
-  // Pre-condition: PrepareForParse() is true.
-  void AddAllocatedForParse(void* value, Arena* arena) {
-    ABSL_DCHECK(PrepareForParse());
+  // REQUIRES: allocated_size() == size()
+  void AddAllocatedForParse(void* value, SerialArena* arena) {
+    ABSL_DCHECK_EQ(allocated_size(), size());
     if (ABSL_PREDICT_FALSE(SizeAtCapacity())) {
       *InternalExtend(1, arena) = value;
       ++rep()->allocated_size;
@@ -455,6 +467,22 @@ class PROTOBUF_EXPORT RepeatedPtrFieldBase {
       }
     }
     ExchangeCurrentSize(current_size_ + 1);
+  }
+
+  // Trim the array if possible.
+  void TryShrinkToFit(internal::SerialArena* arena) {
+    if (using_sso() || arena == nullptr) return;
+    auto* r = rep();
+    size_t desired_capacity = r->allocated_size;
+    if constexpr (ArenaAlignDefault::Ceil(sizeof(void*)) != sizeof(void*)) {
+      desired_capacity =
+          ArenaAlignDefault::Ceil(desired_capacity * sizeof(void*)) /
+          sizeof(void*);
+    }
+    if (arena->TryTrimTail(r->elements + r->capacity,
+                           r->elements + desired_capacity)) {
+      r->capacity = desired_capacity;
+    }
   }
 
  protected:
@@ -483,7 +511,7 @@ class PROTOBUF_EXPORT RepeatedPtrFieldBase {
   void ReserveWithArena(Arena* arena, int capacity);
 
   template <typename TypeHandler>
-  static inline Value<TypeHandler>* copy(const Value<TypeHandler>* value) {
+  static Value<TypeHandler>* copy(const Value<TypeHandler>* value) {
     return cast<TypeHandler>(CloneSlow(nullptr, *value));
   }
 
@@ -518,8 +546,8 @@ class PROTOBUF_EXPORT RepeatedPtrFieldBase {
   }
 
   void SwapElements(int index1, int index2) {
-    internal::RuntimeAssertInBounds(index1, current_size_);
-    internal::RuntimeAssertInBounds(index2, current_size_);
+    internal::RuntimeAssertInBounds(index1, size());
+    internal::RuntimeAssertInBounds(index2, size());
     using std::swap;  // enable ADL with fallback
     swap(element_at(index1), element_at(index2));
   }
@@ -545,8 +573,10 @@ class PROTOBUF_EXPORT RepeatedPtrFieldBase {
   template <typename TypeHandler>
   Value<TypeHandler>* AddFromCleared() {
     if (current_size_ < allocated_size()) {
-      return cast<TypeHandler>(
-          element_at(ExchangeCurrentSize(current_size_ + 1)));
+      auto* res =
+          cast<TypeHandler>(element_at(ExchangeCurrentSize(current_size_ + 1)));
+      PROTOBUF_ASSUME(res != nullptr);
+      return res;
     } else {
       return nullptr;
     }
@@ -625,7 +655,7 @@ class PROTOBUF_EXPORT RepeatedPtrFieldBase {
   // arena.
   template <typename TypeHandler>
   Value<TypeHandler>* UnsafeArenaReleaseLast() {
-    internal::RuntimeAssertInBounds(0, current_size_);
+    internal::RuntimeAssertInBounds(0, size());
     ExchangeCurrentSize(current_size_ - 1);
     auto* result = cast<TypeHandler>(element_at(current_size_));
     if (using_sso()) {
@@ -676,7 +706,7 @@ class PROTOBUF_EXPORT RepeatedPtrFieldBase {
                                       Arena* other_arena);
 
   // Gets the Arena on which this RepeatedPtrField stores its elements.
-  inline Arena* GetArena() const {
+  Arena* GetArena() const {
     return ResolveArena<&RepeatedPtrFieldBase::resolver_>(this);
   }
 
@@ -758,16 +788,16 @@ class PROTOBUF_EXPORT RepeatedPtrFieldBase {
   // Replaces current_size_ with new_size and returns the previous value of
   // current_size_. This function is intended to be the only place where
   // current_size_ is modified.
-  inline int ExchangeCurrentSize(int new_size) {
+  int ExchangeCurrentSize(int new_size) {
     return std::exchange(current_size_, new_size);
   }
-  inline bool SizeAtCapacity() const {
+  bool SizeAtCapacity() const {
     // Harden invariant size() <= allocated_size() <= Capacity().
     ABSL_DCHECK_LE(size(), allocated_size());
     ABSL_DCHECK_LE(allocated_size(), Capacity());
     return current_size_ == Capacity();
   }
-  inline bool AllocatedSizeAtCapacity() const {
+  bool AllocatedSizeAtCapacity() const {
     // Harden invariant size() <= allocated_size() <= Capacity().
     ABSL_DCHECK_LE(size(), allocated_size());
     ABSL_DCHECK_LE(allocated_size(), Capacity());
@@ -810,17 +840,17 @@ class PROTOBUF_EXPORT RepeatedPtrFieldBase {
   }
 
   template <typename TypeHandler>
-  static inline Value<TypeHandler>* cast(void* element) {
+  static Value<TypeHandler>* cast(void* element) {
     return reinterpret_cast<Value<TypeHandler>*>(element);
   }
   template <typename TypeHandler>
-  static inline const Value<TypeHandler>* cast(const void* element) {
+  static const Value<TypeHandler>* cast(const void* element) {
     return reinterpret_cast<const Value<TypeHandler>*>(element);
   }
 
   // REQUIRES: arena == nullptr
   template <typename TypeHandler>
-  static inline void Delete(void* obj) {
+  static void Delete(void* obj) {
     TypeHandler::Delete(cast<TypeHandler>(obj));
   }
 
@@ -858,10 +888,11 @@ class PROTOBUF_EXPORT RepeatedPtrFieldBase {
   //
   // Pre-condition: |extend_amount| must be > 0.
   void** InternalExtend(int extend_amount, Arena* arena);
+  void** InternalExtend(int extend_amount, SerialArena* arena);
 
   // Ensures that capacity is at least `n` elements.
   // Returns a pointer to the element directly beyond the last element.
-  inline void** InternalReserve(int n, Arena* arena) {
+  void** InternalReserve(int n, Arena* arena) {
     if (n <= Capacity()) {
       void** elements = using_sso() ? &tagged_rep_or_elem_ : rep()->elements;
       return elements + current_size_;
@@ -953,8 +984,7 @@ template <>
 struct FieldArenaRep<RepeatedPtrFieldBase> {
   using Type = RepeatedPtrFieldWithArenaBase;
 
-  static inline RepeatedPtrFieldBase* Get(
-      RepeatedPtrFieldWithArenaBase* arena_rep) {
+  static RepeatedPtrFieldBase* Get(RepeatedPtrFieldWithArenaBase* arena_rep) {
     return &arena_rep->field();
   }
 };
@@ -963,7 +993,7 @@ template <>
 struct FieldArenaRep<const RepeatedPtrFieldBase> {
   using Type = const RepeatedPtrFieldWithArenaBase;
 
-  static inline const RepeatedPtrFieldBase* Get(
+  static const RepeatedPtrFieldBase* Get(
       const RepeatedPtrFieldWithArenaBase* arena_rep) {
     return &arena_rep->field();
   }
@@ -1081,8 +1111,8 @@ class GenericTypeHandler {
       ptr = Arena::Create<Type>(arena, std::forward<Args>(args)...);
     };
   }
-  static constexpr auto GetNewFromPrototypeFunc(
-      const Type* prototype ABSL_ATTRIBUTE_LIFETIME_BOUND) {
+  static constexpr auto GetNewFromPrototypeFunc(const Type* prototype) {
+    static_assert(std::is_base_of_v<MessageLite, Type>);
     ABSL_DCHECK(prototype != nullptr);
     return [prototype](Arena* arena, void*& ptr) {
       ptr = GetClassData(*prototype)->New(arena);
@@ -1096,21 +1126,19 @@ class GenericTypeHandler {
     };
   }
 
-  static inline Arena* GetArena(Type* value) {
-    return Arena::InternalGetArena(value);
-  }
+  static Arena* GetArena(Type* value) { return Arena::InternalGetArena(value); }
 
-  static inline void Delete(Type* value) {
+  static void Delete(Type* value) {
     static_assert(std::is_base_of_v<MessageLite, Type>);
     // Using virtual destructor to reduce generated code size that would have
     // happened otherwise due to inlined `~Type()`.
     InternalOutOfLineDeleteMessageLite(value);
   }
-  static inline void Clear(Type* value) {
+  static void Clear(Type* value) {
     static_assert(std::is_base_of_v<MessageLite, Type>);
     value->Clear();
   }
-  static inline size_t SpaceUsedLong(const Type& value) {
+  static size_t SpaceUsedLong(const Type& value) {
     // NOTE: For `SpaceUsedLong()`, we do need `Message`, not `MessageLite`.
     static_assert(std::is_base_of_v<Message, Type>);
     return value.SpaceUsedLong();
@@ -1122,8 +1150,8 @@ class GenericTypeHandler {
 
   static const Type& default_instance() {
     static_assert(has_default_instance());
-    return *static_cast<const GenericType*>(
-        MessageTraits<Type>::default_instance());
+    return *reinterpret_cast<const GenericType*>(
+        MessageTraits<Type>::class_data()->default_instance());
   }
   static constexpr bool has_default_instance() {
     return !std::is_same_v<Type, Message> && !std::is_same_v<Type, MessageLite>;
@@ -1164,11 +1192,11 @@ class GenericTypeHandler<std::string> {
     return GetNewFunc();
   }
 
-  static inline Arena* GetArena(Type*) { return nullptr; }
+  static Arena* GetArena(Type*) { return nullptr; }
 
-  static inline void Delete(Type* value) { delete value; }
-  static inline void Clear(Type* value) { value->clear(); }
-  static inline void Merge(const Type& from, Type* to) { *to = from; }
+  static void Delete(Type* value) { delete value; }
+  static void Clear(Type* value) { value->clear(); }
+  static void Merge(const Type& from, Type* to) { *to = from; }
   static size_t SpaceUsedLong(const Type& value) {
     return sizeof(value) + StringSpaceUsedExcludingSelfLong(value);
   }
@@ -1199,19 +1227,19 @@ class GenericTypeHandler<absl::string_view>
 template <typename Element>
 class ABSL_ATTRIBUTE_WARN_UNUSED RepeatedPtrField final
     : private internal::RepeatedPtrFieldBase {
-  static_assert(!std::is_const<Element>::value,
+  static_assert(!std::is_const_v<Element>,
                 "We do not support const value types.");
-  static_assert(!std::is_volatile<Element>::value,
+  static_assert(!std::is_volatile_v<Element>,
                 "We do not support volatile value types.");
-  static_assert(!std::is_pointer<Element>::value,
+  static_assert(!std::is_pointer_v<Element>,
                 "We do not support pointer value types.");
-  static_assert(!std::is_reference<Element>::value,
+  static_assert(!std::is_reference_v<Element>,
                 "We do not support reference value types.");
   static constexpr PROTOBUF_ALWAYS_INLINE void StaticValidityCheck() {
     static_assert(
-        std::disjunction<
+        std::disjunction_v<
             internal::is_supported_string_type<Element>,
-            internal::is_supported_message_type<Element>>::value,
+            internal::is_supported_message_type<Element>>,
         "We only support string and Message types in RepeatedPtrField.");
     static_assert(alignof(Element) <= internal::ArenaAlignDefault::align,
                   "Overaligned types are not supported");
@@ -1246,21 +1274,22 @@ class ABSL_ATTRIBUTE_WARN_UNUSED RepeatedPtrField final
       : RepeatedPtrField(offset) {}
   PROTOBUF_ALWAYS_INLINE RepeatedPtrField(
       internal::InternalVisibility, internal::InternalMetadataOffset offset,
-      const RepeatedPtrField& rhs)
-      : RepeatedPtrField(offset, rhs) {}
+      Arena* arena, const RepeatedPtrField& rhs)
+      : RepeatedPtrField(offset, arena, rhs) {}
 
-  template <typename Iter,
-            typename = typename std::enable_if<std::is_constructible<
-                Element, decltype(*std::declval<Iter>())>::value>::type>
+  template <typename Iter, typename = std::enable_if_t<std::is_constructible_v<
+                               Element, decltype(*std::declval<Iter>())>>>
   RepeatedPtrField(Iter begin, Iter end);
 
   PROTOBUF_ALWAYS_INLINE RepeatedPtrField(const RepeatedPtrField& rhs)
-      : RepeatedPtrField(internal::InternalMetadataOffset(), rhs) {}
+      : RepeatedPtrField(internal::InternalMetadataOffset(), /*arena=*/nullptr,
+                         rhs) {}
   RepeatedPtrField& operator=(const RepeatedPtrField& other)
       ABSL_ATTRIBUTE_LIFETIME_BOUND;
 
   PROTOBUF_ALWAYS_INLINE RepeatedPtrField(RepeatedPtrField&& rhs) noexcept
-      : RepeatedPtrField(internal::InternalMetadataOffset(), std::move(rhs)) {}
+      : RepeatedPtrField(internal::InternalMetadataOffset(), /*arena=*/nullptr,
+                         std::move(rhs)) {}
   RepeatedPtrField& operator=(RepeatedPtrField&& other) noexcept
       ABSL_ATTRIBUTE_LIFETIME_BOUND;
 
@@ -1571,8 +1600,8 @@ class ABSL_ATTRIBUTE_WARN_UNUSED RepeatedPtrField final
 
   friend class internal::TcParser;
 
-  template <typename ElementType>
-  friend class RepeatedFieldProxy;
+  template <typename ElementType, bool kOrProxy>
+  friend class internal::MutableRepeatedFieldProxyImpl;
 
   template <typename T>
   friend struct WeakRepeatedPtrField;
@@ -1585,9 +1614,9 @@ class ABSL_ATTRIBUTE_WARN_UNUSED RepeatedPtrField final
   using TypeHandler = internal::GenericTypeHandler<Element>;
 
   constexpr explicit RepeatedPtrField(internal::InternalMetadataOffset offset);
-  RepeatedPtrField(internal::InternalMetadataOffset offset,
+  RepeatedPtrField(internal::InternalMetadataOffset offset, Arena* arena,
                    const RepeatedPtrField& rhs);
-  RepeatedPtrField(internal::InternalMetadataOffset offset,
+  RepeatedPtrField(internal::InternalMetadataOffset offset, Arena* arena,
                    RepeatedPtrField&& rhs);
 
 
@@ -1613,10 +1642,6 @@ class ABSL_ATTRIBUTE_WARN_UNUSED RepeatedPtrField final
 
   void ExtractSubrangeWithArena(Arena* arena, int start, int num,
                                 Element** elements);
-
-  void AddAllocatedForParse(Element* p, Arena* arena) {
-    return RepeatedPtrFieldBase::AddAllocatedForParse(p, arena);
-  }
 };
 
 // -------------------------------------------------------------------
@@ -1641,10 +1666,13 @@ constexpr PROTOBUF_ALWAYS_INLINE RepeatedPtrField<Element>::RepeatedPtrField(
 
 template <typename Element>
 PROTOBUF_ALWAYS_INLINE RepeatedPtrField<Element>::RepeatedPtrField(
-    internal::InternalMetadataOffset offset, const RepeatedPtrField& rhs)
+    internal::InternalMetadataOffset offset, Arena* arena,
+    const RepeatedPtrField& rhs)
     : RepeatedPtrFieldBase(offset) {
   StaticValidityCheck();
-  MergeFrom(rhs);
+  ABSL_DCHECK_EQ(arena, GetArena());
+  if (rhs.empty()) return;
+  RepeatedPtrFieldBase::MergeFrom<Element>(rhs, arena);
 }
 
 template <typename Element>
@@ -1659,8 +1687,17 @@ template <typename Element>
 RepeatedPtrField<Element>::~RepeatedPtrField() {
   StaticValidityCheck();
   if (!NeedsDestroy()) return;
-  if constexpr (std::is_base_of<MessageLite, Element>::value) {
+  if constexpr (std::is_base_of_v<MessageLite, Element>) {
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+    if constexpr (std::is_same_v<Element, MessageLite> ||
+                  std::is_same_v<Element, Message>) {
+      DestroyProtos();
+    } else {
+      DestroyMessageLites(internal::MessageTraits<Element>::class_data());
+    }
+#else
     DestroyProtos();
+#endif
   } else {
     Destroy<TypeHandler>();
   }
@@ -1698,11 +1735,12 @@ inline RepeatedPtrField<Element>& RepeatedPtrField<Element>::operator=(
 
 template <typename Element>
 inline RepeatedPtrField<Element>::RepeatedPtrField(
-    internal::InternalMetadataOffset offset, RepeatedPtrField&& rhs)
+    internal::InternalMetadataOffset offset, Arena* arena,
+    RepeatedPtrField&& rhs)
     : RepeatedPtrFieldBase(offset) {
+  ABSL_DCHECK_EQ(arena, GetArena());
   // We don't just call Swap(&rhs) here because it would perform 3 copies if rhs
   // is on a different arena.
-  Arena* arena = GetArena();
   if (internal::CanMoveWithInternalSwap(arena, rhs.GetArena())) {
     InternalSwap(&rhs);
   } else {
@@ -1821,9 +1859,9 @@ template <typename Element>
 template <typename Iter>
 PROTOBUF_NDEBUG_INLINE void RepeatedPtrField<Element>::AddWithArena(
     Arena* arena, Iter begin, Iter end) {
-  if (std::is_base_of<
+  if (std::is_base_of_v<
           std::forward_iterator_tag,
-          typename std::iterator_traits<Iter>::iterator_category>::value) {
+          typename std::iterator_traits<Iter>::iterator_category>) {
     int reserve = static_cast<int>(std::distance(begin, end));
     ReserveWithArena(arena, size() + reserve);
   }
@@ -1849,7 +1887,7 @@ inline void RepeatedPtrField<Element>::DeleteSubrange(int start, int num) {
       H::Delete(static_cast<Element*>(subrange[i]));
     }
   }
-  UnsafeArenaExtractSubrange(start, num, nullptr);
+  UnsafeArenaExtractSubrange(start, num, /*elements=*/nullptr);
 }
 
 template <typename Element>
@@ -2010,9 +2048,9 @@ inline size_t RepeatedPtrField<Element>::SpaceUsedExcludingSelfLong() const {
   // `google::protobuf::Message` has a virtual method `SpaceUsedLong`, hence we can
   // instantiate just one function for all protobuf messages.
   // Note: std::is_base_of requires that `Element` is a concrete class.
-  using H = typename std::conditional<std::is_base_of<Message, Element>::value,
-                                      internal::GenericTypeHandler<Message>,
-                                      TypeHandler>::type;
+  using H =
+      std::conditional_t<std::is_base_of_v<Message, Element>,
+                         internal::GenericTypeHandler<Message>, TypeHandler>;
   return RepeatedPtrFieldBase::SpaceUsedExcludingSelfLong<H>();
 }
 
@@ -2080,7 +2118,7 @@ template <typename Element>
 struct FieldArenaRep<RepeatedPtrField<Element>> {
   using Type = RepeatedPtrFieldWithArena<Element>;
 
-  static inline RepeatedPtrField<Element>* Get(
+  static RepeatedPtrField<Element>* Get(
       RepeatedPtrFieldWithArena<Element>* arena_rep) {
     return &arena_rep->field();
   }
@@ -2090,7 +2128,7 @@ template <typename Element>
 struct FieldArenaRep<const RepeatedPtrField<Element>> {
   using Type = const RepeatedPtrFieldWithArena<Element>;
 
-  static inline const RepeatedPtrField<Element>* Get(
+  static const RepeatedPtrField<Element>* Get(
       const RepeatedPtrFieldWithArena<Element>* arena_rep) {
     return &arena_rep->field();
   }
@@ -2127,16 +2165,17 @@ class RustRepeatedMessageHelper {
   }
 
   static void Reserve(RepeatedPtrFieldBase& field, size_t additional) {
-    field.ReserveWithArena(field.GetArena(), field.size() + additional);
+    field.ReserveWithArena(field.GetArena(),
+                           internal::CheckedAdd(field.size(), additional));
   }
 
   static const MessageLite& At(const RepeatedPtrFieldBase& field,
                                size_t index) {
-    return field.at<GenericTypeHandler<MessageLite>>(index);
+    return field.at<GenericTypeHandler<MessageLite>>(static_cast<int>(index));
   }
 
   static MessageLite& At(RepeatedPtrFieldBase& field, size_t index) {
-    return field.at<GenericTypeHandler<MessageLite>>(index);
+    return field.at<GenericTypeHandler<MessageLite>>(static_cast<int>(index));
   }
 };
 
@@ -2156,7 +2195,7 @@ class ABSL_ATTRIBUTE_VIEW RepeatedPtrIterator {
  public:
   using iterator = RepeatedPtrIterator<Element>;
   using iterator_category = std::random_access_iterator_tag;
-  using value_type = typename std::remove_const<Element>::type;
+  using value_type = std::remove_const_t<Element>;
   using difference_type = std::ptrdiff_t;
   using pointer = Element*;
   using reference = Element&;
@@ -2448,9 +2487,9 @@ RepeatedPtrField<Element>::pointer_end() const ABSL_ATTRIBUTE_LIFETIME_BOUND {
       const_cast<const void* const*>(raw_data() + size()));
 }
 
-// Like C++20's std::erase_if, for RepeatedPtrField
-// For string containers, the predicate is called with an `absl::string_view`.
-// Otherwise, it is called with a `const T&`.
+// Like C++20's std::erase_if, for RepeatedPtrField. The order of calls to the
+// predicate is not specified. For string containers, the predicate is called
+// with an `absl::string_view`. Otherwise, it is called with a `const T&`.
 template <typename T, typename Pred>
 size_t erase_if(RepeatedPtrField<T>& cont, Pred pred) {
   // We use `partition` instead of `remove` to keep all the erased elements at
@@ -2642,14 +2681,6 @@ class UnsafeArenaAllocatedRepeatedPtrFieldBackInsertIterator {
 };
 }  // namespace internal
 
-// Provides a back insert iterator for RepeatedPtrField instances,
-// similar to std::back_inserter().
-template <typename T>
-internal::RepeatedPtrFieldBackInsertIterator<T> RepeatedPtrFieldBackInserter(
-    RepeatedPtrField<T>* const mutable_field) {
-  return internal::RepeatedPtrFieldBackInsertIterator<T>(mutable_field);
-}
-
 // Special back insert iterator for RepeatedPtrField instances, just in
 // case someone wants to write generic template code that can access both
 // RepeatedFields and RepeatedPtrFields using a common name.
@@ -2657,6 +2688,15 @@ template <typename T>
 internal::RepeatedPtrFieldBackInsertIterator<T> RepeatedFieldBackInserter(
     RepeatedPtrField<T>* const mutable_field) {
   return internal::RepeatedPtrFieldBackInsertIterator<T>(mutable_field);
+}
+
+// Provides a back insert iterator for RepeatedPtrField instances,
+// similar to std::back_inserter().
+template <typename T>
+PROTOBUF_DEPRECATE_AND_INLINE()
+internal::RepeatedPtrFieldBackInsertIterator<T> RepeatedPtrFieldBackInserter(
+    RepeatedPtrField<T>* const mutable_field) {
+  return RepeatedFieldBackInserter(mutable_field);
 }
 
 // Provides a back insert iterator for RepeatedPtrField instances
