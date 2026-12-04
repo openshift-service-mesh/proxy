@@ -56,6 +56,11 @@ void ExtProcIntegrationTest::addDownstreamExtProcFilter(
     envoy::extensions::filters::http::ext_proc::v3::ExternalProcessor proto_config,
     const std::string& ext_proc_filter_name) {
   setGrpcService(*proto_config.mutable_grpc_service(), cluster_name, grpc_upstream->localAddress());
+  // Same default message timeout as initializeConfig() gives the single filter, see the comment
+  // there.
+  if (!proto_config.has_message_timeout()) {
+    proto_config.mutable_message_timeout()->set_seconds(5);
+  }
   envoy::extensions::filters::network::http_connection_manager::v3::HttpFilter ext_proc_filter;
   ext_proc_filter.set_name(ext_proc_filter_name);
   ext_proc_filter.mutable_typed_config()->PackFrom(proto_config);
@@ -92,6 +97,14 @@ void ExtProcIntegrationTest::initializeConfig(
         auto* new_lb_endpoint = endpoints->add_lb_endpoints();
         new_lb_endpoint->MergeFrom(endpoints->lb_endpoints(0));
       }
+    }
+
+    // The filter's default message timeout (200ms) is shorter than a round trip through the
+    // fake ext_proc server can take under the sanitizers. A timeout fails the request with a 504
+    // (or passes it through unprocessed with failure_mode_allow), and the test then fails on
+    // whatever it expected next. Tests of the timeout itself set their own.
+    if (!proto_config_.has_message_timeout()) {
+      proto_config_.mutable_message_timeout()->set_seconds(5);
     }
 
     const std::string valid_grpc_cluster_name = "ext_proc_server_0";
@@ -525,6 +538,24 @@ void ExtProcIntegrationTest::processResponseBodyMessage(
   }
 }
 
+void ExtProcIntegrationTest::processStreamedResponseBodyAs(absl::string_view body) {
+  bool end_stream = false;
+  bool first_chunk = true;
+  while (!end_stream) {
+    processResponseBodyMessage(*grpc_upstreams_[0], false,
+                               [&](const HttpBody& chunk, BodyResponse& body_resp) {
+                                 end_stream = chunk.end_of_stream();
+                                 body_resp.mutable_response()->mutable_body_mutation()->set_body(
+                                     first_chunk ? std::string(body) : "");
+                                 first_chunk = false;
+                                 return true;
+                               });
+    if (testing::Test::HasFatalFailure()) {
+      return;
+    }
+  }
+}
+
 void ExtProcIntegrationTest::processResponseTrailersMessage(
     FakeUpstream& grpc_upstream, bool first_message,
     absl::optional<std::function<bool(const HttpTrailers&, TrailersResponse&)>> cb) {
@@ -727,6 +758,12 @@ void ExtProcIntegrationTest::testGetAndCloseStream() {
   // Just close the stream without doing anything
   processor_stream_->startGrpcStream();
   processor_stream_->finishGrpcStream(Grpc::Status::Ok);
+
+  // finishGrpcStream() only posts the response on the fake upstream's dispatcher. In
+  // observability mode, the main stream does not wait for the ext_proc stream, so wait until Envoy
+  // has processed the close before allowing the main response to complete and consume its logging
+  // info.
+  test_server_->waitForCounterGe("http.config_test.ext_proc.server_half_closed", 1);
 
   handleUpstreamRequest();
   verifyDownstreamResponse(*response, 200);

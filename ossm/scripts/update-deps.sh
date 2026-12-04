@@ -110,19 +110,21 @@ function run_bazel() {
   # Workaround to force fetch of rules_license
   bazel --output_base="${OUTPUT_BASE}" fetch @remote_java_tools//java_tools/zlib:zlib || true
 
-  # Workaround to force fetch of protoc for arm
-  bazel --output_base="${OUTPUT_BASE}" fetch @com_google_protobuf_protoc_linux_aarch_64//:protoc
+  # These protoc binaries are needed by offline builds on the other architectures.
+  bazel --output_base="${OUTPUT_BASE}" fetch \
+    @com_google_protobuf_protoc_linux_aarch_64//:protoc \
+    @com_google_protobuf_protoc_linux_ppcle_64//:protoc
 
   bazel --output_base="${OUTPUT_BASE}" fetch @gperftools//:all || true
 
   # Fetch luajit2 explicitly - needed for s390x/ppc64le builds
   bazel --output_base="${OUTPUT_BASE}" fetch @luajit2//:all || true
 
-  # Fetch all the rest and check everything using "build --nobuild "option
-  # Note: The envoy repository is automatically patched via patches = [...] in WORKSPACE
-  for config in x86_64 aarch64 s390x ppc; do
-    bazel --output_base="${OUTPUT_BASE}" build --nobuild --keep_going --config="${config}" //... || true
-  done
+  # Collect both Lua dependency graphs with the builder's native C++ toolchain.
+  # The ppc release config requires a native ppc64le toolchain, patched after copying.
+  bazel --output_base="${OUTPUT_BASE}" build --nobuild //...
+  bazel --output_base="${OUTPUT_BASE}" build --nobuild \
+    --@envoy//source/extensions/filters/common/lua:luajit2=1 //...
 }
 
 function patch_python() {
@@ -162,6 +164,7 @@ function main() {
   run_bazel
   copy_files
   patch_python
+  git apply "${ROOT_DIR}/ossm/patches/toolchains-llvm-local-includes.patch"
   patch_s390x
   patch_ppc64le
 
