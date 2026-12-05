@@ -582,6 +582,7 @@ TTLs
 TX
 TXT
 UA
+UB
 UAF
 UBSAN
 UDP
@@ -1805,6 +1806,8 @@ ztunnel
 UID
 UIDs
 configurability
+configurator
+configurators
 WDS
 OIDC
 Bredband
