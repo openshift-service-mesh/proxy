@@ -1,6 +1,6 @@
 module(
     name = "envoy_toolshed",
-    version = "0.5.30.envoy",
+    version = "0.5.31.envoy",
     bazel_compatibility = [">=7.2.1"],
 )
 
@@ -9,7 +9,7 @@ bazel_dep(name = "aspect_bazel_lib", version = "2.22.5")
 bazel_dep(name = "bazel_skylib", version = "1.9.2")
 bazel_dep(name = "boringssl", version = "0.20260929.0")
 bazel_dep(name = "buildifier_prebuilt", version = "10.2.0", repo_name = "buildifier")
-bazel_dep(name = "envoy_toolshed_jq", version = "0.5.30.envoy")
+bazel_dep(name = "envoy_toolshed_jq", version = "0.5.31.envoy")
 bazel_dep(name = "platforms", version = "1.1.0")
 bazel_dep(name = "rules_cc", version = "0.2.28")
 bazel_dep(name = "rules_pkg", version = "1.3.0")
@@ -101,6 +101,15 @@ pip.parse(
     requirements_lock = "//dependency/cve:requirements.txt",
 )
 use_repo(pip, "cve_pip3")
+
+# Sphinx itself, to test the Sphinx rules and extensions with.
+dev_pip = use_extension("@rules_python//python/extensions:pip.bzl", "pip", dev_dependency = True)
+dev_pip.parse(
+    hub_name = "sphinx_test_pip3",
+    python_version = PYTHON_VERSION_DEFAULT,
+    requirements_lock = "//sphinx/ext/test:requirements.txt",
+)
+use_repo(dev_pip, "sphinx_test_pip3")
 
 reachability_test_ext = use_extension("//dependency/test:reachability_test_extension.bzl", "reachability_test_extension", dev_dependency = True)
 use_repo(reachability_test_ext, "apparent_excluded_repo", "apparent_excluded_transitive_repo")
