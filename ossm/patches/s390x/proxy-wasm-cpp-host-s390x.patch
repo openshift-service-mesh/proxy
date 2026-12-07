@@ -1,13 +1,21 @@
 diff --git a/ossm/vendor/proxy_wasm_cpp_host/bazel/BUILD b/ossm/vendor/proxy_wasm_cpp_host/bazel/BUILD
-index 15f323fa7..23f677cb3 100644
 --- a/ossm/vendor/proxy_wasm_cpp_host/bazel/BUILD
 +++ b/ossm/vendor/proxy_wasm_cpp_host/bazel/BUILD
-@@ -52,21 +52,8 @@ config_setting(
+@@ -12,7 +12,6 @@
+ # See the License for the specific language governing permissions and
+ # limitations under the License.
+ 
+-load("@bazel_skylib//lib:selects.bzl", "selects")
+ load(":v8_transition.bzl", "v8_lib_no_pointer_compression")
+ 
+ package(default_visibility = ["//visibility:public"])
+@@ -53,21 +52,8 @@
  )
-
+ 
  config_setting(
 -    name = "requested_crypto_system",
--    values = {"define": "crypto=system"},
++    name = "crypto_system",
+     values = {"define": "crypto=system"},
 -)
 -
 -config_setting(
@@ -16,12 +24,11 @@ index 15f323fa7..23f677cb3 100644
 -)
 -
 -selects.config_setting_group(
-     name = "crypto_system",
+-    name = "crypto_system",
 -    match_any = [
 -        ":requested_crypto_system",
 -        ":linux_s390x",
 -    ],
-+    values = {"define": "crypto=system"},
  )
-
- exports_files(["tsan_suppressions.txt"])
+ 
+ # V8 library with pointer compression disabled using V8's Starlark transition.
