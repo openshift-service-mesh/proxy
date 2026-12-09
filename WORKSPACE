@@ -29,10 +29,10 @@ new_local_repository(
 # 1. Determine SHA256 `wget https://github.com/envoyproxy/envoy/archive/$COMMIT.tar.gz && sha256sum $COMMIT.tar.gz`
 # 2. Update .bazelversion, envoy.bazelrc and .bazelrc if needed.
 #
-# Commit date: 2026-10-27
-ENVOY_SHA = "8893f913fc5b911f7c40a394186fe815a0bd7b85"
+# Commit date: 2026-12-03
+ENVOY_SHA = "719e5f4df9fcacaa59c1a7f490007b199f33edc8"
 
-ENVOY_SHA256 = "65af5bfdd8bad7e3bb96b94cfd99d02b20710cc1fb46c361f1f1268eedbb863f"
+ENVOY_SHA256 = "aafac8e175a96c818f3afa3b8234fdd51bffaad80c51f45fefe0d6fc76b80df9"
 
 ENVOY_ORG = "envoyproxy"
 

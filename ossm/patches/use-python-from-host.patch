@@ -10,7 +10,7 @@ diff --git a/bazel/python_dependencies.bzl b/bazel/python_dependencies.bzl
          requirements_lock = "@envoy//tools/base:requirements.txt",
          extra_pip_args = ["--require-hashes"],
      )
-
+ 
      pip_parse(
          name = "dev_pip3",
 -        python_interpreter_target = "@python3_12_host//:python",
@@ -18,7 +18,7 @@ diff --git a/bazel/python_dependencies.bzl b/bazel/python_dependencies.bzl
          requirements_lock = "@envoy//tools/dev:requirements.txt",
          extra_pip_args = ["--require-hashes"],
      )
-
+ 
      pip_parse(
          name = "fuzzing_pip3",
 -        python_interpreter_target = "@python3_12_host//:python",
@@ -29,7 +29,8 @@ diff --git a/bazel/python_dependencies.bzl b/bazel/python_dependencies.bzl
 diff --git a/bazel/repositories_extra.bzl b/bazel/repositories_extra.bzl
 --- a/bazel/repositories_extra.bzl
 +++ b/bazel/repositories_extra.bzl
-@@ -8,7 +8,7 @@ load("@proxy_wasm_cpp_host//bazel/cargo/wasmtime/remote:crates.bzl", "crate_rep
+@@ -9,7 +9,7 @@ load("@envoy_toolshed//pigz:repositories.bzl", "load_pigz_toolchains", "setup_pi
+ load("@envoy_toolshed//sysroot:sysroot.bzl", "setup_sysroots")
  load("@rules_cc//cc:extensions.bzl", "compatibility_proxy_repo")
  load("@rules_java//java:rules_java_deps.bzl", java_compatibility_proxy_repo = "compatibility_proxy_repo")
 -load("@rules_python//python:repositories.bzl", "py_repositories", "python_register_toolchains")
@@ -37,10 +38,10 @@ diff --git a/bazel/repositories_extra.bzl b/bazel/repositories_extra.bzl
  load("@toolchains_llvm//toolchain:deps.bzl", "bazel_toolchain_dependencies")
  load("//bazel:repositories.bzl", "external_http_archive")
  load("//bazel/external/cargo:crates.bzl", "raze_fetch_remote_crates")
-@@ -43,18 +43,6 @@ def envoy_dependencies_extra(
-     crate_repositories()
+@@ -57,19 +57,7 @@ def envoy_dependencies_extra(
+     raze_fetch_remote_crates()
      py_repositories()
-
+ 
 -    # Registers underscored Python minor version - eg `python3_10`
 -    # When use_host_tools is True, skip registering the hermetic Python toolchain
 -    # and use the host Python instead. This is unsupported by the Envoy project
@@ -55,5 +56,24 @@ diff --git a/bazel/repositories_extra.bzl b/bazel/repositories_extra.bzl
 -    if use_host_tools:
 -        native.register_toolchains("@rules_python//python:autodetecting_toolchain")
 +    native.register_toolchains("@rules_python//python/runtime_env_toolchains:all")
-
+ 
      aspect_bazel_lib_dependencies()
+ 
+diff --git a/bazel/dependency_imports.bzl b/bazel/dependency_imports.bzl
+--- a/bazel/dependency_imports.bzl
++++ b/bazel/dependency_imports.bzl
+@@ -138,7 +138,13 @@
+     gazelle_dependencies(go_sdk = "go_sdk")
+     apple_rules_dependencies()
+     pip_dependencies()
+-    pip_cve_dependencies()
++    # Downstream: use the host Python instead of the (unregistered) hermetic
++    # `@python3_12_host`. `python_interpreter_target` takes precedence over
++    # `python_interpreter`, so clear it explicitly.
++    pip_cve_dependencies(
++        python_interpreter = "/usr/bin/python3",
++        python_interpreter_target = None,
++    )
+     pip_dev_dependencies()
+     pip_fuzzing_dependencies()
+     rules_pkg_dependencies()
