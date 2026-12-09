@@ -59,3 +59,21 @@ diff --git a/bazel/repositories_extra.bzl b/bazel/repositories_extra.bzl
  
      aspect_bazel_lib_dependencies()
  
+diff --git a/bazel/dependency_imports.bzl b/bazel/dependency_imports.bzl
+--- a/bazel/dependency_imports.bzl
++++ b/bazel/dependency_imports.bzl
+@@ -138,7 +138,13 @@
+     gazelle_dependencies(go_sdk = "go_sdk")
+     apple_rules_dependencies()
+     pip_dependencies()
+-    pip_cve_dependencies()
++    # Downstream: use the host Python instead of the (unregistered) hermetic
++    # `@python3_12_host`. `python_interpreter_target` takes precedence over
++    # `python_interpreter`, so clear it explicitly.
++    pip_cve_dependencies(
++        python_interpreter = "/usr/bin/python3",
++        python_interpreter_target = None,
++    )
+     pip_dev_dependencies()
+     pip_fuzzing_dependencies()
+     rules_pkg_dependencies()

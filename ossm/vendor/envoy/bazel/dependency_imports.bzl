@@ -138,7 +138,13 @@ def envoy_dependency_imports(
     gazelle_dependencies(go_sdk = "go_sdk")
     apple_rules_dependencies()
     pip_dependencies()
-    pip_cve_dependencies()
+    # Downstream: use the host Python instead of the (unregistered) hermetic
+    # `@python3_12_host`. `python_interpreter_target` takes precedence over
+    # `python_interpreter`, so clear it explicitly.
+    pip_cve_dependencies(
+        python_interpreter = "/usr/bin/python3",
+        python_interpreter_target = None,
+    )
     pip_dev_dependencies()
     pip_fuzzing_dependencies()
     rules_pkg_dependencies()
