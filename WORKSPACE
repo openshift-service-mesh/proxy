@@ -28,7 +28,7 @@ new_local_repository(
 # 1. Determine SHA256 `wget https://github.com/envoyproxy/envoy/archive/$COMMIT.tar.gz && sha256sum $COMMIT.tar.gz`
 # 2. Update .bazelversion, envoy.bazelrc and .bazelrc if needed.
 #
-# Commit date: 11/05/26
+# Commit date: 12/10/26
 ENVOY_SHA = "53c4d3e2d075d36ad8a6390374a4e7f359f9797c"
 
 ENVOY_SHA256 = "19a67e7f29da104dffc508627cbc5f3c60da00d3a9d9ab9dd05696dbb5a0dff5"
@@ -39,8 +39,8 @@ ENVOY_REPO = "envoy"
 
 # Since we include envoy-openssl, and not envoy, we are only interested in OPENSSL_ENVOY_SHA(256)?.
 # and not in ENVOY_SHA(256)?. The latter may be incorrect or outdated, and that's not an issue.
-OPENSSL_ENVOY_SHA = "a8b39d83f851500874ad37b2701b0530d3bd3149"
-OPENSSL_ENVOY_SHA256 = "1ca7a9029d8c0045a6226ac80142112f484f18eb3c3304e4675fdaf3459e7176"
+OPENSSL_ENVOY_SHA = "bbf91bbc72ea48cca73f11c1c3e3578e1c79dbc4"
+OPENSSL_ENVOY_SHA256 = "c6595a8ba50305826dc91e38c0c70ccd3ec0b68089650d9c0011e7fe5bbfe4fd"
 OPENSSL_ENVOY_ORG = "envoyproxy"
 OPENSSL_ENVOY_REPO = "envoy-openssl"
 
