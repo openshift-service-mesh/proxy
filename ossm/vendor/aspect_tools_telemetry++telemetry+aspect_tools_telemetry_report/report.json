@@ -1,10 +1,10 @@
 {
   "tools_telemetry": {
     "arch": "amd64",
-    "bazel_version": "9.3.2",
+    "bazel_version": "9.3.3",
     "bazelisk": false,
     "ci": true,
-    "counter": "372",
+    "counter": "374",
     "deps": {
       "aspect_rules_esbuild": "0.23.0",
       "aspect_tools_telemetry": "0.2.6"
