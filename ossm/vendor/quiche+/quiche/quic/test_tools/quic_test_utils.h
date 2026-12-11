@@ -1380,6 +1380,9 @@ class MockQuicConnectionDebugVisitor : public QuicConnectionDebugVisitor {
 
   MOCK_METHOD(void, OnCryptoFrame, (const QuicCryptoFrame&), (override));
 
+  MOCK_METHOD(void, OnHandshakeDoneFrame, (const QuicHandshakeDoneFrame&),
+              (override));
+
   MOCK_METHOD(void, OnRstStreamFrame, (const QuicRstStreamFrame&), (override));
 
   MOCK_METHOD(void, OnConnectionCloseFrame, (const QuicConnectionCloseFrame&),
@@ -1428,7 +1431,7 @@ class MockReceivedPacketManager : public QuicReceivedPacketManager {
 
   MOCK_METHOD(void, RecordPacketReceived,
               (const QuicPacketHeader& header, QuicTime receipt_time,
-               const QuicEcnCodepoint ecn),
+               const QuicEcnCodepoint ecn, QuicTime kernel_receive_timestamp),
               (override));
   MOCK_METHOD(bool, IsMissing, (QuicPacketNumber packet_number), (override));
   MOCK_METHOD(bool, IsAwaitingPacket, (QuicPacketNumber packet_number),

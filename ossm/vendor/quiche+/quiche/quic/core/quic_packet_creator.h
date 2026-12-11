@@ -37,6 +37,7 @@
 #include "quiche/quic/core/quic_types.h"
 #include "quiche/quic/core/quic_versions.h"
 #include "quiche/quic/core/scone.h"
+#include "quiche/quic/platform/api/quic_flags.h"
 #include "quiche/quic/platform/api/quic_socket_address.h"
 #include "quiche/common/platform/api/quiche_export.h"
 #include "quiche/common/platform/api/quiche_logging.h"
@@ -335,7 +336,7 @@ class QUICHE_EXPORT QuicPacketCreator {
 
   // Sets the encryption level that will be applied to new packets.
   void set_encryption_level(EncryptionLevel level);
-  EncryptionLevel encryption_level() { return packet_.encryption_level; }
+  EncryptionLevel encryption_level() const { return packet_.encryption_level; }
 
   // packet number of the last created packet, or 0 if no packets have been
   // created.
@@ -532,6 +533,13 @@ class QUICHE_EXPORT QuicPacketCreator {
       append_scone_indicator_ = true;
       SetMaxPacketLength(max_packet_length() - kSconeIndicatorLength);
     }
+  }
+
+  void set_bundle_crypto_with_other_frames(bool value) {
+    bundle_crypto_with_other_frames_ = value;
+  }
+  bool bundle_crypto_with_other_frames() const {
+    return bundle_crypto_with_other_frames_;
   }
 
  private:
@@ -760,6 +768,12 @@ class QUICHE_EXPORT QuicPacketCreator {
 
   // If true, the current packet should append 0xc813 to end of the datagram.
   bool append_scone_indicator_ = false;
+
+  bool bundle_crypto_with_other_frames_ = false;
+
+  // Latched value of quic_min_2byte_packet_number flag.
+  const bool min_2byte_packet_number_ : 1 =
+      GetQuicReloadableFlag(quic_min_2byte_packet_number);
 };
 
 }  // namespace quic

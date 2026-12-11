@@ -1572,24 +1572,16 @@ size_t BalsaFrame::ProcessInput(const char* input, size_t size) {
           const char c = *current;
           const int32_t framing_found = HeaderFramingFound(c);
           if (framing_found != 0) {
-            // TODO(b/434893483) remove these code counts
-            if (framing_found == kValidTerm1 && is_request_) {
-              QUICHE_CODE_COUNT(balsa_frame_framing_found_valid_term1_request);
-            } else if (framing_found == kValidTerm1 && !is_request_) {
-              QUICHE_CODE_COUNT(balsa_frame_framing_found_valid_term1_response);
-            } else if (framing_found == kValidTerm2 && is_request_) {
-              QUICHE_CODE_COUNT(balsa_frame_framing_found_valid_term2_request);
-            } else if (framing_found == kValidTerm2 && !is_request_) {
-              QUICHE_CODE_COUNT(balsa_frame_framing_found_valid_term2_response);
-            }
-
             // If we've found the end of the chunk, then we're done.
             ++current;
 
             if (framing_found != kValidTerm1) {
-              QUICHE_CODE_COUNT(
-                  chunked_body_does_not_end_with_crlf_crlf_detected);
-              protocol_defects_.chunked_body_does_not_end_with_crlf_crlf = true;
+              if (!protocol_defects_.chunked_body_does_not_end_with_crlf_crlf) {
+                protocol_defects_.chunked_body_does_not_end_with_crlf_crlf =
+                    true;
+                QUICHE_CODE_COUNT(
+                    chunked_body_does_not_end_with_crlf_crlf_detected);
+              }
               if (http_validation_policy()
                       .require_chunked_body_end_with_crlf_crlf) {
                 QUICHE_CODE_COUNT(
@@ -1658,7 +1650,8 @@ size_t BalsaFrame::ProcessInput(const char* input, size_t size) {
               start_of_trailer_line_ = trailer_length_;
             }
           }
-          if (HeaderFramingFound(c) != 0) {
+          const int32_t framing_found = HeaderFramingFound(c);
+          if (framing_found != 0) {
             parse_state_ = BalsaFrameEnums::MESSAGE_FULLY_READ;
             if (trailers_ != nullptr) {
               trailers_->WriteFromFramer(on_entry, current - on_entry);

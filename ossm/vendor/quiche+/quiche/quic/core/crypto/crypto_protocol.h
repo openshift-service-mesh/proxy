@@ -200,6 +200,8 @@ DEFINE_STATIC_QUIC_TAG(BB2S);  // Exit STARTUP on
                                // rounds in a row.
 DEFINE_STATIC_QUIC_TAG(B3NP);  // For BBRv3, disable precautionary
                                // bandwidth probing.
+DEFINE_STATIC_QUIC_TAG(BTSC);  // Clamp BBR bandwidth samples using QUIC
+                               // receive timestamps.
 DEFINE_STATIC_QUIC_TAG(NTLP);  // No tail loss probe
 DEFINE_STATIC_QUIC_TAG(1TLP);  // 1 tail loss probe
 DEFINE_STATIC_QUIC_TAG(1RTO);  // Send 1 packet upon RTO
@@ -264,6 +266,10 @@ DEFINE_STATIC_QUIC_TAG(NRTT);  // Ignore initial RTT
 DEFINE_STATIC_QUIC_TAG(1PTO);  // Send 1 packet upon PTO.
 DEFINE_STATIC_QUIC_TAG(2PTO);  // Send 2 packets upon PTO.
 DEFINE_STATIC_QUIC_TAG(PTO2);  // Send 2 packets upon PTO during handshake.
+DEFINE_STATIC_QUIC_TAG(FPUP);  // Client-only. Arm a 1ms PTO on the first
+                               // undecryptable packet received before
+                               // HANDSHAKE keys, regardless of prior PTOs,
+                               // and reset PTO backoff when it fires.
 
 DEFINE_STATIC_QUIC_TAG(6PTO);  // Closes connection on 6
                                // consecutive PTOs.
@@ -330,6 +336,9 @@ DEFINE_STATIC_QUIC_TAG(NCMR);  // Do not attempt connection
 DEFINE_STATIC_QUIC_TAG(DFER);  // Do not defer sending.
 DEFINE_STATIC_QUIC_TAG(CDFR);  // Defer sending on client.
 DEFINE_STATIC_QUIC_TAG(DAOP);  // Defer sending ACK-only packets on client.
+DEFINE_STATIC_QUIC_TAG(SDAO);  // Defer sending ACK-only packets on server
+                               // while delivering queued packets to a new
+                               // session.
 
 // Pacing options.
 DEFINE_STATIC_QUIC_TAG(NPCO);  // No pacing offload.
@@ -527,6 +536,8 @@ DEFINE_STATIC_QUIC_TAG(SAOW);  // Send ACKs after OnCanWrite.
 DEFINE_STATIC_QUIC_TAG(CPLP);  // Coalesce PING with last packet.
 DEFINE_STATIC_QUIC_TAG(PHSR);  // Prioritize handshake over stream
                                // retransmissions.
+DEFINE_STATIC_QUIC_TAG(BCWF);  // Bundle CRYPTO with other frames.
+DEFINE_STATIC_QUIC_TAG(C1RP);  // Coalesce 1-RTT PING with HANDSHAKE retransmit.
 
 // Stats collection tags
 DEFINE_STATIC_QUIC_TAG(EPID);  // Endpoint identifier.

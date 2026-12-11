@@ -443,7 +443,8 @@ void EncapsulatedSession::InnerStream::ProcessCapsule(
       const quiche::WebTransportStreamDataCapsule& data =
           capsule.web_transport_stream_data();
       if (!data.data.empty()) {
-        incoming_reads_.push_back(IncomingRead{data.data, std::string()});
+        incoming_reads_.push_back(
+            IncomingRead{data.data, quiche::QuicheBuffer()});
       }
       // Fast path: if the visitor consumes all of the incoming reads, we don't
       // need to copy data from the capsule parser.
@@ -454,8 +455,9 @@ void EncapsulatedSession::InnerStream::ProcessCapsule(
       for (IncomingRead& read : incoming_reads_) {
         QUICHE_DCHECK(!read.data.empty());
         if (read.storage.empty()) {
-          read.storage = std::string(read.data);
-          read.data = read.storage;
+          read.storage =
+              quiche::QuicheBuffer::Copy(session_->allocator_, read.data);
+          read.data = read.storage.AsStringView();
         }
       }
       return;
@@ -556,8 +558,9 @@ Stream::ReadResult EncapsulatedSession::InnerStream::Read(
     memcpy(output.data(), read.data.data(), size_to_read);
     output = output.subspan(size_to_read);
   }
-  bool fin_consumed = SkipBytes(total_size);
-  return ReadResult{total_size, fin_consumed};
+  const size_t bytes_read = total_size - output.size();
+  bool fin_consumed = SkipBytes(bytes_read);
+  return ReadResult{bytes_read, fin_consumed};
 }
 Stream::ReadResult EncapsulatedSession::InnerStream::Read(std::string* output) {
   const size_t total_size = ReadableBytes();

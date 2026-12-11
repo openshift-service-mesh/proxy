@@ -19,10 +19,12 @@
 #include <vector>
 
 #include "absl/base/casts.h"
+#include "absl/base/thread_annotations.h"
 #include "absl/container/flat_hash_set.h"
 #include "absl/hash/hash.h"
 #include "absl/strings/str_cat.h"
 #include "absl/strings/string_view.h"
+#include "absl/synchronization/mutex.h"
 #include "absl/synchronization/notification.h"
 #include "absl/time/clock.h"
 #include "absl/time/time.h"
@@ -146,8 +148,11 @@ using spdy::SpdySerializedFrame;
 using spdy::SpdySettingsIR;
 using ::testing::_;
 using ::testing::Assign;
+using ::testing::Each;
 using ::testing::HasSubstr;
+using ::testing::IsEmpty;
 using ::testing::NiceMock;
+using ::testing::Not;
 using ::testing::UnorderedElementsAreArray;
 
 #ifndef NDEBUG
@@ -597,42 +602,35 @@ class EndToEndTest : public QuicTestWithParam<TestParams> {
     copt.push_back(kPLE1);
     client_config_.SetConnectionOptionsToSend(copt);
 
+    if (use_preferred_address_) {
+      SetQuicReloadableFlag(quic_use_received_client_addresses_cache, true);
+      const QuicIpAddress preferred_host = TestLoopback(2);
+      if (preferred_host == server_address_.host()) {
+        ADD_FAILURE() << "Preferred address and server address have the same "
+                         "host "
+                      << server_address_.host();
+        return false;
+      }
+      server_preferred_address_ = QuicSocketAddress(preferred_host, /*port=*/0);
+      // Listen on Any with an ephemeral port so the kernel picks a port free
+      // across all local addresses, avoiding a bind conflict when rebinding
+      // from a specific loopback IP to Any.
+      server_listening_address_ =
+          QuicSocketAddress(preferred_host.IsIPv4() ? QuicIpAddress::Any4()
+                                                    : QuicIpAddress::Any6(),
+                            /*port=*/0);
+    }
+
     // Start the server first, because CreateQuicClient() attempts
     // to connect to the server.
     StartServer();
+    if (!server_thread_) {
+      return false;
+    }
 
-    if (use_preferred_address_) {
-      SetQuicReloadableFlag(quic_use_received_client_addresses_cache, true);
-      // At this point, the server has an ephemeral port to listen on. Restart
-      // the server with the preferred address.
-      StopServer();
-      // server_address_ now contains the random listening port.
-      server_preferred_address_ =
-          QuicSocketAddress(TestLoopback(2), server_address_.port());
-      if (server_preferred_address_ == server_address_) {
-        ADD_FAILURE() << "Preferred address and server address are the same "
-                      << server_address_;
-        return false;
-      }
-      // Send server preferred address and let server listen on Any.
-      if (server_preferred_address_.host().IsIPv4()) {
-        server_listening_address_ =
-            QuicSocketAddress(QuicIpAddress::Any4(), server_address_.port());
-        server_config_.SetIPv4AlternateServerAddressToSend(
-            server_preferred_address_);
-      } else {
-        server_listening_address_ =
-            QuicSocketAddress(QuicIpAddress::Any6(), server_address_.port());
-        server_config_.SetIPv6AlternateServerAddressToSend(
-            server_preferred_address_);
-      }
-      // Server restarts.
-      server_writer_ = new PacketDroppingTestWriter();
-      StartServer();
-
-      if (!GetQuicFlag(quic_always_support_server_preferred_address)) {
-        client_config_.SetConnectionOptionsToSend(QuicTagVector{kSPAD});
-      }
+    if (use_preferred_address_ &&
+        !GetQuicFlag(quic_always_support_server_preferred_address)) {
+      client_config_.SetConnectionOptionsToSend(QuicTagVector{kSPAD});
     }
 
     if (!connect_to_server_on_initialize_) {
@@ -718,8 +716,35 @@ class EndToEndTest : public QuicTestWithParam<TestParams> {
       server_thread_->server()->SetPreSharedKey(pre_shared_key_server_);
     }
     server_thread_->Initialize();
-    server_address_ =
-        QuicSocketAddress(server_address_.host(), server_thread_->GetPort());
+    const int port = server_thread_->GetPort();
+    if (port == 0) {
+      // Reset server_thread_ before failing so TearDown() does not Join() an
+      // unstarted thread.
+      server_thread_.reset();
+      delete server_writer_;
+      server_writer_ = nullptr;
+      FAIL() << "Server failed to bind to " << server_listening_address;
+    }
+    server_address_ = QuicSocketAddress(server_address_.host(), port);
+    if (server_listening_address_.has_value()) {
+      server_listening_address_ =
+          QuicSocketAddress(server_listening_address_->host(), port);
+    }
+    if (use_preferred_address_) {
+      server_preferred_address_ =
+          QuicSocketAddress(server_preferred_address_.host(), port);
+      if (server_preferred_address_.host().IsIPv4()) {
+        server_config_.SetIPv4AlternateServerAddressToSend(
+            server_preferred_address_);
+        QuicServerPeer::GetConfig(server_thread_->server())
+            ->SetIPv4AlternateServerAddressToSend(server_preferred_address_);
+      } else {
+        server_config_.SetIPv6AlternateServerAddressToSend(
+            server_preferred_address_);
+        QuicServerPeer::GetConfig(server_thread_->server())
+            ->SetIPv6AlternateServerAddressToSend(server_preferred_address_);
+      }
+    }
     QuicDispatcher* dispatcher =
         QuicServerPeer::GetDispatcher(server_thread_->server());
     ASSERT_TRUE(dispatcher != nullptr);
@@ -744,23 +769,28 @@ class EndToEndTest : public QuicTestWithParam<TestParams> {
     if (server_thread_) {
       server_thread_->Quit();
       server_thread_->Join();
+      server_thread_.reset();
     }
     if (will_restart) {
       // server_address_ now contains the random listening port. Since many
       // tests will attempt to re-bind the socket, claim it so that the kernel
       // doesn't give away the ephemeral port.
+      const QuicSocketAddress server_listening_address =
+          server_listening_address_.has_value() ? *server_listening_address_
+                                                : server_address_;
       QuicUdpSocketApi socket_api;
       fd_ = socket_api.Create(
-          server_address_.host().AddressFamilyToInt(),
+          server_listening_address.host().AddressFamilyToInt(),
           /*receive_buffer_size =*/kDefaultSocketReceiveBuffer,
           /*send_buffer_size =*/kDefaultSocketReceiveBuffer);
       if (fd_ == kQuicInvalidSocketFd) {
         QUIC_LOG(ERROR) << "CreateSocket() failed: " << strerror(errno);
         return;
       }
-      int rc = socket_api.Bind(fd_, server_address_);
-      if (rc < 0) {
+      if (!socket_api.Bind(fd_, server_listening_address)) {
         QUIC_LOG(ERROR) << "Bind failed: " << strerror(errno);
+        socket_api.Destroy(fd_);
+        fd_ = kQuicInvalidSocketFd;
         return;
       }
     }
@@ -1790,13 +1820,17 @@ TEST_P(EndToEndTest, ReceiveTimestampsStats) {
   QuicConnection* client_connection = GetClientConnection();
   ASSERT_NE(client_connection, nullptr);
   client_connection->EnableIncomingReceiveTimestamps(1024);
-  client_connection->EnableOutgoingReceiveTimestamps(1024);
+  client_connection->EnableOutgoingReceiveTimestamps(
+      1024, /*exponent=*/0,
+      QuicReceiveTimestampSourcePolicy::kKernelTimestampsPreferred);
 
   server_thread_->Pause();
   QuicConnection* server_connection = GetServerConnection();
   if (server_connection != nullptr) {
     server_connection->EnableIncomingReceiveTimestamps(1024);
-    server_connection->EnableOutgoingReceiveTimestamps(1024);
+    server_connection->EnableOutgoingReceiveTimestamps(
+        1024, /*exponent=*/0,
+        QuicReceiveTimestampSourcePolicy::kKernelTimestampsPreferred);
   } else {
     ADD_FAILURE() << "Missing server connection";
   }
@@ -2356,11 +2390,6 @@ TEST_P(EndToEndTest, LargePostNoPacketLossWithDelayAndReordering) {
 
 // TODO(b/214587920): make this test not rely on timeouts.
 TEST_P(EndToEndTest, QUICHE_SLOW_TEST(AddressToken)) {
-  client_config_.set_max_time_before_crypto_handshake(
-      QuicTime::Delta::FromSeconds(3));
-  client_config_.set_max_idle_time_before_crypto_handshake(
-      QuicTime::Delta::FromSeconds(1));
-
   client_extra_copts_.push_back(kTRTT);
   ASSERT_TRUE(Initialize());
   if (!version_.IsIetfQuic()) {
@@ -2432,7 +2461,13 @@ TEST_P(EndToEndTest, QUICHE_SLOW_TEST(AddressToken)) {
   // Mock server crash.
   StopServer();
 
-  // The handshake fails due to idle timeout.
+  // The handshake fails due to idle timeout. Use a short idle timeout only for
+  // this intentionally blackholed handshake so real handshakes keep the full
+  // fixture timeout.
+  const QuicTime::Delta original_idle_timeout =
+      client_->client()->config()->max_idle_time_before_crypto_handshake();
+  client_->client()->config()->set_max_idle_time_before_crypto_handshake(
+      QuicTime::Delta::FromMilliseconds(100));
   client_->Connect();
   ASSERT_FALSE(client_->client()->WaitForOneRttKeysAvailable());
   client_->WaitForWriteToFlush();
@@ -2441,6 +2476,8 @@ TEST_P(EndToEndTest, QUICHE_SLOW_TEST(AddressToken)) {
   EXPECT_THAT(client_->connection_error(), IsError(QUIC_NETWORK_IDLE_TIMEOUT));
 
   // Server restarts.
+  client_->client()->config()->set_max_idle_time_before_crypto_handshake(
+      original_idle_timeout);
   server_writer_ = new PacketDroppingTestWriter();
   StartServer();
 
@@ -2474,11 +2511,6 @@ TEST_P(EndToEndTest, QUICHE_SLOW_TEST(AddressToken)) {
 // Verify that client does not reuse a source address token.
 // TODO(b/214587920): make this test not rely on timeouts.
 TEST_P(EndToEndTest, QUICHE_SLOW_TEST(AddressTokenNotReusedByClient)) {
-  client_config_.set_max_time_before_crypto_handshake(
-      QuicTime::Delta::FromSeconds(3));
-  client_config_.set_max_idle_time_before_crypto_handshake(
-      QuicTime::Delta::FromSeconds(1));
-
   ASSERT_TRUE(Initialize());
   if (!version_.IsIetfQuic()) {
     return;
@@ -2501,6 +2533,8 @@ TEST_P(EndToEndTest, QUICHE_SLOW_TEST(AddressTokenNotReusedByClient)) {
 
   // Pause the server thread again to blackhole packets from client.
   server_thread_->Pause();
+  client_->client()->config()->set_max_idle_time_before_crypto_handshake(
+      QuicTime::Delta::FromMilliseconds(100));
   client_->Connect();
   EXPECT_FALSE(client_->client()->WaitForOneRttKeysAvailable());
   EXPECT_FALSE(client_->client()->connected());
@@ -5469,21 +5503,32 @@ class SconePacketWriter : public PacketDroppingTestWriter {
     if (buf_len < kSconeIndicatorLength) {
       return WriteResult(WRITE_STATUS_ERROR, 0);
     }
-    if (!saw_scone_indicator_.has_value()) {
-      absl::string_view data(buffer, buf_len);
-      saw_scone_indicator_ = data.ends_with("\xc8\x13");
+    int next_scone_index = 0;
+    {
+      absl::MutexLock lock(mutex_);
+      if (!saw_scone_indicator_.has_value()) {
+        absl::string_view data(buffer, buf_len);
+        saw_scone_indicator_ = data.ends_with("\xc8\x13");
+      }
+      next_scone_index =
+          (last_report_index_.value_or(-1) + 1) % kMaxSconeReports;
     }
     // Look for SCONE header.
     char new_buffer[kMaxOutgoingPacketSize];
-    int next_scone_index =
-        (last_report_index_.value_or(-1) + 1) % kMaxSconeReports;
     bool is_scone = MaybeUpdateSconePacket(
         buffer, new_buffer, buf_len, kReportedValues[next_scone_index].first);
     if (!is_scone) {
       return PacketDroppingTestWriter::WritePacket(
           buffer, buf_len, self_address, peer_address, options, params);
     }
-    last_report_index_ = next_scone_index;
+    {
+      absl::MutexLock lock(mutex_);
+      last_report_index_ = next_scone_index;
+      ++num_scone_packets_written_;
+      if (kReportedValues[next_scone_index].second.has_value()) {
+        expected_bandwidth_ = *kReportedValues[next_scone_index].second;
+      }
+    }
     if (fake_drop_first_n_scone_packets_ > 0) {
       --fake_drop_first_n_scone_packets_;
       return WriteResult(WRITE_STATUS_OK, buf_len);
@@ -5499,14 +5544,18 @@ class SconePacketWriter : public PacketDroppingTestWriter {
     fake_drop_first_n_scone_packets_ = fake_drop_first_n_scone_packets;
   }
 
-  std::optional<QuicBandwidth> last_bandwidth_report() const {
-    if (!last_report_index_.has_value()) {
-      return std::nullopt;
-    }
-    return kReportedValues[*last_report_index_].second;
+  QuicBandwidth expected_bandwidth() const {
+    absl::MutexLock lock(mutex_);
+    return expected_bandwidth_;
+  }
+
+  size_t num_scone_packets_written() const {
+    absl::MutexLock lock(mutex_);
+    return num_scone_packets_written_;
   }
 
   bool SawSconeIndicator() const {
+    absl::MutexLock lock(mutex_);
     return saw_scone_indicator_.has_value() && *saw_scone_indicator_;
   }
 
@@ -5519,10 +5568,14 @@ class SconePacketWriter : public PacketDroppingTestWriter {
           {25, GetSconeBandwidths()[25]},
           {127, std::nullopt},
       };
-  std::optional<int> last_report_index_;
+  mutable absl::Mutex mutex_;
+  std::optional<int> last_report_index_ ABSL_GUARDED_BY(mutex_);
+  QuicBandwidth expected_bandwidth_ ABSL_GUARDED_BY(mutex_) =
+      QuicBandwidth::Zero();
+  size_t num_scone_packets_written_ ABSL_GUARDED_BY(mutex_) = 0;
 
   // If nullopt, no packet has been processed by the writer.
-  std::optional<bool> saw_scone_indicator_;
+  std::optional<bool> saw_scone_indicator_ ABSL_GUARDED_BY(mutex_);
   int32_t fake_drop_first_n_scone_packets_ = 0;
 };
 
@@ -5570,7 +5623,9 @@ TEST_P(EndToEndTest, SconeProtocolClientToServer) {
     ASSERT_TRUE(Initialize());
     return;
   }
-  client_config_.set_scone_packet_interval(QuicTime::Delta::FromSeconds(1));
+  constexpr QuicTime::Delta kSconeInterval =
+      QuicTime::Delta::FromMilliseconds(50);
+  client_config_.set_scone_packet_interval(kSconeInterval);
   server_config_.set_parse_scone_packets(true);
   delete client_writer_;
   client_writer_ = new SconePacketWriter();
@@ -5604,22 +5659,22 @@ TEST_P(EndToEndTest, SconeProtocolClientToServer) {
   server_thread_->Resume();
 
   // Send requests and progress time to ensure SCONE packets are sent.
-  // The send interval is 1 second, so we wait slightly more than 1 second
-  // between requests.
-  QuicBandwidth previous_report = QuicBandwidth::Zero();
+  // Wait slightly more than kSconeInterval between requests so each iteration
+  // triggers a new SCONE packet.
   for (size_t i = 0; i < kMaxSconeReports; ++i) {
-    client_->SendSynchronousRequest("/bar");
-    client_->WaitUntil(1005, []() { return false; });
-    ASSERT_NE(server_session, nullptr);
-    if (!scone_writer->last_bandwidth_report().has_value()) {
-      // The report was "Unknown", so the session has the previous value.
-      EXPECT_EQ(server_session->received_bandwidth(), previous_report);
-      continue;
+    if (i > 0) {
+      client_->WaitUntil(60, []() { return false; });
     }
-    EXPECT_EQ(server_session->received_bandwidth(),
-              scone_writer->last_bandwidth_report());
-    previous_report = server_session->received_bandwidth();
+    client_->SendSynchronousRequest("/bar");
+    ASSERT_NE(server_session, nullptr);
+    EXPECT_TRUE(server_thread_->WaitUntil(
+        [&]() {
+          return server_session->received_bandwidth() ==
+                 scone_writer->expected_bandwidth();
+        },
+        QuicTime::Delta::FromSeconds(5)));
   }
+  EXPECT_GE(scone_writer->num_scone_packets_written(), kMaxSconeReports);
   ASSERT_TRUE(scone_writer->SawSconeIndicator());
 }
 
@@ -5628,8 +5683,10 @@ TEST_P(EndToEndTest, SconeProtocolServerToClient) {
     ASSERT_TRUE(Initialize());
     return;
   }
+  constexpr QuicTime::Delta kSconeInterval =
+      QuicTime::Delta::FromMilliseconds(50);
   client_config_.set_parse_scone_packets(true);
-  server_config_.set_scone_packet_interval(QuicTime::Delta::FromSeconds(1));
+  server_config_.set_scone_packet_interval(kSconeInterval);
 
   delete client_writer_;
   client_writer_ = new SconePacketWriter();
@@ -5646,17 +5703,19 @@ TEST_P(EndToEndTest, SconeProtocolServerToClient) {
       absl::down_cast<QuicTestClientSession*>(client_->client()->session());
   ASSERT_NE(client_session, nullptr);
   // Send requests and progress time to ensure SCONE packets are sent.
-  // The send interval is 1 second, so we wait slightly more than 1 second
-  // between requests.
-  QuicBandwidth previous_report = QuicBandwidth::Zero();
+  // Wait slightly more than kSconeInterval between requests so each iteration
+  // triggers a new SCONE packet.
   for (size_t i = 0; i < kMaxSconeReports; ++i) {
+    if (i > 0) {
+      client_->WaitUntil(60, []() { return false; });
+    }
     client_->SendSynchronousRequest("/bar");
-    client_->WaitUntil(1005, []() { return false; });
-    EXPECT_EQ(
-        client_session->received_bandwidth(),
-        network_element->last_bandwidth_report().value_or(previous_report));
-    previous_report = client_session->received_bandwidth();
+    EXPECT_TRUE(client_->WaitUntil(5000, [&]() {
+      return client_session->received_bandwidth() ==
+             network_element->expected_bandwidth();
+    }));
   }
+  EXPECT_GE(network_element->num_scone_packets_written(), kMaxSconeReports);
   EXPECT_TRUE(
       absl::down_cast<SconePacketWriter*>(client_writer_)->SawSconeIndicator());
 }
@@ -5852,7 +5911,6 @@ TEST_P(EndToEndTest, BadPacketHeaderFlags) {
 
 // Send a packet from the client with bad encrypted data.  The server should not
 // tear down the connection.
-// Marked as slow since it calls absl::SleepFor().
 TEST_P(EndToEndTest, QUICHE_SLOW_TEST(BadEncryptedData)) {
   ASSERT_TRUE(Initialize());
 
@@ -5868,17 +5926,42 @@ TEST_P(EndToEndTest, QUICHE_SLOW_TEST(BadEncryptedData)) {
   // Damage the encrypted data.
   std::string damaged_packet(packet->data(), packet->length());
   damaged_packet[30] ^= 0x01;
+  class UndecryptablePacketVisitor : public QuicConnectionDebugVisitor {
+   public:
+    void OnUndecryptablePacket(EncryptionLevel /*decryption_level*/,
+                               bool /*dropped*/) override {
+      if (!received_.HasBeenNotified()) {
+        received_.Notify();
+      }
+    }
+    bool Wait(absl::Duration timeout) {
+      return received_.WaitForNotificationWithTimeout(timeout);
+    }
+
+   private:
+    absl::Notification received_;
+  };
+  UndecryptablePacketVisitor debug_visitor;
+  server_thread_->ScheduleAndWaitForCompletion([&]() {
+    QuicConnection* server_connection = GetServerConnection();
+    ASSERT_NE(server_connection, nullptr);
+    server_connection->set_debug_visitor(&debug_visitor);
+  });
   QUIC_DLOG(INFO) << "Sending bad packet.";
   client_writer_->WritePacket(
       damaged_packet.data(), damaged_packet.length(),
       client_->client()->network_helper()->GetLatestClientAddress().host(),
       server_address_, nullptr, packet_writer_params_);
-  // Give the server time to process the packet.
-  absl::SleepFor(absl::Seconds(1));
+  // Wait for the server to process the damaged packet.
+  EXPECT_TRUE(debug_visitor.Wait(absl::Seconds(5)));
   // This error is sent to the connection's OnError (which ignores it), so the
   // dispatcher doesn't see it.
   // Pause the server so we can access the server's internals without races.
   server_thread_->Pause();
+  if (QuicConnection* server_connection = GetServerConnection();
+      server_connection != nullptr) {
+    server_connection->set_debug_visitor(nullptr);
+  }
   QuicDispatcher* dispatcher =
       QuicServerPeer::GetDispatcher(server_thread_->server());
   if (dispatcher != nullptr) {
@@ -8568,9 +8651,10 @@ TEST_P(EndToEndTest, TlsSessionTicketCreationTime) {
 
 TEST_P(EndToEndTest, BlockServerUntilSettingsReceived) {
   SetQuicReloadableFlag(quic_block_until_settings_received_copt, true);
+  SetQuicReloadableFlag(quic_simplify_waiting_for_settings, true);
   // Force loss to test data stream being blocked when SETTINGS are missing.
   SetPacketLossPercentage(30);
-  client_extra_copts_.push_back(kBSUS);
+  enable_web_transport_ = true;
   ASSERT_TRUE(Initialize());
 
   if (!version_.IsIetfQuic()) {
@@ -9286,7 +9370,7 @@ TEST_P(EndToEndTest, RejectTransferEncodingResponse) {
   memory_cache_backend_.AddResponse(server_hostname_, "/eep",
                                     std::move(headers), "", trailers.Clone());
 
-  std::string received_response = client_->SendSynchronousRequest("/eep");
+  [[maybe_unused]] std::string received_response = client_->SendSynchronousRequest("/eep");
   EXPECT_THAT(client_->stream_error(),
               IsStreamError(QUIC_BAD_APPLICATION_PAYLOAD));
 }
@@ -9652,14 +9736,14 @@ TEST_P(EndToEndMigrationTest, DoNotAdvertisePreferredAddressWithoutSPAD) {
 }
 
 TEST_P(EndToEndTest, MaxPacingRate) {
-  const std::string huge_response(10 * 1024 * 1024, 'a');  // 10 MB
+  const std::string huge_response(1 * 1024 * 1024, 'a');  // 1 MB
   ASSERT_TRUE(Initialize());
 
   if (!GetQuicReloadableFlag(quic_pacing_remove_non_initial_burst)) {
     return;
   }
 
-  AddToCache("/10MB_response", 200, huge_response);
+  AddToCache("/1MB_response", 200, huge_response);
 
   ASSERT_TRUE(client_->client()->WaitForHandshakeConfirmed());
 
@@ -9676,12 +9760,12 @@ TEST_P(EndToEndTest, MaxPacingRate) {
   });
 
   QuicTime start = QuicDefaultClock::Get()->Now();
-  SendSynchronousRequestAndCheckResponse(client_.get(), "/10MB_response",
+  SendSynchronousRequestAndCheckResponse(client_.get(), "/1MB_response",
                                          huge_response);
   QuicTime::Delta duration = QuicDefaultClock::Get()->Now() - start;
   QUIC_LOG(INFO) << "Response 1 duration: " << duration;
-  EXPECT_GE(duration, QuicTime::Delta::FromMilliseconds(5000));
-  EXPECT_LE(duration, QuicTime::Delta::FromMilliseconds(7500));
+  EXPECT_GE(duration, QuicTime::Delta::FromMilliseconds(450));
+  EXPECT_LE(duration, QuicTime::Delta::FromMilliseconds(1500));
 
   // Set up the second response to be paced at 512 KB/s.
   server_thread_->ScheduleAndWaitForCompletion([&]() {
@@ -9689,12 +9773,12 @@ TEST_P(EndToEndTest, MaxPacingRate) {
   });
 
   start = QuicDefaultClock::Get()->Now();
-  SendSynchronousRequestAndCheckResponse(client_.get(), "/10MB_response",
+  SendSynchronousRequestAndCheckResponse(client_.get(), "/1MB_response",
                                          huge_response);
   duration = QuicDefaultClock::Get()->Now() - start;
   QUIC_LOG(INFO) << "Response 2 duration: " << duration;
-  EXPECT_GE(duration, QuicTime::Delta::FromSeconds(20));
-  EXPECT_LE(duration, QuicTime::Delta::FromSeconds(25));
+  EXPECT_GE(duration, QuicTime::Delta::FromMilliseconds(1900));
+  EXPECT_LE(duration, QuicTime::Delta::FromMilliseconds(3500));
 }
 
 TEST_P(EndToEndTest, RequestsBurstMitigation) {
@@ -9997,12 +10081,95 @@ TEST_P(EndToEndTest,
 }
 
 TEST_P(EndToEndTest, SendAcksAfterOnCanWrite) {
-  SetQuicReloadableFlag(quic_send_acks_after_on_can_write, true);
+  SetQuicReloadableFlag(quic_send_acks_after_on_can_write2, true);
   client_extra_copts_.push_back(kSAOW);
   SetPacketLossPercentage(30);
   ASSERT_TRUE(Initialize());
   EXPECT_TRUE(client_->client()->WaitForHandshakeConfirmed());
   SendSynchronousFooRequestAndCheckResponse();
+}
+
+// Smoke test that 1-RTT and 0-RTT handshakes succeed with CRYPTO frame
+// bundling enabled.
+TEST_P(EndToEndTest, BundleCryptoWithOtherFrames) {
+  SetQuicReloadableFlag(quic_bundle_crypto_with_other_frames, true);
+  client_extra_copts_.push_back(kBCWF);
+  ASSERT_TRUE(Initialize());
+  if (!version_.IsIetfQuic()) {
+    return;
+  }
+  SendSynchronousFooRequestAndCheckResponse();
+  client_->Disconnect();
+
+  // Connect again using 0-RTT resumption.
+  client_->Connect();
+  SendSynchronousFooRequestAndCheckResponse();
+  EXPECT_TRUE(client_->client()->EarlyDataAccepted());
+  client_->Disconnect();
+}
+
+// Verifies that with BCWF, the server's post-handshake 1-RTT CRYPTO frame
+// (NewSessionTicket) is bundled into the same packet as HANDSHAKE_DONE.
+// Without BCWF, CRYPTO frames are always sent in their own packets.
+TEST_P(EndToEndTest, BundleCryptoWithOtherFramesBundlesHandshakeDone) {
+  if (!version_.IsIetfQuic()) {
+    ASSERT_TRUE(Initialize());
+    return;
+  }
+  SetQuicReloadableFlag(quic_bundle_crypto_with_other_frames, true);
+  client_extra_copts_.push_back(kBCWF);
+  int num_packets_received = 0;
+  std::vector<int> one_rtt_crypto_packets;
+  std::vector<int> handshake_done_packets;
+  NiceMock<MockQuicConnectionDebugVisitor> visitor;
+  ON_CALL(visitor, OnPacketHeader)
+      .WillByDefault(
+          [&](const QuicPacketHeader& /*header*/, QuicTime /*receive_time*/,
+              EncryptionLevel /*level*/) { ++num_packets_received; });
+  ON_CALL(visitor, OnCryptoFrame)
+      .WillByDefault([&](const QuicCryptoFrame& frame) {
+        if (frame.level == ENCRYPTION_FORWARD_SECURE) {
+          one_rtt_crypto_packets.push_back(num_packets_received);
+        }
+      });
+  ON_CALL(visitor, OnHandshakeDoneFrame)
+      .WillByDefault([&](const QuicHandshakeDoneFrame& /*frame*/) {
+        handshake_done_packets.push_back(num_packets_received);
+      });
+  connection_debug_visitor_ = &visitor;
+  ASSERT_TRUE(Initialize());
+  ASSERT_TRUE(client_->client()->WaitForHandshakeConfirmed());
+  SendSynchronousFooRequestAndCheckResponse();
+
+  server_thread_->Pause();
+  QuicConnection* server_connection = GetServerConnection();
+  EXPECT_NE(server_connection, nullptr);
+  if (server_connection != nullptr) {
+    EXPECT_TRUE(server_connection->bundle_crypto_with_other_frames());
+  }
+  server_thread_->Resume();
+  client_->Disconnect();
+
+  ASSERT_EQ(1u, handshake_done_packets.size());
+  EXPECT_THAT(one_rtt_crypto_packets, Not(IsEmpty()));
+  EXPECT_THAT(one_rtt_crypto_packets, Each(handshake_done_packets[0]));
+}
+
+TEST_P(EndToEndTest, ResponseHeadersCompleteAfterStreamClosesBeforeRead) {
+  ASSERT_TRUE(Initialize());
+  client_->SendRequest("/foo");
+  // Drive the event loop directly without calling ReadNextResponse(), so the
+  // completed stream sits in closed_stream_states_.
+  while (client_->connected() && client_->num_responses() == 0) {
+    client_->event_loop()->RunEventLoopOnce(
+        QuicTime::Delta::FromMilliseconds(50));
+  }
+  ASSERT_EQ(client_->num_responses(), 1u);
+  EXPECT_TRUE(client_->response_headers_complete());
+  EXPECT_TRUE(client_->WaitUntil(
+      60000, [this]() { return client_->response_headers_complete(); }));
+  EXPECT_TRUE(client_->response_complete());
+  EXPECT_EQ(kFooResponseBody, client_->response_body());
 }
 
 }  // namespace

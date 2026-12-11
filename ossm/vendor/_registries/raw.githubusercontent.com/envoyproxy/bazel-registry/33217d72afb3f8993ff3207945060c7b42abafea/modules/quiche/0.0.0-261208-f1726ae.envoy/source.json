@@ -1,7 +1,7 @@
 {
-    "url": "https://github.com/google/quiche/archive/a79cf0aa5494e25462631e6ea157a429a84e9595.tar.gz",
-    "integrity": "sha256-Nuks8ksWuqZ6h3Nipd40ou8lsZEkuMoeLYfcL2jY8Vo=",
-    "strip_prefix": "quiche-a79cf0aa5494e25462631e6ea157a429a84e9595",
+    "url": "https://github.com/google/quiche/archive/f1726ae9f95f9b46f5914b1e92d1f49d5429ace2.tar.gz",
+    "integrity": "sha256-g05+ZOltyE0tWkUt/ApB1h8Ssf6TvjGUvcZRkKYW8Dc=",
+    "strip_prefix": "quiche-f1726ae9f95f9b46f5914b1e92d1f49d5429ace2",
     "patch_strip": 1,
     "patches": {
         "balsa_frame_unused_variable.patch": "sha256-HnRMLDXAx2pwixjFeCkBiMLVl80pAjfn7bVDv4G8ftQ=",

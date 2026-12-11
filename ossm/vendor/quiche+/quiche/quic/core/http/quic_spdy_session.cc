@@ -566,7 +566,9 @@ QuicSpdySession::QuicSpdySession(
       max_outbound_header_list_size_(std::numeric_limits<size_t>::max()),
       spdy_framer_visitor_(new SpdyFramerVisitor(this)),
       qpack_decoder_send_stream_(nullptr),
-      spdy_framer_(SpdyFramer::ENABLE_COMPRESSION) {
+      spdy_framer_(SpdyFramer::ENABLE_COMPRESSION),
+      simplify_streams_waiting_for_settings_(
+          GetQuicReloadableFlag(quic_simplify_waiting_for_settings)) {
   h2_deframer_.set_visitor(spdy_framer_visitor_.get());
   h2_deframer_.set_debug_visitor(spdy_framer_visitor_.get());
   spdy_framer_.set_debug_visitor(spdy_framer_visitor_.get());
@@ -654,6 +656,13 @@ void QuicSpdySession::FillSettingsFrame() {
           << "WebTransport enabled, but extended CONNECT is not";
       settings_.values[SETTINGS_WEBTRANS_MAX_SESSIONS_DRAFT07] =
           kDefaultMaxWebTransportSessions;
+    }
+    if (versions.IsSet(WebTransportHttp3Version::kDraft17)) {
+      QUICHE_BUG_IF(
+          WT_draft17_enabled_extended_connect_disabled,
+          perspective() == Perspective::IS_SERVER && !allow_extended_connect())
+          << "WebTransport draft-17 enabled, but extended CONNECT is not";
+      settings_.values[SETTINGS_WT_ENABLED_DRAFT17] = 1;
     }
   }
   if (allow_extended_connect()) {
@@ -1128,19 +1137,42 @@ bool QuicSpdySession::OnSettingsFrame(
   // blocking on having the definitive settings list.
   QUICHE_DCHECK(!settings_received_);
   settings_received_ = true;
-  for (QuicStreamId stream_id : streams_waiting_for_settings_) {
-    QUICHE_RELOADABLE_FLAG_COUNT_N(quic_block_until_settings_received_copt, 4,
-                                   4);
-    QUICHE_DCHECK(ShouldBufferRequestsUntilSettings());
-    QuicSpdyStream* stream = GetOrCreateSpdyDataStream(stream_id);
-    if (stream == nullptr) {
-      // The stream may no longer exist, since it is possible for a stream to
-      // get reset while waiting for the SETTINGS frame.
-      continue;
+  if (simplify_streams_waiting_for_settings_) {
+    QUIC_RELOADABLE_FLAG_COUNT_N(quic_simplify_waiting_for_settings, 1, 3);
+    if (ShouldBufferRequestsUntilSettings()) {
+      PerformActionOnActiveStreams([this](QuicStream* stream) {
+        if (stream == nullptr) {
+          QUIC_BUG(OnSettingsFrame_PerformActionOnActiveStreams_nullptr)
+              << "PerformActionOnActiveStreams() passed nullptr as a stream "
+                 "pointer.";
+          return false;
+        }
+        const bool is_request_stream =
+            stream->type() == StreamType::BIDIRECTIONAL &&
+            QuicUtils::IsClientInitiatedStreamId(version().transport_version,
+                                                 stream->id());
+        if (is_request_stream && !stream->reading_stopped()) {
+          stream->OnDataAvailable();
+        }
+        // Stop iteration early if any of the streams closes the connection.
+        return connection()->connected();
+      });
     }
-    stream->OnDataAvailable();
+  } else {
+    for (QuicStreamId stream_id : streams_waiting_for_settings_) {
+      QUICHE_RELOADABLE_FLAG_COUNT_N(quic_block_until_settings_received_copt, 4,
+                                     4);
+      QUICHE_DCHECK(ShouldBufferRequestsUntilSettings());
+      QuicSpdyStream* stream = GetOrCreateSpdyDataStream(stream_id);
+      if (stream == nullptr) {
+        // The stream may no longer exist, since it is possible for a stream to
+        // get reset while waiting for the SETTINGS frame.
+        continue;
+      }
+      stream->OnDataAvailable();
+    }
+    streams_waiting_for_settings_.clear();
   }
-  streams_waiting_for_settings_.clear();
 
   return true;
 }
@@ -1381,6 +1413,22 @@ bool QuicSpdySession::OnSetting(uint64_t id, uint64_t value) {
             max_webtransport_sessions_[WebTransportHttp3Version::kDraft07] =
                 value;
           }
+        }
+        break;
+      case SETTINGS_WT_ENABLED_DRAFT17:
+        if (!WillNegotiateWebTransport() ||
+            !LocallySupportedWebTransportVersions().IsSet(
+                WebTransportHttp3Version::kDraft17)) {
+          break;
+        }
+        QUIC_DVLOG(1) << ENDPOINT
+                      << "SETTINGS_WT_ENABLED_DRAFT17 received with value "
+                      << value;
+        if (!VerifySettingIsZeroOrOne(id, value)) {
+          return false;
+        }
+        if (value == 1) {
+          peer_web_transport_versions_.Set(WebTransportHttp3Version::kDraft17);
         }
         break;
       default:
@@ -1913,6 +1961,10 @@ bool QuicSpdySession::ShouldProcessIncomingRequests() {
 void QuicSpdySession::OnStreamWaitingForClientSettings(QuicStreamId id) {
   QUICHE_DCHECK(ShouldBufferRequestsUntilSettings());
   QUICHE_DCHECK(QuicUtils::IsBidirectionalStreamId(id, version()));
+  if (simplify_streams_waiting_for_settings_) {
+    QUIC_RELOADABLE_FLAG_COUNT_N(quic_simplify_waiting_for_settings, 2, 3);
+    return;
+  }
   QUICHE_RELOADABLE_FLAG_COUNT_N(quic_block_until_settings_received_copt, 3, 4);
   streams_waiting_for_settings_.insert(id);
 }
@@ -2058,6 +2110,11 @@ void QuicSpdySession::set_allow_extended_connect(bool allow_extended_connect) {
 
 void QuicSpdySession::OnConfigNegotiated() {
   QuicSession::OnConfigNegotiated();
+
+  if (simplify_streams_waiting_for_settings_) {
+    QUIC_RELOADABLE_FLAG_COUNT_N(quic_simplify_waiting_for_settings, 3, 3);
+    return;
+  }
 
   if (GetQuicReloadableFlag(quic_block_until_settings_received_copt) &&
       perspective() == Perspective::IS_SERVER &&
