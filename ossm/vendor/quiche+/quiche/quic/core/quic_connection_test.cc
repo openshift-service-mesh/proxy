@@ -728,6 +728,36 @@ class QuicConnectionTest : public QuicTestWithParam<TestParams> {
     }
   }
 
+  // Applies `config` to the client connection, allows the peer to send
+  // HANDSHAKE packets which the client cannot yet decrypt, and sends an INITIAL
+  // ClientHello of `client_hello_size` bytes.
+  void SendClientHelloForUndecryptablePacketTest(const QuicConfig& config,
+                                                 size_t client_hello_size) {
+    EXPECT_CALL(*send_algorithm_, SetFromConfig(_, _));
+    EXPECT_CALL(*send_algorithm_, EnableECT1()).WillOnce(Return(false));
+    EXPECT_CALL(*send_algorithm_, EnableECT0()).WillOnce(Return(false));
+    connection_.SetFromConfig(config);
+    peer_framer_.SetEncrypter(
+        ENCRYPTION_HANDSHAKE,
+        std::make_unique<TaggingEncrypter>(ENCRYPTION_HANDSHAKE));
+    std::string initial_data(client_hello_size, 'a');
+    connection_.producer()->SaveCryptoData(ENCRYPTION_INITIAL, 0, initial_data);
+    QuicConnection::ScopedPacketFlusher flusher(&connection_);
+    connection_.SetDefaultEncryptionLevel(ENCRYPTION_INITIAL);
+    connection_.SendCryptoData(ENCRYPTION_INITIAL, initial_data.size(), 0);
+  }
+
+  // Advances the clock to the retransmission alarm deadline and fires it.
+  testing::AssertionResult AdvanceToAndFireRetransmissionAlarm() {
+    if (!connection_.GetRetransmissionAlarm()->IsSet()) {
+      return testing::AssertionFailure() << "Retransmission alarm is not set.";
+    }
+    clock_.AdvanceTime(connection_.GetRetransmissionAlarm()->deadline() -
+                       clock_.ApproximateNow());
+    connection_.GetRetransmissionAlarm()->Fire();
+    return testing::AssertionSuccess();
+  }
+
   void ProcessPacket(uint64_t number) {
     EXPECT_CALL(visitor_, OnStreamFrame(_)).Times(1);
     ProcessDataPacket(number);
@@ -885,16 +915,25 @@ class QuicConnectionTest : public QuicTestWithParam<TestParams> {
                                              ecn_codepoint);
   }
 
+  size_t ProcessFramePacketAtLevelWithKernelTimestamp(
+      uint64_t number, QuicFrame frame, EncryptionLevel level,
+      QuicTime kernel_receive_timestamp) {
+    QuicFrames frames;
+    frames.push_back(frame);
+    return ProcessFramesPacketAtLevelWithEcn(number, frames, level, ECN_NOT_ECT,
+                                             kernel_receive_timestamp);
+  }
+
   size_t ProcessFramesPacketAtLevel(uint64_t number, QuicFrames frames,
                                     EncryptionLevel level) {
     return ProcessFramesPacketAtLevelWithEcn(number, frames, level,
                                              ECN_NOT_ECT);
   }
 
-  size_t ProcessFramesPacketAtLevelWithEcn(uint64_t number,
-                                           const QuicFrames& frames,
-                                           EncryptionLevel level,
-                                           QuicEcnCodepoint ecn_codepoint) {
+  size_t ProcessFramesPacketAtLevelWithEcn(
+      uint64_t number, const QuicFrames& frames, EncryptionLevel level,
+      QuicEcnCodepoint ecn_codepoint,
+      QuicTime kernel_receive_timestamp = QuicTime::Zero()) {
     QuicPacketHeader header = ConstructPacketHeader(number, level);
     // Set the correct encryption level and encrypter on peer_creator and
     // peer_framer, respectively.
@@ -920,7 +959,9 @@ class QuicConnectionTest : public QuicTestWithParam<TestParams> {
     connection_.ProcessUdpPacket(
         kSelfAddress, kPeerAddress,
         QuicReceivedPacket(buffer, encrypted_length, clock_.Now(), false, 0,
-                           true, nullptr, 0, false, ecn_codepoint));
+                           true, nullptr, 0, false, ecn_codepoint,
+                           /*tos=*/std::nullopt, /*ipv6_flow_label=*/0,
+                           kernel_receive_timestamp));
     if (connection_.GetSendAlarm()->IsSet()) {
       connection_.GetSendAlarm()->Fire();
     }
@@ -1566,6 +1607,106 @@ class QuicConnectionTest : public QuicTestWithParam<TestParams> {
           .RetiresOnSaturation();
     }
   }
+
+  void EnableBundleCryptoWithOtherFrames(bool flag_enabled = true,
+                                         bool send_copt = true) {
+    SetQuicReloadableFlag(quic_bundle_crypto_with_other_frames, flag_enabled);
+    set_perspective(Perspective::IS_SERVER);
+    QuicConfig config;
+    if (send_copt) {
+      QuicConfigPeer::SetReceivedConnectionOptions(&config, {kBCWF});
+    }
+    EXPECT_CALL(*send_algorithm_, SetFromConfig(_, _));
+    EXPECT_CALL(*send_algorithm_, EnableECT1()).WillOnce(Return(false));
+    EXPECT_CALL(*send_algorithm_, EnableECT0()).WillOnce(Return(false));
+    connection_.SetFromConfig(config);
+    connection_.SetEncrypter(
+        ENCRYPTION_HANDSHAKE,
+        std::make_unique<TaggingEncrypter>(ENCRYPTION_HANDSHAKE));
+    connection_.SetEncrypter(
+        ENCRYPTION_FORWARD_SECURE,
+        std::make_unique<TaggingEncrypter>(ENCRYPTION_FORWARD_SECURE));
+    connection_.SetDefaultEncryptionLevel(ENCRYPTION_FORWARD_SECURE);
+  }
+
+  void EnableSendAcksAfterOnCanWrite(
+      Perspective perspective = Perspective::IS_SERVER,
+      QuicTagVector extra_copts = {}) {
+    SetQuicReloadableFlag(quic_send_acks_after_on_can_write2, true);
+    QuicTagVector copts = {kSAOW};
+    copts.insert(copts.end(), extra_copts.begin(), extra_copts.end());
+    QuicConfig config;
+    if (perspective == Perspective::IS_SERVER) {
+      set_perspective(Perspective::IS_SERVER);
+      QuicConfigPeer::SetReceivedConnectionOptions(&config, copts);
+    } else {
+      config.SetConnectionOptionsToSend(copts);
+    }
+    EXPECT_CALL(*send_algorithm_, SetFromConfig(_, _));
+    EXPECT_CALL(*send_algorithm_, EnableECT1()).WillOnce(Return(false));
+    EXPECT_CALL(*send_algorithm_, EnableECT0()).WillOnce(Return(false));
+    connection_.SetFromConfig(config);
+    connection_.SetEncrypter(
+        ENCRYPTION_HANDSHAKE,
+        std::make_unique<TaggingEncrypter>(ENCRYPTION_HANDSHAKE));
+    connection_.SetEncrypter(
+        ENCRYPTION_FORWARD_SECURE,
+        std::make_unique<TaggingEncrypter>(ENCRYPTION_FORWARD_SECURE));
+    connection_.SetDefaultEncryptionLevel(ENCRYPTION_FORWARD_SECURE);
+  }
+
+  // Bundles a standalone TestConnection with its own alarm factory and packet
+  // writer so tests can destroy the connection mid-test.
+  class DestroyableConnection {
+   public:
+    explicit DestroyableConnection(QuicConnectionTest* test)
+        : test_(test),
+          writer_(test->version(), &test->clock_, Perspective::IS_CLIENT),
+          connection_(std::make_unique<TestConnection>(
+              test->connection_id_, kSelfAddress, kPeerAddress,
+              test->helper_.get(), &alarm_factory_, &writer_,
+              Perspective::IS_CLIENT, test->version(),
+              test->connection_id_generator_)) {
+      connection_->set_defer_send_in_response_to_packets(
+          test->GetParam().ack_response == AckResponse::kDefer);
+      connection_->InstallInitialCrypters(test->connection_id_);
+      connection_->InstallDecrypter(
+          ENCRYPTION_FORWARD_SECURE,
+          std::make_unique<StrictTaggingDecrypter>(ENCRYPTION_FORWARD_SECURE));
+      connection_->set_visitor(&test->visitor_);
+      connection_->SetDefaultEncryptionLevel(ENCRYPTION_FORWARD_SECURE);
+      connection_->OnHandshakeComplete();
+      QuicConnectionPeer::SetAllowDeferringAckOnlyPackets(connection_.get(),
+                                                          true);
+    }
+    DestroyableConnection(const DestroyableConnection&) = delete;
+    DestroyableConnection& operator=(const DestroyableConnection&) = delete;
+
+    TestConnection* connection() { return connection_.get(); }
+    const TestPacketWriter& writer() const { return writer_; }
+    void Destroy() { connection_.reset(); }
+
+    void ProcessDataPacket(uint64_t packet_number) {
+      std::unique_ptr<QuicPacket> packet(
+          test_->ConstructDataPacket(packet_number, /*has_stop_waiting=*/false,
+                                     ENCRYPTION_FORWARD_SECURE));
+      char buffer[kMaxOutgoingPacketSize];
+      test_->peer_creator_.set_encryption_level(ENCRYPTION_FORWARD_SECURE);
+      size_t encrypted_length = test_->peer_framer_.EncryptPayload(
+          ENCRYPTION_FORWARD_SECURE, QuicPacketNumber(packet_number), *packet,
+          buffer, kMaxOutgoingPacketSize);
+      connection_->ProcessUdpPacket(
+          kSelfAddress, kPeerAddress,
+          QuicReceivedPacket(buffer, encrypted_length, test_->clock_.Now(),
+                             false));
+    }
+
+   private:
+    QuicConnectionTest* test_;
+    TestAlarmFactory alarm_factory_;
+    TestPacketWriter writer_;
+    std::unique_ptr<TestConnection> connection_;
+  };
 
   void TestClientRetryHandling(bool invalid_retry_tag,
                                bool missing_original_id_in_config,
@@ -2550,6 +2691,9 @@ TEST_P(QuicConnectionTest,
   EXPECT_CALL(visitor_, OnConnectionMigration(_)).Times(AnyNumber());
   EXPECT_CALL(visitor_, OnStreamFrame(_)).Times(AnyNumber());
   EXPECT_CALL(visitor_, MaybeSendAddressToken()).Times(AnyNumber());
+  EXPECT_CALL(connection_, OnSerializedPacket(_)).Times(AnyNumber());
+  EXPECT_CALL(*loss_algorithm_, OnMinRttAvailable()).Times(AnyNumber());
+  EXPECT_CALL(random_generator_, RandBytes(_, _)).Times(AnyNumber());
   QuicConnectionPeer::SetAddressValidated(&connection_);
 
   QuicConnectionId server_cid0 = connection_.connection_id();
@@ -2638,10 +2782,9 @@ TEST_P(QuicConnectionTest,
   EXPECT_EQ(connection_.sent_packet_manager().GetSendAlgorithm(),
             unfixed_send_algorithm);
   connection_.SendStreamDataWithString(1, "a", stream_offset++, NO_FIN);
-  EXPECT_QUIC_BUG(
-      connection_.SendStreamDataWithString(1, "a", stream_offset++, NO_FIN),
-      "BandwidthSampler in-flight packet map has exceeded maximum number of "
-      "tracked packets");
+  // In OSS, BandwidthSampler::OnPacketSent downgrades the tracked-packet
+  // overflow QUIC_BUG to QUIC_LOG_EVERY_N_SEC(WARNING, 600).
+  connection_.SendStreamDataWithString(1, "a", stream_offset++, NO_FIN);
 }
 
 TEST_P(QuicConnectionTest,
@@ -4288,7 +4431,8 @@ TEST_P(QuicConnectionTest, SendingZeroBytes) {
 
   // Padding frames are added by v99 to ensure a minimum packet size.
   size_t extra_padding_frames = 0;
-  if (GetParam().version.IsIetfQuic()) {
+  if (GetParam().version.IsIetfQuic() &&
+      !GetQuicReloadableFlag(quic_min_2byte_packet_number)) {
     extra_padding_frames = 1;
   }
 
@@ -9159,7 +9303,11 @@ TEST_P(QuicConnectionTest, SendDatagram) {
 }
 
 TEST_P(QuicConnectionTest, GetCurrentLargestDatagramPayload) {
-  QuicPacketLength expected_largest_payload = 1215;
+  QuicPacketLength expected_largest_payload =
+      connection_.version().IsIetfQuic() &&
+              GetQuicReloadableFlag(quic_min_2byte_packet_number)
+          ? 1214
+          : 1215;
   if (connection_.version().IsIetfQuic()) {
     // QUIC+TLS disallows DATAGRAM frames before the handshake.
     EXPECT_EQ(connection_.GetCurrentLargestDatagramPayload(), 0);
@@ -19382,6 +19530,269 @@ TEST_P(QuicConnectionTest,
   EXPECT_EQ(kSelfAddress, connection_.self_address());
 }
 
+TEST_P(QuicConnectionTest,
+       CrossFamilyClientProbeAndRespondToServerReversePathChallenge) {
+  if (!GetParam().version.IsIetfQuic()) {
+    return;
+  }
+  // PathProbeTestInit establishes the initial connection over the default IPv6
+  // addresses (kSelfAddress and kPeerAddress).
+  PathProbeTestInit(Perspective::IS_CLIENT);
+
+  const QuicSocketAddress kIpv4SelfAddress(QuicIpAddress::Loopback4(),
+                                           /*port=*/kTestPort + 1);
+  const QuicSocketAddress kIpv4ServerAddress(QuicIpAddress::Loopback4(),
+                                             /*port=*/443);
+  connection_.AddKnownServerAddress(kIpv4ServerAddress);
+  TestPacketWriter ipv4_writer(version(), &clock_, Perspective::IS_CLIENT);
+  bool success = false;
+  QuicPathFrameBuffer client_challenge;
+  EXPECT_CALL(*send_algorithm_, OnPacketSent(_, _, _, _, _))
+      .Times(AtLeast(1u))
+      .WillOnce([&]() {
+        ASSERT_EQ(1u, ipv4_writer.path_challenge_frames().size());
+        client_challenge =
+            ipv4_writer.path_challenge_frames().front().data_buffer;
+        EXPECT_EQ(TestConnectionId(1234),
+                  ipv4_writer.last_packet_header().destination_connection_id);
+        EXPECT_EQ(kIpv4ServerAddress, ipv4_writer.last_write_peer_address());
+        EXPECT_EQ(kIpv4SelfAddress.host(),
+                  ipv4_writer.last_write_source_address());
+      });
+  connection_.ValidatePath(
+      std::make_unique<TestQuicPathValidationContext>(
+          kIpv4SelfAddress, kIpv4ServerAddress, &ipv4_writer),
+      std::make_unique<TestValidationResultDelegate>(
+          &connection_, kIpv4SelfAddress, kIpv4ServerAddress, &success),
+      PathValidationReason::kConnectionMigration);
+  EXPECT_TRUE(QuicConnectionPeer::IsAlternativePath(
+      &connection_, kIpv4SelfAddress, kIpv4ServerAddress));
+
+  // Server sends a standalone reverse PATH_CHALLENGE before PATH_RESPONSE.
+  QuicPathFrameBuffer server_challenge_1{0, 1, 2, 3, 4, 5, 6, 7};
+  QuicFrames standalone_challenge_frames;
+  standalone_challenge_frames.push_back(
+      QuicFrame(QuicPathChallengeFrame(0, server_challenge_1)));
+  EXPECT_CALL(*send_algorithm_, OnPacketSent(_, _, _, _, _))
+      .Times(AtLeast(1u))
+      .WillOnce([&]() {
+        ASSERT_FALSE(ipv4_writer.path_response_frames().empty());
+        EXPECT_EQ(
+            0, memcmp(&server_challenge_1,
+                      &(ipv4_writer.path_response_frames().front().data_buffer),
+                      sizeof(server_challenge_1)));
+        EXPECT_EQ(TestConnectionId(1234),
+                  ipv4_writer.last_packet_header().destination_connection_id);
+        EXPECT_EQ(kIpv4ServerAddress, ipv4_writer.last_write_peer_address());
+        EXPECT_EQ(kIpv4SelfAddress.host(),
+                  ipv4_writer.last_write_source_address());
+      });
+  ProcessFramesPacketWithAddresses(standalone_challenge_frames,
+                                   kIpv4SelfAddress, kIpv4ServerAddress,
+                                   ENCRYPTION_FORWARD_SECURE);
+  EXPECT_FALSE(success);
+
+  // A PATH_CHALLENGE arriving on the default IPv6 socket while the IPv4 probe
+  // is still pending continues to respond on the default IPv6 path.
+  QuicPathFrameBuffer default_path_challenge{8, 9, 10, 11, 12, 13, 14, 15};
+  QuicFrames default_challenge_frames;
+  default_challenge_frames.push_back(
+      QuicFrame(QuicPathChallengeFrame(0, default_path_challenge)));
+  EXPECT_CALL(*send_algorithm_, OnPacketSent(_, _, _, _, _))
+      .Times(AtLeast(1u))
+      .WillOnce([&]() {
+        ASSERT_FALSE(writer_->path_response_frames().empty());
+        EXPECT_EQ(0,
+                  memcmp(&default_path_challenge,
+                         &(writer_->path_response_frames().front().data_buffer),
+                         sizeof(default_path_challenge)));
+        EXPECT_EQ(kPeerAddress, writer_->last_write_peer_address());
+        EXPECT_EQ(kSelfAddress.host(), writer_->last_write_source_address());
+      });
+  ProcessFramesPacketWithAddresses(default_challenge_frames, kSelfAddress,
+                                   kPeerAddress, ENCRYPTION_FORWARD_SECURE);
+  EXPECT_FALSE(success);
+
+  // Server sends a bundled reverse PATH_CHALLENGE + PATH_RESPONSE.
+  QuicPathFrameBuffer server_challenge_2{7, 6, 5, 4, 3, 2, 1, 0};
+  QuicFrames bundled_frames;
+  bundled_frames.push_back(
+      QuicFrame(QuicPathChallengeFrame(0, server_challenge_2)));
+  bundled_frames.push_back(
+      QuicFrame(QuicPathResponseFrame(99, client_challenge)));
+  EXPECT_CALL(*send_algorithm_, OnPacketSent(_, _, _, _, _))
+      .Times(AtLeast(1u))
+      .WillOnce([&]() {
+        ASSERT_FALSE(ipv4_writer.path_response_frames().empty());
+        EXPECT_EQ(
+            0, memcmp(&server_challenge_2,
+                      &(ipv4_writer.path_response_frames().front().data_buffer),
+                      sizeof(server_challenge_2)));
+        EXPECT_EQ(TestConnectionId(1234),
+                  ipv4_writer.last_packet_header().destination_connection_id);
+        EXPECT_EQ(kIpv4ServerAddress, ipv4_writer.last_write_peer_address());
+        EXPECT_EQ(kIpv4SelfAddress.host(),
+                  ipv4_writer.last_write_source_address());
+      });
+  ProcessFramesPacketWithAddresses(bundled_frames, kIpv4SelfAddress,
+                                   kIpv4ServerAddress,
+                                   ENCRYPTION_FORWARD_SECURE);
+  EXPECT_TRUE(success);
+}
+
+TEST_P(QuicConnectionTest,
+       CrossFamilyClientProbeBundledPathResponseBeforePathChallenge) {
+  class MigratingValidationResultDelegate
+      : public QuicPathValidator::ResultDelegate {
+   public:
+    MigratingValidationResultDelegate(QuicConnection* connection,
+                                      bool* migrated)
+        : connection_(connection), migrated_(migrated) {}
+
+    void OnPathValidationSuccess(
+        std::unique_ptr<QuicPathValidationContext> context,
+        QuicTime /*start_time*/) override {
+      EXPECT_TRUE(connection_->MigratePath(
+          context->self_address(), context->peer_address(),
+          context->WriterToUse(), context->ShouldConnectionOwnWriter()));
+      *migrated_ = true;
+    }
+
+    void OnPathValidationFailure(
+        std::unique_ptr<QuicPathValidationContext> context) override {
+      connection_->OnPathValidationFailureAtClient(/*is_multi_port=*/false,
+                                                   *context);
+      *migrated_ = false;
+    }
+
+   private:
+    QuicConnection* connection_;
+    bool* migrated_;
+  };
+
+  if (!GetParam().version.IsIetfQuic()) {
+    return;
+  }
+  // PathProbeTestInit establishes the initial connection over the default IPv6
+  // addresses (kSelfAddress and kPeerAddress).
+  PathProbeTestInit(Perspective::IS_CLIENT);
+
+  const QuicSocketAddress kIpv4SelfAddress(QuicIpAddress::Loopback4(),
+                                           /*port=*/kTestPort + 1);
+  const QuicSocketAddress kIpv4ServerAddress(QuicIpAddress::Loopback4(),
+                                             /*port=*/443);
+  connection_.AddKnownServerAddress(kIpv4ServerAddress);
+  TestPacketWriter ipv4_writer(version(), &clock_, Perspective::IS_CLIENT);
+  bool migrated = false;
+  QuicPathFrameBuffer client_challenge;
+  EXPECT_CALL(*send_algorithm_, OnPacketSent(_, _, _, _, _))
+      .Times(AtLeast(1u))
+      .WillOnce([&]() {
+        ASSERT_EQ(1u, ipv4_writer.path_challenge_frames().size());
+        client_challenge =
+            ipv4_writer.path_challenge_frames().front().data_buffer;
+      })
+      .WillRepeatedly(DoDefault());
+  connection_.ValidatePath(
+      std::make_unique<TestQuicPathValidationContext>(
+          kIpv4SelfAddress, kIpv4ServerAddress, &ipv4_writer),
+      std::make_unique<MigratingValidationResultDelegate>(&connection_,
+                                                          &migrated),
+      PathValidationReason::kConnectionMigration);
+
+  const size_t default_writes_before_bundle = writer_->packets_write_attempts();
+
+  // Server bundles PATH_RESPONSE before reverse PATH_CHALLENGE in the same
+  // packet. Processing PATH_RESPONSE first migrates default_path_ to IPv4 and
+  // resets path_validator_, so the trailing PATH_CHALLENGE still responds on
+  // the newly migrated IPv4 path.
+  QuicPathFrameBuffer server_challenge{7, 6, 5, 4, 3, 2, 1, 0};
+  QuicFrames bundled_frames;
+  bundled_frames.push_back(
+      QuicFrame(QuicPathResponseFrame(99, client_challenge)));
+  bundled_frames.push_back(
+      QuicFrame(QuicPathChallengeFrame(0, server_challenge)));
+  ProcessFramesPacketWithAddresses(bundled_frames, kIpv4SelfAddress,
+                                   kIpv4ServerAddress,
+                                   ENCRYPTION_FORWARD_SECURE);
+
+  EXPECT_TRUE(migrated);
+  EXPECT_FALSE(connection_.HasPendingPathValidation());
+  EXPECT_EQ(kIpv4SelfAddress, connection_.self_address());
+  EXPECT_EQ(kIpv4ServerAddress, connection_.peer_address());
+  EXPECT_EQ(default_writes_before_bundle, writer_->packets_write_attempts());
+  ASSERT_EQ(1u, ipv4_writer.path_response_frames().size());
+  EXPECT_EQ(0, memcmp(&server_challenge,
+                      &(ipv4_writer.path_response_frames().front().data_buffer),
+                      sizeof(server_challenge)));
+  EXPECT_EQ(TestConnectionId(1234),
+            ipv4_writer.last_packet_header().destination_connection_id);
+  EXPECT_EQ(kIpv4ServerAddress, ipv4_writer.last_write_peer_address());
+  EXPECT_EQ(kIpv4SelfAddress.host(), ipv4_writer.last_write_source_address());
+}
+
+TEST_P(QuicConnectionTest,
+       CrossFamilyClientProbeReverseChallengeFromOriginalServerAddress) {
+  if (!GetParam().version.IsIetfQuic()) {
+    return;
+  }
+  // PathProbeTestInit establishes the initial connection over the default IPv6
+  // addresses (kSelfAddress and kPeerAddress).
+  PathProbeTestInit(Perspective::IS_CLIENT);
+
+  const QuicSocketAddress kIpv4SelfAddress(QuicIpAddress::Loopback4(),
+                                           /*port=*/kTestPort + 1);
+  const QuicSocketAddress kIpv4ServerAddress(QuicIpAddress::Loopback4(),
+                                             /*port=*/443);
+  connection_.AddKnownServerAddress(kIpv4ServerAddress);
+  TestPacketWriter ipv4_writer(version(), &clock_, Perspective::IS_CLIENT);
+  bool success = false;
+  QuicPathFrameBuffer client_challenge;
+  EXPECT_CALL(*send_algorithm_, OnPacketSent(_, _, _, _, _))
+      .Times(AtLeast(1u))
+      .WillOnce([&]() {
+        ASSERT_EQ(1u, ipv4_writer.path_challenge_frames().size());
+        client_challenge =
+            ipv4_writer.path_challenge_frames().front().data_buffer;
+      })
+      .WillRepeatedly(DoDefault());
+  connection_.ValidatePath(
+      std::make_unique<TestQuicPathValidationContext>(
+          kIpv4SelfAddress, kIpv4ServerAddress, &ipv4_writer),
+      std::make_unique<TestValidationResultDelegate>(
+          &connection_, kIpv4SelfAddress, kIpv4ServerAddress, &success),
+      PathValidationReason::kServerPreferredAddressMigration);
+
+  // During an initial cross-address probe (default_path_.peer_address !=
+  // alternative_path_.peer_address), a server doing half-way migration sends
+  // its reverse PATH_CHALLENGE from the original server address (kPeerAddress)
+  // to the probing socket (kIpv4SelfAddress). The client responds to the probed
+  // peer address (kIpv4ServerAddress), not kPeerAddress.
+  QuicPathFrameBuffer server_challenge{0, 1, 2, 3, 4, 5, 6, 7};
+  QuicFrames frames;
+  frames.push_back(QuicFrame(QuicPathChallengeFrame(0, server_challenge)));
+  frames.push_back(QuicFrame(QuicPathResponseFrame(99, client_challenge)));
+  EXPECT_CALL(*send_algorithm_, OnPacketSent(_, _, _, _, _))
+      .Times(AtLeast(1u))
+      .WillOnce([&]() {
+        ASSERT_FALSE(ipv4_writer.path_response_frames().empty());
+        EXPECT_EQ(
+            0, memcmp(&server_challenge,
+                      &(ipv4_writer.path_response_frames().front().data_buffer),
+                      sizeof(server_challenge)));
+        EXPECT_EQ(TestConnectionId(1234),
+                  ipv4_writer.last_packet_header().destination_connection_id);
+        EXPECT_EQ(kIpv4ServerAddress, ipv4_writer.last_write_peer_address());
+        EXPECT_EQ(kIpv4SelfAddress.host(),
+                  ipv4_writer.last_write_source_address());
+      })
+      .WillRepeatedly(DoDefault());
+  ProcessFramesPacketWithAddresses(frames, kIpv4SelfAddress, kPeerAddress,
+                                   ENCRYPTION_FORWARD_SECURE);
+  EXPECT_TRUE(success);
+  EXPECT_EQ(2u, ipv4_writer.packets_write_attempts());
+}
+
 TEST_P(QuicConnectionTest, EcnCodepointsRejected) {
   for (QuicEcnCodepoint ecn : {ECN_NOT_ECT, ECN_ECT0, ECN_ECT1, ECN_CE}) {
     if (ecn == ECN_ECT0) {
@@ -20482,7 +20893,7 @@ TEST_P(QuicConnectionTest,
   if (!connection_.SupportsMultiplePacketNumberSpaces()) {
     return;
   }
-  SetQuicReloadableFlag(quic_send_acks_after_on_can_write, false);
+  SetQuicReloadableFlag(quic_send_acks_after_on_can_write2, false);
   QuicConfig config;
   config.SetConnectionOptionsToSend({kSAOW});
   EXPECT_CALL(*send_algorithm_, SetFromConfig(_, _));
@@ -20518,7 +20929,7 @@ TEST_P(QuicConnectionTest, SendAcksAfterOnCanWriteBundlesAckWithCryptoData) {
   if (!connection_.SupportsMultiplePacketNumberSpaces()) {
     return;
   }
-  SetQuicReloadableFlag(quic_send_acks_after_on_can_write, true);
+  SetQuicReloadableFlag(quic_send_acks_after_on_can_write2, true);
   QuicConfig config;
   config.SetConnectionOptionsToSend({kSAOW});
   EXPECT_CALL(*send_algorithm_, SetFromConfig(_, _));
@@ -20564,8 +20975,9 @@ TEST_P(QuicConnectionTest,
       ENCRYPTION_FORWARD_SECURE,
       std::make_unique<TaggingEncrypter>(ENCRYPTION_FORWARD_SECURE));
   connection_.SetDefaultEncryptionLevel(ENCRYPTION_FORWARD_SECURE);
-  connection_.EnableOutgoingReceiveTimestamps(/*max_timestamps=*/16,
-                                              /*exponent=*/6);
+  connection_.EnableOutgoingReceiveTimestamps(
+      /*max_timestamps=*/16, /*exponent=*/6,
+      QuicReceiveTimestampSourcePolicy::kDefaultClockOnly);
   writer_->framer()->framer()->set_local_max_receive_timestamps_per_ack(16);
   writer_->framer()->framer()->set_local_receive_timestamps_exponent(6);
 
@@ -20605,8 +21017,9 @@ TEST_P(QuicConnectionTest,
       ENCRYPTION_FORWARD_SECURE,
       std::make_unique<TaggingEncrypter>(ENCRYPTION_FORWARD_SECURE));
   connection_.SetDefaultEncryptionLevel(ENCRYPTION_FORWARD_SECURE);
-  connection_.EnableOutgoingReceiveTimestamps(/*max_timestamps=*/4,
-                                              /*exponent=*/0);
+  connection_.EnableOutgoingReceiveTimestamps(
+      /*max_timestamps=*/4, /*exponent=*/0,
+      QuicReceiveTimestampSourcePolicy::kDefaultClockOnly);
   writer_->framer()->framer()->set_local_max_receive_timestamps_per_ack(100);
 
   EXPECT_CALL(visitor_, OnSuccessfulVersionNegotiation(_));
@@ -20641,8 +21054,9 @@ TEST_P(QuicConnectionTest, EnableOutgoingReceiveTimestampsClampsToMaxToSend) {
       ENCRYPTION_FORWARD_SECURE,
       std::make_unique<TaggingEncrypter>(ENCRYPTION_FORWARD_SECURE));
   connection_.SetDefaultEncryptionLevel(ENCRYPTION_FORWARD_SECURE);
-  connection_.EnableOutgoingReceiveTimestamps(/*max_timestamps=*/100,
-                                              /*exponent=*/0);
+  connection_.EnableOutgoingReceiveTimestamps(
+      /*max_timestamps=*/100, /*exponent=*/0,
+      QuicReceiveTimestampSourcePolicy::kDefaultClockOnly);
   writer_->framer()->framer()->set_local_max_receive_timestamps_per_ack(100);
 
   EXPECT_CALL(visitor_, OnSuccessfulVersionNegotiation(_));
@@ -20676,8 +21090,9 @@ TEST_P(QuicConnectionTest, EnableOutgoingReceiveTimestampsZeroIsNoOp) {
       ENCRYPTION_FORWARD_SECURE,
       std::make_unique<TaggingEncrypter>(ENCRYPTION_FORWARD_SECURE));
   connection_.SetDefaultEncryptionLevel(ENCRYPTION_FORWARD_SECURE);
-  connection_.EnableOutgoingReceiveTimestamps(/*max_timestamps=*/0,
-                                              /*exponent=*/6);
+  connection_.EnableOutgoingReceiveTimestamps(
+      /*max_timestamps=*/0, /*exponent=*/6,
+      QuicReceiveTimestampSourcePolicy::kDefaultClockOnly);
 
   EXPECT_CALL(visitor_, OnSuccessfulVersionNegotiation(_));
   EXPECT_CALL(visitor_, OnStreamFrame(_)).Times(2);
@@ -20700,7 +21115,8 @@ TEST_P(QuicConnectionTest, EnableOutgoingReceiveTimestampsExponentBoundary) {
 
   EXPECT_QUIC_BUG(
       connection_.EnableOutgoingReceiveTimestamps(
-          16, kMaxReceiveTimestampsExponent + 1),
+          16, kMaxReceiveTimestampsExponent + 1,
+          QuicReceiveTimestampSourcePolicy::kDefaultClockOnly),
       "Trying to enable sending receive timestamps with an invalid exponent");
 
   EXPECT_CALL(visitor_, OnSuccessfulVersionNegotiation(_));
@@ -20714,8 +21130,9 @@ TEST_P(QuicConnectionTest, EnableOutgoingReceiveTimestampsExponentBoundary) {
   writer_->framer()->framer()->set_local_receive_timestamps_exponent(
       kMaxReceiveTimestampsExponent);
 
-  connection_.EnableOutgoingReceiveTimestamps(16,
-                                              kMaxReceiveTimestampsExponent);
+  connection_.EnableOutgoingReceiveTimestamps(
+      16, kMaxReceiveTimestampsExponent,
+      QuicReceiveTimestampSourcePolicy::kDefaultClockOnly);
   ProcessDataPacket(2);
   EXPECT_FALSE(connection_.GetUpdatedAckFrame()
                    .ack_frame->received_packet_times.empty());
@@ -20727,13 +21144,136 @@ TEST_P(QuicConnectionTest, EnableOutgoingReceiveTimestampsNonIetfQuicBug) {
     return;
   }
 
-  EXPECT_QUIC_BUG(connection_.EnableOutgoingReceiveTimestamps(16, 6),
-                  "Trying to enable QUIC receive timestamps for non-IETF QUIC");
+  EXPECT_QUIC_BUG(
+      connection_.EnableOutgoingReceiveTimestamps(
+          16, 6, QuicReceiveTimestampSourcePolicy::kDefaultClockOnly),
+      "Trying to enable QUIC receive timestamps for non-IETF QUIC");
 
   EXPECT_CALL(visitor_, OnStreamFrame(_)).Times(1);
   ProcessDataPacket(1);
   EXPECT_TRUE(connection_.GetUpdatedAckFrame()
                   .ack_frame->received_packet_times.empty());
+}
+
+TEST_P(QuicConnectionTest,
+       EnableOutgoingReceiveTimestampsUsesKernelTimestamps) {
+  if (!version().IsIetfQuic()) {
+    return;
+  }
+
+  connection_.SetEncrypter(
+      ENCRYPTION_FORWARD_SECURE,
+      std::make_unique<TaggingEncrypter>(ENCRYPTION_FORWARD_SECURE));
+  connection_.SetDefaultEncryptionLevel(ENCRYPTION_FORWARD_SECURE);
+  connection_.EnableOutgoingReceiveTimestamps(
+      /*max_timestamps=*/16, /*exponent=*/0,
+      QuicReceiveTimestampSourcePolicy::kKernelTimestampsOnly);
+  writer_->framer()->framer()->set_local_max_receive_timestamps_per_ack(16);
+
+  EXPECT_CALL(visitor_, OnSuccessfulVersionNegotiation(_));
+
+  const QuicTime kernel_t1 =
+      QuicTime::Zero() + QuicTime::Delta::FromSeconds(500);
+  const QuicTime kernel_t2 = kernel_t1 + QuicTime::Delta::FromMicroseconds(360);
+
+  clock_.AdvanceTime(QuicTime::Delta::FromMicroseconds(100));
+  ProcessFramePacketAtLevelWithKernelTimestamp(
+      1, QuicFrame(QuicPingFrame()), ENCRYPTION_FORWARD_SECURE, kernel_t1);
+  // Advance MockClock by a different delta (50us) than the kernel timestamp
+  // delta (360us) to verify kernel timestamps are serialized.
+  clock_.AdvanceTime(QuicTime::Delta::FromMicroseconds(50));
+  ProcessFramePacketAtLevelWithKernelTimestamp(
+      2, QuicFrame(QuicPingFrame()), ENCRYPTION_FORWARD_SECURE, kernel_t2);
+  if (connection_.GetAckAlarm()->IsSet()) {
+    connection_.GetAckAlarm()->Fire();
+  }
+
+  ASSERT_EQ(1u, writer_->ack_frames().size());
+  const QuicAckFrame& ack = writer_->ack_frames()[0];
+  EXPECT_THAT(
+      ack.received_packet_times,
+      ElementsAre(
+          testing::Pair(QuicPacketNumber(2),
+                        *QuicReceiveTime::FromPeerTime(
+                            QuicTime::Delta::FromMicroseconds(1000360))),
+          testing::Pair(QuicPacketNumber(1),
+                        *QuicReceiveTime::FromPeerTime(
+                            QuicTime::Delta::FromMicroseconds(1000000)))));
+}
+
+TEST_P(QuicConnectionTest,
+       EnableOutgoingReceiveTimestampsKernelOnlyOmitsWhenUnavailable) {
+  if (!version().IsIetfQuic()) {
+    return;
+  }
+
+  connection_.SetEncrypter(
+      ENCRYPTION_FORWARD_SECURE,
+      std::make_unique<TaggingEncrypter>(ENCRYPTION_FORWARD_SECURE));
+  connection_.SetDefaultEncryptionLevel(ENCRYPTION_FORWARD_SECURE);
+  connection_.EnableOutgoingReceiveTimestamps(
+      /*max_timestamps=*/16, /*exponent=*/0,
+      QuicReceiveTimestampSourcePolicy::kKernelTimestampsOnly);
+  writer_->framer()->framer()->set_local_max_receive_timestamps_per_ack(16);
+
+  EXPECT_CALL(visitor_, OnSuccessfulVersionNegotiation(_));
+
+  clock_.AdvanceTime(QuicTime::Delta::FromMicroseconds(100));
+  ProcessFramePacketAtLevelWithKernelTimestamp(1, QuicFrame(QuicPingFrame()),
+                                               ENCRYPTION_FORWARD_SECURE,
+                                               QuicTime::Zero());
+  clock_.AdvanceTime(QuicTime::Delta::FromMicroseconds(150));
+  ProcessFramePacketAtLevelWithKernelTimestamp(2, QuicFrame(QuicPingFrame()),
+                                               ENCRYPTION_FORWARD_SECURE,
+                                               QuicTime::Zero());
+  if (connection_.GetAckAlarm()->IsSet()) {
+    connection_.GetAckAlarm()->Fire();
+  }
+
+  ASSERT_EQ(1u, writer_->ack_frames().size());
+  EXPECT_TRUE(writer_->ack_frames()[0].received_packet_times.empty());
+}
+
+TEST_P(QuicConnectionTest,
+       EnableOutgoingReceiveTimestampsKernelPreferredFallsBackToDefaultClock) {
+  if (!version().IsIetfQuic()) {
+    return;
+  }
+
+  connection_.SetEncrypter(
+      ENCRYPTION_FORWARD_SECURE,
+      std::make_unique<TaggingEncrypter>(ENCRYPTION_FORWARD_SECURE));
+  connection_.SetDefaultEncryptionLevel(ENCRYPTION_FORWARD_SECURE);
+  connection_.EnableOutgoingReceiveTimestamps(
+      /*max_timestamps=*/16, /*exponent=*/0,
+      QuicReceiveTimestampSourcePolicy::kKernelTimestampsPreferred);
+  writer_->framer()->framer()->set_local_max_receive_timestamps_per_ack(16);
+
+  EXPECT_CALL(visitor_, OnSuccessfulVersionNegotiation(_));
+
+  clock_.AdvanceTime(QuicTime::Delta::FromMicroseconds(100));
+  ProcessFramePacketAtLevelWithKernelTimestamp(1, QuicFrame(QuicPingFrame()),
+                                               ENCRYPTION_FORWARD_SECURE,
+                                               QuicTime::Zero());
+  clock_.AdvanceTime(QuicTime::Delta::FromMicroseconds(150));
+  ProcessFramePacketAtLevelWithKernelTimestamp(
+      2, QuicFrame(QuicPingFrame()), ENCRYPTION_FORWARD_SECURE,
+      QuicTime::Zero() + QuicTime::Delta::FromSeconds(500));
+  if (connection_.GetAckAlarm()->IsSet()) {
+    connection_.GetAckAlarm()->Fire();
+  }
+
+  ASSERT_EQ(1u, writer_->ack_frames().size());
+  const QuicAckFrame& ack = writer_->ack_frames()[0];
+  EXPECT_THAT(
+      ack.received_packet_times,
+      ElementsAre(
+          testing::Pair(QuicPacketNumber(2),
+                        *QuicReceiveTime::FromPeerTime(
+                            QuicTime::Delta::FromMicroseconds(1000150))),
+          testing::Pair(QuicPacketNumber(1),
+                        *QuicReceiveTime::FromPeerTime(
+                            QuicTime::Delta::FromMicroseconds(1000000)))));
 }
 
 TEST_P(QuicConnectionTest,
@@ -21311,6 +21851,62 @@ TEST_P(QuicConnectionTest, ScopedAckDeferrerHandlesConnectionCloseMidBatch) {
   EXPECT_EQ(packets_after_close, writer_->packets_write_attempts());
 }
 
+TEST_P(QuicConnectionTest,
+       ScopedAckDeferrerHandlesConnectionDestroyedMidBatch) {
+  if (!connection_.SupportsMultiplePacketNumberSpaces()) {
+    return;
+  }
+  DestroyableConnection local(this);
+  EXPECT_CALL(visitor_, GetHandshakeState())
+      .WillRepeatedly(Return(HANDSHAKE_CONFIRMED));
+  EXPECT_CALL(visitor_, OnStreamFrame(_)).Times(2);
+
+  {
+    QuicConnection::ScopedAckDeferrer outer_deferrer(local.connection());
+    {
+      QuicConnection::ScopedAckDeferrer inner_deferrer(local.connection());
+      local.ProcessDataPacket(1);
+      local.ProcessDataPacket(2);
+      EXPECT_EQ(0u, local.writer().packets_write_attempts());
+      local.Destroy();
+    }
+  }
+
+  // Exiting ScopedAckDeferrer after ~QuicConnection() must not dereference the
+  // destroyed connection or send any packets.
+  EXPECT_EQ(0u, local.writer().packets_write_attempts());
+}
+
+TEST_P(QuicConnectionTest,
+       ScopedAckDeferrerHandlesConnectionClosedAndDestroyedMidBatch) {
+  if (!connection_.SupportsMultiplePacketNumberSpaces()) {
+    return;
+  }
+  DestroyableConnection local(this);
+  EXPECT_CALL(visitor_, GetHandshakeState())
+      .WillRepeatedly(Return(HANDSHAKE_CONFIRMED));
+  EXPECT_CALL(visitor_, OnStreamFrame(_)).Times(2);
+  EXPECT_CALL(visitor_,
+              OnConnectionClosed(_, ConnectionCloseSource::FROM_SELF));
+
+  size_t packets_after_close = 0;
+  {
+    QuicConnection::ScopedAckDeferrer ack_deferrer(local.connection());
+    local.ProcessDataPacket(1);
+    local.ProcessDataPacket(2);
+    EXPECT_EQ(0u, local.writer().packets_write_attempts());
+    local.connection()->CloseConnection(
+        QUIC_NO_ERROR, "closing mid-batch",
+        ConnectionCloseBehavior::SEND_CONNECTION_CLOSE_PACKET);
+    packets_after_close = local.writer().packets_write_attempts();
+    EXPECT_GE(packets_after_close, 1u);
+    EXPECT_FALSE(local.writer().connection_close_frames().empty());
+    local.Destroy();
+  }
+
+  EXPECT_EQ(packets_after_close, local.writer().packets_write_attempts());
+}
+
 TEST_P(QuicConnectionTest, ScopedAckDeferrerEnabledByClientConnectionOption) {
   if (!connection_.SupportsMultiplePacketNumberSpaces()) {
     return;
@@ -21402,6 +21998,1522 @@ TEST_P(QuicConnectionTest, ScopedAckDeferrerIgnoredOnServerForClientOption) {
     EXPECT_EQ(2u, writer_->packets_write_attempts());
   }
   EXPECT_EQ(2u, writer_->packets_write_attempts());
+}
+
+TEST_P(QuicConnectionTest,
+       BatchProcessInitialPacketsWithScopedAckDeferrerBundlesSingleInitialAck) {
+  if (!connection_.SupportsMultiplePacketNumberSpaces()) {
+    return;
+  }
+  SetQuicReloadableFlag(quic_send_acks_after_on_can_write2, true);
+  set_perspective(Perspective::IS_SERVER);
+  // QuicDispatcher allows deferring ACK-only packets when the client sends
+  // SDAO.
+  connection_.set_allow_deferring_ack_only_packets(true);
+  QuicConfig config;
+  config.SetInitialReceivedConnectionOptions({kSAOW});
+  EXPECT_CALL(*send_algorithm_, SetFromConfig(_, _));
+  EXPECT_CALL(*send_algorithm_, EnableECT1()).WillOnce(Return(false));
+  EXPECT_CALL(*send_algorithm_, EnableECT0()).WillOnce(Return(false));
+  connection_.SetFromConfig(config);
+  QuicConnectionPeer::SetAddressValidated(&connection_);
+  connection_.SetDefaultEncryptionLevel(ENCRYPTION_INITIAL);
+
+  // Simulate QuicDispatcher delivering a 2-packet ClientHello under a
+  // ScopedAckDeferrer. QuicDispatcher delivers the packet that completes the
+  // ClientHello before the buffered packets, so:
+  // - Packet 2 (the second fragment) is processed first and queues an INITIAL
+  //   ACK, but the ClientHello is not complete yet.
+  // - Packet 1 completes the ClientHello, causing the server to buffer INITIAL
+  //   CRYPTO (ServerHello) and install HANDSHAKE keys.
+  EXPECT_CALL(visitor_, OnCryptoFrame(_)).WillOnce(Return()).WillOnce([this]() {
+    connection_.SendCryptoDataWithString("shlo", 0, ENCRYPTION_INITIAL);
+    connection_.SetEncrypter(ENCRYPTION_HANDSHAKE,
+                             std::make_unique<TaggingEncrypter>(0x02));
+    connection_.SetDefaultEncryptionLevel(ENCRYPTION_HANDSHAKE);
+  });
+  EXPECT_CALL(visitor_, OnCanWrite()).WillRepeatedly([this]() {
+    QuicConnection::ScopedEncryptionLevelContext context(&connection_,
+                                                         ENCRYPTION_INITIAL);
+    notifier_.OnCanWrite();
+  });
+  EXPECT_CALL(visitor_, OnHandshakePacketSent()).Times(AnyNumber());
+  EXPECT_CALL(*send_algorithm_, OnPacketSent(_, _, _, _, _)).Times(1);
+
+  {
+    QuicConnection::ScopedAckDeferrer ack_deferrer(&connection_);
+    ProcessCryptoPacketAtLevel(2, ENCRYPTION_INITIAL);
+    // No standalone INITIAL ACK packet should be flushed after packet 2.
+    EXPECT_EQ(0u, writer_->packets_write_attempts());
+    ForceWillingAndAbleToWriteOnceForDeferSending();
+    ProcessCryptoPacketAtLevel(1, ENCRYPTION_INITIAL);
+  }
+  if (connection_.GetSendAlarm()->IsSet()) {
+    connection_.GetSendAlarm()->Fire();
+  }
+
+  // The INITIAL ACK for packets [1..2] is bundled with the INITIAL CRYPTO
+  // frame in a single INITIAL packet rather than sent as a separate ACK-only
+  // packet.
+  EXPECT_EQ(1u, writer_->packets_write_attempts());
+  ASSERT_EQ(1u, writer_->ack_frames().size());
+  EXPECT_EQ(QuicPacketNumber(2), LargestAcked(writer_->ack_frames()[0]));
+  EXPECT_TRUE(writer_->ack_frames()[0].packets.Contains(QuicPacketNumber(1)));
+  EXPECT_EQ(1u, writer_->crypto_frames().size());
+}
+
+TEST_P(QuicConnectionTest, BundleCryptoWithOtherFramesDisabledWhenFlagFalse) {
+  if (!connection_.SupportsMultiplePacketNumberSpaces()) {
+    return;
+  }
+  EnableBundleCryptoWithOtherFrames(/*flag_enabled=*/false,
+                                    /*send_copt=*/true);
+  EXPECT_FALSE(connection_.bundle_crypto_with_other_frames());
+}
+
+TEST_P(QuicConnectionTest,
+       BundleCryptoWithOtherFramesDisabledWithoutConnectionOption) {
+  if (!connection_.SupportsMultiplePacketNumberSpaces()) {
+    return;
+  }
+  EnableBundleCryptoWithOtherFrames(/*flag_enabled=*/true,
+                                    /*send_copt=*/false);
+  EXPECT_FALSE(connection_.bundle_crypto_with_other_frames());
+}
+
+TEST_P(QuicConnectionTest,
+       SuppressesMidPacketWriteInCoalescedPacketAfterHandshakeKeysDropped) {
+  if (!connection_.SupportsMultiplePacketNumberSpaces()) {
+    return;
+  }
+  EnableBundleCryptoWithOtherFrames();
+  EXPECT_TRUE(connection_.bundle_crypto_with_other_frames());
+  writer_->set_perspective(Perspective::IS_SERVER);
+  QuicPacketCreatorPeer::SetSendVersionInPacket(creator_, false);
+  QuicConnectionPeer::SetAddressValidated(&connection_);
+  connection_.RemoveEncrypter(ENCRYPTION_INITIAL);
+
+  EXPECT_CALL(visitor_, OnCryptoFrame(_))
+      .WillOnce([this](const QuicCryptoFrame&) {
+        EXPECT_FALSE(connection_.CanWrite(HAS_RETRANSMITTABLE_DATA));
+        // Simulate TlsServerHandshaker::FinishHandshake() discarding HANDSHAKE
+        // keys while processing the leading HANDSHAKE packet of a coalesced
+        // [HANDSHAKE, 1-RTT] UDP packet.
+        connection_.RemoveEncrypter(ENCRYPTION_HANDSHAKE);
+      });
+  EXPECT_CALL(visitor_, OnStreamFrame(_))
+      .WillOnce([this](const QuicStreamFrame&) {
+        EXPECT_FALSE(connection_.framer().HasEncrypterOfEncryptionLevel(
+            ENCRYPTION_HANDSHAKE));
+        EXPECT_FALSE(connection_.CanWrite(HAS_RETRANSMITTABLE_DATA));
+      });
+
+  QuicCryptoFrame handshake_crypto(ENCRYPTION_HANDSHAKE, 0, "ClientFinished");
+  ProcessCoalescedPacket(
+      {{1, QuicFrames{QuicFrame(&handshake_crypto)}, ENCRYPTION_HANDSHAKE},
+       {2, QuicFrames{QuicFrame(frame1_)}, ENCRYPTION_FORWARD_SECURE}});
+  EXPECT_TRUE(connection_.CanWrite(HAS_RETRANSMITTABLE_DATA));
+}
+
+TEST_P(QuicConnectionTest, MaybeSendPendingHandshakeAcks) {
+  if (!connection_.SupportsMultiplePacketNumberSpaces()) {
+    return;
+  }
+  EnableSendAcksAfterOnCanWrite();
+  connection_.RemoveEncrypter(ENCRYPTION_INITIAL);
+
+  // Receive a single HANDSHAKE packet, which schedules a delayed ACK after
+  // kAlarmGranularity (1ms).
+  EXPECT_CALL(visitor_, OnCryptoFrame(_)).Times(1);
+  QuicCryptoFrame crypto_frame(ENCRYPTION_HANDSHAKE, 0, "handshake");
+  ProcessFramePacketAtLevel(1, QuicFrame(&crypto_frame), ENCRYPTION_HANDSHAKE);
+  EXPECT_TRUE(connection_.HasPendingAcks());
+
+  // Unexpired delayed ACKs should remain scheduled on the ACK alarm.
+  {
+    QuicConnection::ScopedPacketFlusher flusher(&connection_);
+    connection_.MaybeSendPendingHandshakeAcks();
+  }
+  EXPECT_EQ(0u, writer_->packets_write_attempts());
+  EXPECT_TRUE(connection_.HasPendingAcks());
+
+  clock_.AdvanceTime(kAlarmGranularity);
+  EXPECT_CALL(visitor_, OnHandshakePacketSent()).Times(1);
+  EXPECT_CALL(*send_algorithm_, OnPacketSent(_, _, _, _, _)).Times(2);
+  {
+    QuicConnection::ScopedPacketFlusher flusher(&connection_);
+    connection_.MaybeSendPendingHandshakeAcks();
+    // The HANDSHAKE ACK is written before any 1-RTT frames, rather than being
+    // left for ~ScopedPacketFlusher().
+    EXPECT_FALSE(connection_.HasPendingAcks());
+    connection_.SendControlFrame(QuicFrame(QuicHandshakeDoneFrame(1)));
+  }
+  // Both the HANDSHAKE ACK and 1-RTT HANDSHAKE_DONE should be coalesced into a
+  // single UDP packet.
+  EXPECT_EQ(1u, writer_->packets_write_attempts());
+  EXPECT_FALSE(connection_.HasPendingAcks());
+}
+
+TEST_P(QuicConnectionTest, MaybeSendPendingHandshakeAcksSendsServerInitialAck) {
+  if (!connection_.SupportsMultiplePacketNumberSpaces()) {
+    return;
+  }
+  EnableSendAcksAfterOnCanWrite();
+  EXPECT_CALL(visitor_, OnCryptoFrame(_)).Times(AnyNumber());
+  ProcessCryptoPacketAtLevel(1, ENCRYPTION_INITIAL);
+  EXPECT_TRUE(connection_.HasPendingAcks());
+
+  // Unlike the client, the server keeps its INITIAL keys after moving to a
+  // higher encryption level, so a due INITIAL ACK is still sent.
+  clock_.AdvanceTime(DefaultDelayedAckTime());
+  EXPECT_CALL(*send_algorithm_, OnPacketSent(_, _, _, _, _)).Times(1);
+  {
+    QuicConnection::ScopedPacketFlusher flusher(&connection_);
+    connection_.MaybeSendPendingHandshakeAcks();
+    EXPECT_FALSE(connection_.HasPendingAcks());
+  }
+  EXPECT_EQ(1u, writer_->packets_write_attempts());
+}
+
+TEST_P(QuicConnectionTest,
+       MaybeSendPendingHandshakeAcksSuppressesClientInitialAckBeforeKeyDrop) {
+  if (!connection_.SupportsMultiplePacketNumberSpaces()) {
+    return;
+  }
+  EnableSendAcksAfterOnCanWrite(Perspective::IS_CLIENT);
+  EXPECT_TRUE(
+      connection_.framer().HasEncrypterOfEncryptionLevel(ENCRYPTION_INITIAL));
+
+  EXPECT_CALL(visitor_, OnCryptoFrame(_)).Times(1);
+  QuicCryptoFrame crypto_frame(ENCRYPTION_INITIAL, 0, "initial");
+  ProcessFramePacketAtLevel(1, QuicFrame(&crypto_frame), ENCRYPTION_INITIAL);
+  EXPECT_TRUE(connection_.HasPendingAcks());
+
+  clock_.AdvanceTime(DefaultDelayedAckTime());
+  EXPECT_CALL(visitor_, OnHandshakePacketSent()).Times(1);
+  EXPECT_CALL(*send_algorithm_, OnPacketSent(_, _, _, _, _)).Times(1);
+  {
+    QuicConnection::ScopedPacketFlusher flusher(&connection_);
+    connection_.SetDefaultEncryptionLevel(ENCRYPTION_HANDSHAKE);
+    connection_.SendCryptoDataWithString("handshake", 0, ENCRYPTION_HANDSHAKE);
+    connection_.MaybeSendPendingHandshakeAcks();
+  }
+  EXPECT_EQ(1u, writer_->packets_write_attempts());
+  EXPECT_EQ(ENCRYPTION_HANDSHAKE, connection_.sent_packet_manager()
+                                      .unacked_packets()
+                                      .GetTransmissionInfo(QuicPacketNumber(1))
+                                      .encryption_level);
+  EXPECT_FALSE(connection_.HasPendingAcks());
+}
+
+TEST_P(QuicConnectionTest,
+       MaybeSendPendingHandshakeAcksDropsClientInitialAckWhenHandshakeAckDue) {
+  if (!connection_.SupportsMultiplePacketNumberSpaces()) {
+    return;
+  }
+  EnableSendAcksAfterOnCanWrite(Perspective::IS_CLIENT);
+  EXPECT_TRUE(
+      connection_.framer().HasEncrypterOfEncryptionLevel(ENCRYPTION_INITIAL));
+
+  EXPECT_CALL(visitor_, OnCryptoFrame(_)).Times(2);
+  QuicCryptoFrame initial_crypto(ENCRYPTION_INITIAL, 0, "initial");
+  ProcessFramePacketAtLevel(1, QuicFrame(&initial_crypto), ENCRYPTION_INITIAL);
+  QuicCryptoFrame handshake_crypto(ENCRYPTION_HANDSHAKE, 0, "handshake");
+  ProcessFramePacketAtLevel(2, QuicFrame(&handshake_crypto),
+                            ENCRYPTION_HANDSHAKE);
+  EXPECT_TRUE(connection_.HasPendingAcks());
+
+  clock_.AdvanceTime(DefaultDelayedAckTime());
+  EXPECT_CALL(visitor_, OnHandshakePacketSent()).Times(1);
+  EXPECT_CALL(*send_algorithm_, OnPacketSent(_, _, _, _, _)).Times(1);
+  {
+    QuicConnection::ScopedPacketFlusher flusher(&connection_);
+    connection_.MaybeSendPendingHandshakeAcks();
+  }
+  EXPECT_EQ(1u, writer_->packets_write_attempts());
+  EXPECT_LT(writer_->last_packet_size(), kDefaultMaxPacketSize);
+  EXPECT_EQ(ENCRYPTION_HANDSHAKE, connection_.sent_packet_manager()
+                                      .unacked_packets()
+                                      .GetTransmissionInfo(QuicPacketNumber(1))
+                                      .encryption_level);
+  EXPECT_FALSE(connection_.HasPendingAcks());
+}
+
+TEST_P(
+    QuicConnectionTest,
+    MaybeSendPendingHandshakeAcksSendsClientInitialAckWithoutHandshakePacket) {
+  if (!connection_.SupportsMultiplePacketNumberSpaces()) {
+    return;
+  }
+  EnableSendAcksAfterOnCanWrite(Perspective::IS_CLIENT);
+  EXPECT_TRUE(
+      connection_.framer().HasEncrypterOfEncryptionLevel(ENCRYPTION_INITIAL));
+
+  EXPECT_CALL(visitor_, OnCryptoFrame(_)).Times(1);
+  QuicCryptoFrame crypto_frame(ENCRYPTION_INITIAL, 0, "initial");
+  ProcessFramePacketAtLevel(1, QuicFrame(&crypto_frame), ENCRYPTION_INITIAL);
+  EXPECT_TRUE(connection_.HasPendingAcks());
+
+  // ENCRYPTION_FORWARD_SECURE alone without a sent, pending, or due HANDSHAKE
+  // packet does not drop INITIAL keys, so the due INITIAL ACK must be sent.
+  clock_.AdvanceTime(DefaultDelayedAckTime());
+  EXPECT_CALL(visitor_, OnHandshakePacketSent()).Times(0);
+  EXPECT_CALL(*send_algorithm_, OnPacketSent(_, _, _, _, _)).Times(1);
+  {
+    QuicConnection::ScopedPacketFlusher flusher(&connection_);
+    connection_.MaybeSendPendingHandshakeAcks();
+  }
+  EXPECT_EQ(1u, writer_->packets_write_attempts());
+  EXPECT_EQ(ENCRYPTION_INITIAL, connection_.sent_packet_manager()
+                                    .unacked_packets()
+                                    .GetTransmissionInfo(QuicPacketNumber(1))
+                                    .encryption_level);
+  EXPECT_FALSE(connection_.HasPendingAcks());
+}
+
+TEST_P(QuicConnectionTest,
+       MaybeSendPendingHandshakeAcksDefersAckOnlyUnderScopedAckDeferrer) {
+  if (!connection_.SupportsMultiplePacketNumberSpaces()) {
+    return;
+  }
+  EnableSendAcksAfterOnCanWrite(Perspective::IS_CLIENT, {kDAOP});
+  connection_.RemoveEncrypter(ENCRYPTION_INITIAL);
+
+  EXPECT_CALL(visitor_, OnCryptoFrame(_)).Times(2);
+  EXPECT_CALL(visitor_, OnHandshakePacketSent()).Times(1);
+  {
+    QuicConnection::ScopedAckDeferrer ack_deferrer(&connection_);
+    QuicCryptoFrame crypto1(ENCRYPTION_HANDSHAKE, 0, "hs1");
+    ProcessFramePacketAtLevel(1, QuicFrame(&crypto1), ENCRYPTION_HANDSHAKE);
+    QuicCryptoFrame crypto2(ENCRYPTION_HANDSHAKE, 3, "hs2");
+    ProcessFramePacketAtLevel(2, QuicFrame(&crypto2), ENCRYPTION_HANDSHAKE);
+    EXPECT_EQ(0u, writer_->packets_write_attempts());
+    EXPECT_FALSE(connection_.GetAckAlarm()->IsSet());
+
+    // MaybeSendPendingHandshakeAcks should leave due ACKs deferred while
+    // ScopedAckDeferrer is active.
+    {
+      QuicConnection::ScopedPacketFlusher flusher(&connection_);
+      connection_.MaybeSendPendingHandshakeAcks();
+    }
+    EXPECT_EQ(0u, writer_->packets_write_attempts());
+    EXPECT_FALSE(connection_.GetAckAlarm()->IsSet());
+  }
+  // Exiting ScopedAckDeferrer sends the deferred HANDSHAKE ACK.
+  EXPECT_EQ(1u, writer_->packets_write_attempts());
+  ASSERT_EQ(1u, writer_->ack_frames().size());
+  EXPECT_EQ(QuicPacketNumber(2), LargestAcked(writer_->ack_frames()[0]));
+  EXPECT_FALSE(connection_.HasPendingAcks());
+}
+
+TEST_P(QuicConnectionTest, MaybeSendPendingHandshakeAcksNoOpWhenDisabled) {
+  if (!connection_.SupportsMultiplePacketNumberSpaces()) {
+    return;
+  }
+  SetQuicReloadableFlag(quic_send_acks_after_on_can_write2, false);
+  connection_.RemoveEncrypter(ENCRYPTION_INITIAL);
+  connection_.SetEncrypter(
+      ENCRYPTION_HANDSHAKE,
+      std::make_unique<TaggingEncrypter>(ENCRYPTION_HANDSHAKE));
+  connection_.SetEncrypter(
+      ENCRYPTION_FORWARD_SECURE,
+      std::make_unique<TaggingEncrypter>(ENCRYPTION_FORWARD_SECURE));
+  connection_.SetDefaultEncryptionLevel(ENCRYPTION_FORWARD_SECURE);
+
+  EXPECT_CALL(visitor_, OnCryptoFrame(_)).Times(1);
+  QuicCryptoFrame crypto_frame(ENCRYPTION_HANDSHAKE, 0, "handshake");
+  ProcessFramePacketAtLevel(1, QuicFrame(&crypto_frame), ENCRYPTION_HANDSHAKE);
+  clock_.AdvanceTime(kAlarmGranularity);
+  EXPECT_TRUE(connection_.HasPendingAcks());
+
+  EXPECT_CALL(visitor_, OnHandshakePacketSent()).Times(1);
+  {
+    QuicConnection::ScopedPacketFlusher flusher(&connection_);
+    connection_.MaybeSendPendingHandshakeAcks();
+    // MaybeSendPendingHandshakeAcks() should not flush the due HANDSHAKE ACK
+    // when SAOW is disabled.
+    EXPECT_EQ(0u, writer_->packets_write_attempts());
+    EXPECT_TRUE(connection_.HasPendingAcks());
+  }
+}
+
+TEST_P(
+    QuicConnectionTest,
+    MaybeSendPendingHandshakeAcksSuppressesClientInitialAckWithPendingFrame) {
+  if (!connection_.SupportsMultiplePacketNumberSpaces()) {
+    return;
+  }
+  EnableSendAcksAfterOnCanWrite(Perspective::IS_CLIENT);
+
+  EXPECT_CALL(visitor_, OnCryptoFrame(_)).Times(1);
+  QuicCryptoFrame crypto_frame(ENCRYPTION_INITIAL, 0, "initial");
+  ProcessFramePacketAtLevel(1, QuicFrame(&crypto_frame), ENCRYPTION_INITIAL);
+  EXPECT_TRUE(connection_.HasPendingAcks());
+
+  clock_.AdvanceTime(DefaultDelayedAckTime());
+  EXPECT_CALL(visitor_, OnHandshakePacketSent()).Times(1);
+  EXPECT_CALL(*send_algorithm_, OnPacketSent(_, _, _, _, _)).Times(1);
+  {
+    QuicConnection::ScopedPacketFlusher flusher(&connection_);
+    QuicConnection::ScopedEncryptionLevelContext context(&connection_,
+                                                         ENCRYPTION_HANDSHAKE);
+    ASSERT_TRUE(
+        creator_->AddFrame(QuicFrame(QuicPingFrame()), NOT_RETRANSMISSION));
+    ASSERT_TRUE(connection_.packet_creator().HasPendingFrames());
+    ASSERT_EQ(ENCRYPTION_HANDSHAKE,
+              connection_.packet_creator().encryption_level());
+    connection_.MaybeSendPendingHandshakeAcks();
+  }
+  EXPECT_EQ(1u, writer_->packets_write_attempts());
+  EXPECT_EQ(ENCRYPTION_HANDSHAKE, connection_.sent_packet_manager()
+                                      .unacked_packets()
+                                      .GetTransmissionInfo(QuicPacketNumber(1))
+                                      .encryption_level);
+  EXPECT_FALSE(connection_.HasPendingAcks());
+}
+
+TEST_P(
+    QuicConnectionTest,
+    MaybeSendPendingHandshakeAcksSendsClientInitialAckWithPendingInitialFrame) {
+  if (!connection_.SupportsMultiplePacketNumberSpaces()) {
+    return;
+  }
+  EnableSendAcksAfterOnCanWrite(Perspective::IS_CLIENT);
+  EXPECT_TRUE(
+      connection_.framer().HasEncrypterOfEncryptionLevel(ENCRYPTION_INITIAL));
+
+  EXPECT_CALL(visitor_, OnCryptoFrame(_)).Times(1);
+  QuicCryptoFrame crypto_frame(ENCRYPTION_INITIAL, 0, "initial");
+  ProcessFramePacketAtLevel(1, QuicFrame(&crypto_frame), ENCRYPTION_INITIAL);
+  EXPECT_TRUE(connection_.HasPendingAcks());
+
+  clock_.AdvanceTime(DefaultDelayedAckTime());
+  EXPECT_CALL(visitor_, OnHandshakePacketSent()).Times(0);
+  EXPECT_CALL(*send_algorithm_, OnPacketSent(_, _, _, _, _)).Times(1);
+  {
+    QuicConnection::ScopedPacketFlusher flusher(&connection_);
+    QuicConnection::ScopedEncryptionLevelContext context(&connection_,
+                                                         ENCRYPTION_INITIAL);
+    ASSERT_TRUE(
+        creator_->AddFrame(QuicFrame(QuicPingFrame()), NOT_RETRANSMISSION));
+    ASSERT_TRUE(connection_.packet_creator().HasPendingFrames());
+    ASSERT_EQ(ENCRYPTION_INITIAL,
+              connection_.packet_creator().encryption_level());
+    ASSERT_TRUE(connection_.HasPendingAcks());
+    connection_.MaybeSendPendingHandshakeAcks();
+    EXPECT_FALSE(connection_.HasPendingAcks());
+  }
+  EXPECT_EQ(1u, writer_->packets_write_attempts());
+  EXPECT_EQ(ENCRYPTION_INITIAL, connection_.sent_packet_manager()
+                                    .unacked_packets()
+                                    .GetTransmissionInfo(QuicPacketNumber(1))
+                                    .encryption_level);
+  ASSERT_EQ(1u, writer_->ack_frames().size());
+  EXPECT_EQ(QuicPacketNumber(1), LargestAcked(writer_->ack_frames()[0]));
+  EXPECT_FALSE(connection_.HasPendingAcks());
+}
+
+TEST_P(QuicConnectionTest,
+       MaybeSendPendingHandshakeAcksKeepsInitialAckWhenBlocked) {
+  if (!connection_.SupportsMultiplePacketNumberSpaces()) {
+    return;
+  }
+  EnableSendAcksAfterOnCanWrite(Perspective::IS_CLIENT);
+  EXPECT_TRUE(
+      connection_.framer().HasEncrypterOfEncryptionLevel(ENCRYPTION_INITIAL));
+
+  EXPECT_CALL(visitor_, OnCryptoFrame(_)).Times(2);
+  QuicCryptoFrame initial_crypto(ENCRYPTION_INITIAL, 0, "initial");
+  ProcessFramePacketAtLevel(1, QuicFrame(&initial_crypto), ENCRYPTION_INITIAL);
+  QuicCryptoFrame handshake_crypto(ENCRYPTION_HANDSHAKE, 0, "handshake");
+  ProcessFramePacketAtLevel(2, QuicFrame(&handshake_crypto),
+                            ENCRYPTION_HANDSHAKE);
+  const QuicTime initial_ack_timeout =
+      connection_.received_packet_manager().GetAckTimeout(INITIAL_DATA);
+  const QuicTime handshake_ack_timeout =
+      connection_.received_packet_manager().GetAckTimeout(HANDSHAKE_DATA);
+  ASSERT_TRUE(initial_ack_timeout.IsInitialized());
+  ASSERT_TRUE(handshake_ack_timeout.IsInitialized());
+
+  clock_.AdvanceTime(DefaultDelayedAckTime());
+  writer_->SetWriteBlocked();
+  EXPECT_CALL(visitor_, OnWriteBlocked()).Times(AtLeast(1));
+  EXPECT_CALL(visitor_, OnHandshakePacketSent()).Times(0);
+  {
+    QuicConnection::ScopedPacketFlusher flusher(&connection_);
+    connection_.MaybeSendPendingHandshakeAcks();
+  }
+  // Flushing the HANDSHAKE ACK failed while write-blocked, so INITIAL ACK state
+  // must remain intact and INITIAL keys must not be discarded (even though
+  // ~ScopedPacketFlusher() cancels the ACK alarm while write-blocked).
+  EXPECT_EQ(0u, writer_->packets_write_attempts());
+  EXPECT_TRUE(connection_.received_packet_manager().IsAckFrameUpdated());
+  EXPECT_EQ(initial_ack_timeout,
+            connection_.received_packet_manager().GetAckTimeout(INITIAL_DATA));
+  EXPECT_EQ(
+      handshake_ack_timeout,
+      connection_.received_packet_manager().GetAckTimeout(HANDSHAKE_DATA));
+
+  // Once writable, flushing the HANDSHAKE ACK succeeds and suppresses the
+  // INITIAL ACK.
+  writer_->SetWritable();
+  EXPECT_CALL(visitor_, OnHandshakePacketSent()).Times(1);
+  EXPECT_CALL(*send_algorithm_, OnPacketSent(_, _, _, _, _)).Times(1);
+  {
+    QuicConnection::ScopedPacketFlusher flusher(&connection_);
+    connection_.MaybeSendPendingHandshakeAcks();
+  }
+  EXPECT_EQ(1u, writer_->packets_write_attempts());
+  EXPECT_EQ(ENCRYPTION_HANDSHAKE, connection_.sent_packet_manager()
+                                      .unacked_packets()
+                                      .GetTransmissionInfo(QuicPacketNumber(1))
+                                      .encryption_level);
+  EXPECT_FALSE(connection_.HasPendingAcks());
+}
+
+TEST_P(QuicConnectionTest,
+       SendAcksAfterOnCanWriteServerRetransmitsInitialBeforeOnCanWrite) {
+  if (!connection_.SupportsMultiplePacketNumberSpaces()) {
+    return;
+  }
+  EnableSendAcksAfterOnCanWrite();
+  EXPECT_CALL(visitor_, OnCryptoFrame(_)).Times(AnyNumber());
+  EXPECT_CALL(*send_algorithm_, OnPacketSent(_, _, _, _, _)).Times(AnyNumber());
+
+  ProcessCryptoPacketAtLevel(1, ENCRYPTION_INITIAL);
+  connection_.SetDefaultEncryptionLevel(ENCRYPTION_INITIAL);
+  connection_.SendCryptoDataWithString("server_hello", 0, ENCRYPTION_INITIAL);
+  connection_.SetDefaultEncryptionLevel(ENCRYPTION_HANDSHAKE);
+
+  bool can_write = true;
+  EXPECT_CALL(visitor_, WillingAndAbleToWrite()).WillRepeatedly([&] {
+    return can_write;
+  });
+  EXPECT_CALL(visitor_, OnCanWrite()).WillOnce([&] {
+    can_write = false;
+    ASSERT_EQ(QuicPacketNumber(2),
+              connection_.sent_packet_manager().GetLargestSentPacket());
+    const QuicTransmissionInfo& info =
+        connection_.sent_packet_manager().unacked_packets().GetTransmissionInfo(
+            QuicPacketNumber(2));
+    EXPECT_EQ(ENCRYPTION_INITIAL, info.encryption_level);
+    EXPECT_EQ(PTO_RETRANSMISSION, info.transmission_type);
+  });
+  ProcessCryptoPacketAtLevel(3, ENCRYPTION_INITIAL);
+}
+
+TEST_P(QuicConnectionTest,
+       CoalesceOneRttPingWithHandshakeDisabledWithoutConnectionOption) {
+  if (!connection_.SupportsMultiplePacketNumberSpaces()) {
+    return;
+  }
+  connection_.SetEncrypter(
+      ENCRYPTION_HANDSHAKE,
+      std::make_unique<TaggingEncrypter>(ENCRYPTION_HANDSHAKE));
+  connection_.SetEncrypter(
+      ENCRYPTION_FORWARD_SECURE,
+      std::make_unique<TaggingEncrypter>(ENCRYPTION_FORWARD_SECURE));
+
+  std::string handshake_data(100, 'a');
+  connection_.producer()->SaveCryptoData(ENCRYPTION_HANDSHAKE, 0,
+                                         handshake_data);
+  EXPECT_CALL(visitor_, OnHandshakePacketSent()).Times(1);
+  EXPECT_CALL(*send_algorithm_, OnPacketSent(_, _, _, _, _)).Times(1);
+  {
+    QuicConnection::ScopedPacketFlusher flusher(&connection_);
+    connection_.SetDefaultEncryptionLevel(ENCRYPTION_HANDSHAKE);
+    connection_.SendCryptoData(ENCRYPTION_HANDSHAKE, handshake_data.size(), 0);
+    connection_.SetDefaultEncryptionLevel(ENCRYPTION_FORWARD_SECURE);
+  }
+  EXPECT_EQ(1u, writer_->packets_write_attempts());
+  EXPECT_EQ(QuicPacketNumber(1u),
+            connection_.sent_packet_manager().GetLargestSentPacket());
+
+  // Without C1RP, when PTO fires for the unacked HANDSHAKE CRYPTO packet, no
+  // 1-RTT PING packet is coalesced.
+  EXPECT_CALL(*send_algorithm_, OnPacketSent(_, _, _, _, _)).Times(1);
+  connection_.GetRetransmissionAlarm()->Fire();
+  EXPECT_EQ(2u, writer_->packets_write_attempts());
+  EXPECT_EQ(QuicPacketNumber(3u),
+            connection_.sent_packet_manager().GetLargestSentPacket());
+  EXPECT_EQ(0u, connection_.GetStats().ping_frames_sent);
+}
+
+TEST_P(QuicConnectionTest, CoalesceOneRttPingWithHandshakeRetransmission) {
+  if (!connection_.SupportsMultiplePacketNumberSpaces()) {
+    return;
+  }
+  QuicConfig config;
+  config.SetClientConnectionOptions({kC1RP});
+  EXPECT_CALL(*send_algorithm_, SetFromConfig(_, _));
+  EXPECT_CALL(*send_algorithm_, EnableECT1()).WillOnce(Return(false));
+  EXPECT_CALL(*send_algorithm_, EnableECT0()).WillOnce(Return(false));
+  connection_.SetFromConfig(config);
+  connection_.SetEncrypter(
+      ENCRYPTION_HANDSHAKE,
+      std::make_unique<TaggingEncrypter>(ENCRYPTION_HANDSHAKE));
+  connection_.SetEncrypter(
+      ENCRYPTION_FORWARD_SECURE,
+      std::make_unique<TaggingEncrypter>(ENCRYPTION_FORWARD_SECURE));
+  connection_.InstallDecrypter(
+      ENCRYPTION_FORWARD_SECURE,
+      std::make_unique<StrictTaggingDecrypter>(ENCRYPTION_FORWARD_SECURE));
+
+  std::string handshake_data(100, 'a');
+  connection_.producer()->SaveCryptoData(ENCRYPTION_HANDSHAKE, 0,
+                                         handshake_data);
+  EXPECT_CALL(visitor_, OnHandshakePacketSent()).Times(1);
+  EXPECT_CALL(*send_algorithm_, OnPacketSent(_, _, _, _, _)).Times(1);
+  {
+    QuicConnection::ScopedPacketFlusher flusher(&connection_);
+    connection_.SetDefaultEncryptionLevel(ENCRYPTION_HANDSHAKE);
+    connection_.SendCryptoData(ENCRYPTION_HANDSHAKE, handshake_data.size(), 0);
+    connection_.SetDefaultEncryptionLevel(ENCRYPTION_FORWARD_SECURE);
+  }
+  EXPECT_EQ(1u, writer_->packets_write_attempts());
+  EXPECT_EQ(QuicPacketNumber(1u),
+            connection_.sent_packet_manager().GetLargestSentPacket());
+
+  // When PTO fires for the unacked HANDSHAKE CRYPTO packet, a 1-RTT PING packet
+  // is coalesced into the same datagram.
+  {
+    InSequence s;
+    EXPECT_CALL(*send_algorithm_, OnPacketSent(_, _, QuicPacketNumber(3u), _,
+                                               HAS_RETRANSMITTABLE_DATA));
+    EXPECT_CALL(*send_algorithm_, OnPacketSent(_, _, QuicPacketNumber(4u), _,
+                                               HAS_RETRANSMITTABLE_DATA));
+  }
+  connection_.GetRetransmissionAlarm()->Fire();
+  EXPECT_EQ(2u, writer_->packets_write_attempts());
+  EXPECT_EQ(QuicPacketNumber(4u),
+            connection_.sent_packet_manager().GetLargestSentPacket());
+  EXPECT_EQ(1u, connection_.GetStats().ping_frames_sent);
+  EXPECT_EQ(1u, connection_.GetStats().packets_retransmitted);
+  EXPECT_EQ(PTO_RETRANSMISSION, connection_.sent_packet_manager()
+                                    .unacked_packets()
+                                    .GetTransmissionInfo(QuicPacketNumber(3u))
+                                    .transmission_type);
+  EXPECT_EQ(NOT_RETRANSMISSION, connection_.sent_packet_manager()
+                                    .unacked_packets()
+                                    .GetTransmissionInfo(QuicPacketNumber(4u))
+                                    .transmission_type);
+  EXPECT_TRUE(connection_.sent_packet_manager()
+                  .unacked_packets()
+                  .GetTransmissionInfo(QuicPacketNumber(4u))
+                  .in_flight);
+
+  // Handshake confirmation neuters the HANDSHAKE packets while keeping the
+  // coalesced 1-RTT PING in flight as a normal ackable packet until ACKed.
+  EXPECT_CALL(*send_algorithm_, OnPacketNeutered(QuicPacketNumber(1u)))
+      .Times(1);
+  EXPECT_CALL(*send_algorithm_, OnPacketNeutered(QuicPacketNumber(3u)))
+      .Times(1);
+  connection_.OnHandshakeComplete();
+  EXPECT_CALL(visitor_, GetHandshakeState())
+      .WillRepeatedly(Return(HANDSHAKE_CONFIRMED));
+  EXPECT_TRUE(connection_.sent_packet_manager()
+                  .unacked_packets()
+                  .GetTransmissionInfo(QuicPacketNumber(4u))
+                  .in_flight);
+
+  AckedPacketVector acked_packets;
+  EXPECT_CALL(visitor_, OnOneRttPacketAcknowledged()).Times(1);
+  EXPECT_CALL(*send_algorithm_, OnCongestionEvent(_, _, _, _, _, _, _))
+      .WillOnce(SaveArg<3>(&acked_packets));
+  QuicAckFrame ack =
+      InitAckFrame({{QuicPacketNumber(4u), QuicPacketNumber(5u)}});
+  ProcessFramePacketAtLevel(1, QuicFrame(&ack), ENCRYPTION_FORWARD_SECURE);
+  ASSERT_EQ(1u, acked_packets.size());
+  EXPECT_EQ(QuicPacketNumber(4u), acked_packets[0].packet_number);
+  EXPECT_GT(acked_packets[0].bytes_acked, 0u);
+  EXPECT_FALSE(connection_.sent_packet_manager().HasInFlightPackets());
+  EXPECT_FALSE(connection_.GetRetransmissionAlarm()->IsSet());
+}
+
+TEST_P(QuicConnectionTest,
+       CoalesceOneRttPingWithHandshakeEnabledByClientSentConnectionOption) {
+  if (!connection_.SupportsMultiplePacketNumberSpaces()) {
+    return;
+  }
+  QuicConfig config;
+  config.SetConnectionOptionsToSend({kC1RP});
+  EXPECT_CALL(*send_algorithm_, SetFromConfig(_, _));
+  EXPECT_CALL(*send_algorithm_, EnableECT1()).WillOnce(Return(false));
+  EXPECT_CALL(*send_algorithm_, EnableECT0()).WillOnce(Return(false));
+  connection_.SetFromConfig(config);
+  connection_.SetEncrypter(
+      ENCRYPTION_HANDSHAKE,
+      std::make_unique<TaggingEncrypter>(ENCRYPTION_HANDSHAKE));
+  connection_.SetEncrypter(
+      ENCRYPTION_FORWARD_SECURE,
+      std::make_unique<TaggingEncrypter>(ENCRYPTION_FORWARD_SECURE));
+
+  std::string handshake_data(100, 'a');
+  connection_.producer()->SaveCryptoData(ENCRYPTION_HANDSHAKE, 0,
+                                         handshake_data);
+  EXPECT_CALL(visitor_, OnHandshakePacketSent()).Times(1);
+  EXPECT_CALL(*send_algorithm_, OnPacketSent(_, _, _, _, _)).Times(1);
+  {
+    QuicConnection::ScopedPacketFlusher flusher(&connection_);
+    connection_.SetDefaultEncryptionLevel(ENCRYPTION_HANDSHAKE);
+    connection_.SendCryptoData(ENCRYPTION_HANDSHAKE, handshake_data.size(), 0);
+    connection_.SetDefaultEncryptionLevel(ENCRYPTION_FORWARD_SECURE);
+  }
+
+  EXPECT_CALL(*send_algorithm_, OnPacketSent(_, _, _, _, _)).Times(2);
+  connection_.GetRetransmissionAlarm()->Fire();
+  EXPECT_EQ(2u, writer_->packets_write_attempts());
+  EXPECT_EQ(QuicPacketNumber(4u),
+            connection_.sent_packet_manager().GetLargestSentPacket());
+  EXPECT_EQ(1u, connection_.GetStats().ping_frames_sent);
+}
+
+TEST_P(QuicConnectionTest, CoalesceOneRttPingWithHandshakeIgnoredOnServer) {
+  if (!connection_.SupportsMultiplePacketNumberSpaces()) {
+    return;
+  }
+  set_perspective(Perspective::IS_SERVER);
+  writer_->set_perspective(Perspective::IS_SERVER);
+  QuicPacketCreatorPeer::SetSendVersionInPacket(creator_, false);
+  QuicConnectionPeer::SetAddressValidated(&connection_);
+
+  QuicConfig config;
+  config.SetInitialReceivedConnectionOptions({kC1RP});
+  EXPECT_CALL(*send_algorithm_, SetFromConfig(_, _));
+  EXPECT_CALL(*send_algorithm_, EnableECT1()).WillOnce(Return(false));
+  EXPECT_CALL(*send_algorithm_, EnableECT0()).WillOnce(Return(false));
+  connection_.SetFromConfig(config);
+  connection_.SetEncrypter(
+      ENCRYPTION_HANDSHAKE,
+      std::make_unique<TaggingEncrypter>(ENCRYPTION_HANDSHAKE));
+  connection_.SetEncrypter(
+      ENCRYPTION_FORWARD_SECURE,
+      std::make_unique<TaggingEncrypter>(ENCRYPTION_FORWARD_SECURE));
+
+  std::string handshake_data(100, 'a');
+  connection_.producer()->SaveCryptoData(ENCRYPTION_HANDSHAKE, 0,
+                                         handshake_data);
+  EXPECT_CALL(visitor_, OnHandshakePacketSent()).Times(1);
+  EXPECT_CALL(*send_algorithm_, OnPacketSent(_, _, _, _, _)).Times(1);
+  {
+    QuicConnection::ScopedPacketFlusher flusher(&connection_);
+    connection_.SetDefaultEncryptionLevel(ENCRYPTION_HANDSHAKE);
+    connection_.SendCryptoData(ENCRYPTION_HANDSHAKE, handshake_data.size(), 0);
+    connection_.SetDefaultEncryptionLevel(ENCRYPTION_FORWARD_SECURE);
+  }
+
+  // Server ignores client-only C1RP and does not coalesce a 1-RTT PING.
+  EXPECT_CALL(*send_algorithm_, OnPacketSent(_, _, _, _, _)).Times(1);
+  connection_.GetRetransmissionAlarm()->Fire();
+  EXPECT_EQ(2u, writer_->packets_write_attempts());
+  EXPECT_EQ(QuicPacketNumber(3u),
+            connection_.sent_packet_manager().GetLargestSentPacket());
+  EXPECT_EQ(0u, connection_.GetStats().ping_frames_sent);
+}
+
+TEST_P(QuicConnectionTest,
+       CoalesceOneRttPingWithHandshakeSkipsPingWhenOneRttDataAlreadyCoalesced) {
+  if (!connection_.SupportsMultiplePacketNumberSpaces()) {
+    return;
+  }
+  QuicConfig config;
+  config.SetClientConnectionOptions({kC1RP});
+  EXPECT_CALL(*send_algorithm_, SetFromConfig(_, _));
+  EXPECT_CALL(*send_algorithm_, EnableECT1()).WillOnce(Return(false));
+  EXPECT_CALL(*send_algorithm_, EnableECT0()).WillOnce(Return(false));
+  connection_.SetFromConfig(config);
+  connection_.SetEncrypter(
+      ENCRYPTION_HANDSHAKE,
+      std::make_unique<TaggingEncrypter>(ENCRYPTION_HANDSHAKE));
+  connection_.SetEncrypter(
+      ENCRYPTION_FORWARD_SECURE,
+      std::make_unique<TaggingEncrypter>(ENCRYPTION_FORWARD_SECURE));
+
+  std::string handshake_data(100, 'a');
+  std::string stream_data(100, 'b');
+  connection_.producer()->SaveCryptoData(ENCRYPTION_HANDSHAKE, 0,
+                                         handshake_data);
+  EXPECT_CALL(visitor_, OnHandshakePacketSent()).Times(1);
+  EXPECT_CALL(*send_algorithm_, OnPacketSent(_, _, _, _, _)).Times(2);
+  {
+    QuicConnection::ScopedPacketFlusher flusher(&connection_);
+    connection_.SetDefaultEncryptionLevel(ENCRYPTION_HANDSHAKE);
+    connection_.SendCryptoData(ENCRYPTION_HANDSHAKE, handshake_data.size(), 0);
+    connection_.SetDefaultEncryptionLevel(ENCRYPTION_FORWARD_SECURE);
+    connection_.SaveAndSendStreamData(3, stream_data, 0, NO_FIN);
+  }
+  EXPECT_EQ(1u, writer_->packets_write_attempts());
+  EXPECT_EQ(QuicPacketNumber(2u),
+            connection_.sent_packet_manager().GetLargestSentPacket());
+
+  // When PTO fires, the unacked 1-RTT STREAM packet is coalesced with the
+  // HANDSHAKE retransmission, so no extra 1-RTT PING is sent.
+  EXPECT_CALL(*send_algorithm_, OnPacketSent(_, _, _, _, _)).Times(2);
+  connection_.GetRetransmissionAlarm()->Fire();
+  EXPECT_EQ(2u, writer_->packets_write_attempts());
+  EXPECT_EQ(QuicPacketNumber(5u),
+            connection_.sent_packet_manager().GetLargestSentPacket());
+  EXPECT_EQ(0u, connection_.GetStats().ping_frames_sent);
+}
+
+TEST_P(QuicConnectionTest,
+       CoalesceOneRttPingWithHandshakePtoWhenHandshakeAlreadyAcked) {
+  if (!connection_.SupportsMultiplePacketNumberSpaces()) {
+    return;
+  }
+  QuicConfig config;
+  config.SetClientConnectionOptions({kC1RP});
+  EXPECT_CALL(*send_algorithm_, SetFromConfig(_, _));
+  EXPECT_CALL(*send_algorithm_, EnableECT1()).WillOnce(Return(false));
+  EXPECT_CALL(*send_algorithm_, EnableECT0()).WillOnce(Return(false));
+  connection_.SetFromConfig(config);
+  connection_.SetEncrypter(
+      ENCRYPTION_HANDSHAKE,
+      std::make_unique<TaggingEncrypter>(ENCRYPTION_HANDSHAKE));
+  connection_.SetEncrypter(
+      ENCRYPTION_FORWARD_SECURE,
+      std::make_unique<TaggingEncrypter>(ENCRYPTION_FORWARD_SECURE));
+  connection_.InstallDecrypter(
+      ENCRYPTION_HANDSHAKE,
+      std::make_unique<StrictTaggingDecrypter>(ENCRYPTION_HANDSHAKE));
+
+  std::string handshake_data(100, 'a');
+  connection_.producer()->SaveCryptoData(ENCRYPTION_HANDSHAKE, 0,
+                                         handshake_data);
+  EXPECT_CALL(visitor_, OnHandshakePacketSent()).Times(1);
+  EXPECT_CALL(*send_algorithm_, OnPacketSent(_, _, _, _, _)).Times(1);
+  {
+    QuicConnection::ScopedPacketFlusher flusher(&connection_);
+    connection_.SetDefaultEncryptionLevel(ENCRYPTION_HANDSHAKE);
+    connection_.SendCryptoData(ENCRYPTION_HANDSHAKE, handshake_data.size(), 0);
+    connection_.SetDefaultEncryptionLevel(ENCRYPTION_FORWARD_SECURE);
+  }
+  ASSERT_EQ(QuicPacketNumber(1u),
+            connection_.sent_packet_manager().GetLargestSentPacket());
+
+  // First PTO retransmits the HANDSHAKE CRYPTO packet (packet 3) and coalesces
+  // a 1-RTT PING (packet 4).
+  EXPECT_CALL(*send_algorithm_, OnPacketSent(_, _, _, _, _)).Times(2);
+  connection_.GetRetransmissionAlarm()->Fire();
+  ASSERT_EQ(2u, writer_->packets_write_attempts());
+  ASSERT_EQ(QuicPacketNumber(4u),
+            connection_.sent_packet_manager().GetLargestSentPacket());
+  EXPECT_EQ(1u, connection_.GetStats().ping_frames_sent);
+
+  // Server acknowledges ClientFinished with a HANDSHAKE ACK, while its 1-RTT
+  // HANDSHAKE_DONE / 1-RTT ACK is lost. Because the 1-RTT PING (packet 4) is
+  // still in flight while the handshake is unconfirmed, the client re-arms PTO.
+  EXPECT_CALL(*send_algorithm_, OnCongestionEvent(_, _, _, _, _, _, _));
+  QuicAckFrame handshake_ack =
+      InitAckFrame({{QuicPacketNumber(1u), QuicPacketNumber(2u)},
+                    {QuicPacketNumber(3u), QuicPacketNumber(4u)}});
+  ProcessFramePacketAtLevel(1, QuicFrame(&handshake_ack), ENCRYPTION_HANDSHAKE);
+  EXPECT_TRUE(connection_.sent_packet_manager().HasInFlightPackets());
+  ASSERT_TRUE(connection_.GetRetransmissionAlarm()->IsSet());
+
+  // When the second PTO fires with no HANDSHAKE packets in flight, the client
+  // sends a HANDSHAKE PING (packet 6) and coalesces a fresh 1-RTT PING
+  // (packet 7) in the same datagram to elicit a 1-RTT ACK.
+  EXPECT_CALL(*send_algorithm_, OnPacketSent(_, _, _, _, _)).Times(2);
+  connection_.GetRetransmissionAlarm()->Fire();
+  EXPECT_EQ(3u, writer_->packets_write_attempts());
+  EXPECT_EQ(QuicPacketNumber(7u),
+            connection_.sent_packet_manager().GetLargestSentPacket());
+  EXPECT_EQ(3u, connection_.GetStats().ping_frames_sent);
+  EXPECT_EQ(ENCRYPTION_FORWARD_SECURE,
+            connection_.sent_packet_manager()
+                .unacked_packets()
+                .GetTransmissionInfo(QuicPacketNumber(7u))
+                .encryption_level);
+
+  // Handshake confirmation neuters only the HANDSHAKE PING while keeping the
+  // ackable 1-RTT PING packets in flight.
+  EXPECT_CALL(*send_algorithm_, OnPacketNeutered(QuicPacketNumber(6u)))
+      .Times(1);
+  connection_.OnHandshakeComplete();
+  EXPECT_TRUE(connection_.sent_packet_manager()
+                  .unacked_packets()
+                  .GetTransmissionInfo(QuicPacketNumber(4u))
+                  .in_flight);
+  EXPECT_TRUE(connection_.sent_packet_manager()
+                  .unacked_packets()
+                  .GetTransmissionInfo(QuicPacketNumber(7u))
+                  .in_flight);
+}
+
+TEST_P(QuicConnectionTest,
+       CoalesceOneRttPingWithHandshakeComposesWithCplpAndPto2) {
+  if (!connection_.SupportsMultiplePacketNumberSpaces()) {
+    return;
+  }
+  SetQuicReloadableFlag(quic_coalesce_ping_with_last_packet, true);
+  SetQuicReloadableFlag(quic_handshake_pto_two_packets, true);
+  QuicConfig config;
+  config.SetConnectionOptionsToSend({kC1RP, kCPLP, kPTO2});
+  EXPECT_CALL(*send_algorithm_, SetFromConfig(_, _));
+  EXPECT_CALL(*send_algorithm_, EnableECT1()).WillOnce(Return(false));
+  EXPECT_CALL(*send_algorithm_, EnableECT0()).WillOnce(Return(false));
+  connection_.SetFromConfig(config);
+  connection_.SetEncrypter(
+      ENCRYPTION_HANDSHAKE,
+      std::make_unique<TaggingEncrypter>(ENCRYPTION_HANDSHAKE));
+  connection_.SetEncrypter(
+      ENCRYPTION_FORWARD_SECURE,
+      std::make_unique<TaggingEncrypter>(ENCRYPTION_FORWARD_SECURE));
+
+  std::string handshake_data(1000, 'a');
+  connection_.producer()->SaveCryptoData(ENCRYPTION_HANDSHAKE, 0,
+                                         handshake_data);
+  EXPECT_CALL(visitor_, OnHandshakePacketSent()).Times(1);
+  EXPECT_CALL(*send_algorithm_, OnPacketSent(_, _, _, _, _)).Times(2);
+  {
+    QuicConnection::ScopedPacketFlusher flusher(&connection_);
+    connection_.SetDefaultEncryptionLevel(ENCRYPTION_HANDSHAKE);
+    connection_.SendCryptoData(ENCRYPTION_HANDSHAKE, 500, 0);
+  }
+  {
+    QuicConnection::ScopedPacketFlusher flusher(&connection_);
+    connection_.SendCryptoData(ENCRYPTION_HANDSHAKE, 500, 500);
+    connection_.SetDefaultEncryptionLevel(ENCRYPTION_FORWARD_SECURE);
+  }
+  EXPECT_EQ(2u, writer_->packets_write_attempts());
+
+  // With C1RP + CPLP + PTO2 enabled, PTO retransmits both unacked HANDSHAKE
+  // packets across two datagrams and coalesces a 1-RTT PING into each datagram
+  // without emitting duplicate lower-space PINGs.
+  EXPECT_CALL(*send_algorithm_, OnPacketSent(_, _, _, _, _)).Times(4);
+  connection_.GetRetransmissionAlarm()->Fire();
+  EXPECT_EQ(4u, writer_->packets_write_attempts());
+  EXPECT_EQ(QuicPacketNumber(7u),
+            connection_.sent_packet_manager().GetLargestSentPacket());
+  EXPECT_EQ(2u, connection_.GetStats().ping_frames_sent);
+}
+
+TEST_P(QuicConnectionTest,
+       CoalesceOneRttPingWithHandshakeBundlesPingWithPendingOneRttAck) {
+  if (!connection_.SupportsMultiplePacketNumberSpaces()) {
+    return;
+  }
+  QuicConfig config;
+  config.SetClientConnectionOptions({kC1RP});
+  EXPECT_CALL(*send_algorithm_, SetFromConfig(_, _));
+  EXPECT_CALL(*send_algorithm_, EnableECT1()).WillOnce(Return(false));
+  EXPECT_CALL(*send_algorithm_, EnableECT0()).WillOnce(Return(false));
+  connection_.SetFromConfig(config);
+  connection_.SetEncrypter(
+      ENCRYPTION_HANDSHAKE,
+      std::make_unique<TaggingEncrypter>(ENCRYPTION_HANDSHAKE));
+  connection_.SetEncrypter(
+      ENCRYPTION_FORWARD_SECURE,
+      std::make_unique<TaggingEncrypter>(ENCRYPTION_FORWARD_SECURE));
+
+  std::string handshake_data(100, 'a');
+  connection_.producer()->SaveCryptoData(ENCRYPTION_HANDSHAKE, 0,
+                                         handshake_data);
+  EXPECT_CALL(visitor_, OnHandshakePacketSent()).Times(1);
+  EXPECT_CALL(*send_algorithm_, OnPacketSent(_, _, _, _, _)).Times(1);
+  {
+    QuicConnection::ScopedPacketFlusher flusher(&connection_);
+    connection_.SetDefaultEncryptionLevel(ENCRYPTION_HANDSHAKE);
+    connection_.SendCryptoData(ENCRYPTION_HANDSHAKE, handshake_data.size(), 0);
+    connection_.SetDefaultEncryptionLevel(ENCRYPTION_FORWARD_SECURE);
+  }
+  ASSERT_EQ(1u, writer_->packets_write_attempts());
+  ASSERT_EQ(QuicPacketNumber(1u),
+            connection_.sent_packet_manager().GetLargestSentPacket());
+
+  // Receiving a coalesced HANDSHAKE CRYPTO + 1-RTT STREAM datagram arms the ACK
+  // alarm for both spaces. When the ACK alarm fires after both ACK delays have
+  // elapsed, SendAllPendingAcks() retransmits HANDSHAKE CRYPTO via
+  // MaybeBundleCryptoDataWithAcks() (packet 2) and leaves the 1-RTT ACK open in
+  // packet_creator_, allowing C1RP to bundle the 1-RTT PING into that same
+  // 1-RTT packet (packet 3) in a single datagram.
+  EXPECT_CALL(visitor_, OnCryptoFrame(_)).Times(1);
+  EXPECT_CALL(visitor_, OnStreamFrame(_)).Times(1);
+  ProcessCoalescedPacket(
+      {{1, {QuicFrame(&crypto_frame_)}, ENCRYPTION_HANDSHAKE},
+       {1, {QuicFrame(frame1_)}, ENCRYPTION_FORWARD_SECURE}});
+  ASSERT_EQ(1u, writer_->packets_write_attempts());
+  ASSERT_TRUE(connection_.GetAckAlarm()->IsSet());
+
+  clock_.AdvanceTime(QuicTime::Delta::FromMilliseconds(25));
+  EXPECT_CALL(*send_algorithm_, OnPacketSent(_, _, _, _, _)).Times(2);
+  connection_.GetAckAlarm()->Fire();
+  EXPECT_EQ(2u, writer_->packets_write_attempts());
+  EXPECT_EQ(QuicPacketNumber(3u),
+            connection_.sent_packet_manager().GetLargestSentPacket());
+  EXPECT_EQ(1u, connection_.GetStats().ping_frames_sent);
+  EXPECT_EQ(ENCRYPTION_FORWARD_SECURE,
+            connection_.sent_packet_manager()
+                .unacked_packets()
+                .GetTransmissionInfo(QuicPacketNumber(3u))
+                .encryption_level);
+  EXPECT_TRUE(connection_.sent_packet_manager()
+                  .unacked_packets()
+                  .GetTransmissionInfo(QuicPacketNumber(3u))
+                  .in_flight);
+}
+
+TEST_P(QuicConnectionTest,
+       CoalesceOneRttPingWithHandshakeSkipsPingWhenLowerLevelAckPending) {
+  if (!connection_.SupportsMultiplePacketNumberSpaces()) {
+    return;
+  }
+  QuicConfig config;
+  config.SetClientConnectionOptions({kC1RP});
+  EXPECT_CALL(*send_algorithm_, SetFromConfig(_, _));
+  EXPECT_CALL(*send_algorithm_, EnableECT1()).WillOnce(Return(false));
+  EXPECT_CALL(*send_algorithm_, EnableECT0()).WillOnce(Return(false));
+  connection_.SetFromConfig(config);
+  connection_.SetEncrypter(
+      ENCRYPTION_HANDSHAKE,
+      std::make_unique<TaggingEncrypter>(ENCRYPTION_HANDSHAKE));
+  connection_.SetEncrypter(
+      ENCRYPTION_FORWARD_SECURE,
+      std::make_unique<TaggingEncrypter>(ENCRYPTION_FORWARD_SECURE));
+
+  std::string handshake_data(100, 'a');
+  connection_.producer()->SaveCryptoData(ENCRYPTION_HANDSHAKE, 0,
+                                         handshake_data);
+  EXPECT_CALL(visitor_, OnHandshakePacketSent()).Times(1);
+  EXPECT_CALL(*send_algorithm_, OnPacketSent(_, _, _, _, _)).Times(1);
+  {
+    QuicConnection::ScopedPacketFlusher flusher(&connection_);
+    connection_.SetDefaultEncryptionLevel(ENCRYPTION_HANDSHAKE);
+    connection_.SendCryptoData(ENCRYPTION_HANDSHAKE, handshake_data.size(), 0);
+  }
+  ASSERT_EQ(1u, writer_->packets_write_attempts());
+
+  // Retransmit the HANDSHAKE packet into coalesced_packet_ while leaving a
+  // pending HANDSHAKE ACK queued in packet_creator_. C1RP must not attempt to
+  // send a 1-RTT PING while lower-level frames are still pending in
+  // packet_creator_.
+  QuicAckFrame ack = InitAckFrame(1);
+  EXPECT_CALL(*send_algorithm_, OnPacketSent(_, _, _, _, _)).Times(2);
+  {
+    QuicConnection::ScopedPacketFlusher flusher(&connection_);
+    manager_->RetransmitDataOfSpaceIfAny(HANDSHAKE_DATA);
+    ASSERT_TRUE(creator_->FlushAckFrame({QuicFrame(&ack)}));
+    ASSERT_TRUE(creator_->HasPendingFrames());
+    ASSERT_EQ(ENCRYPTION_HANDSHAKE, creator_->encryption_level());
+  }
+  EXPECT_EQ(QuicPacketNumber(3u),
+            connection_.sent_packet_manager().GetLargestSentPacket());
+  EXPECT_EQ(0u, connection_.GetStats().ping_frames_sent);
+}
+
+TEST_P(QuicConnectionTest,
+       CoalesceOneRttPingWithHandshakeIgnoresInitialPtoProbe) {
+  if (!connection_.SupportsMultiplePacketNumberSpaces()) {
+    return;
+  }
+  QuicConfig config;
+  config.SetClientConnectionOptions({kC1RP});
+  EXPECT_CALL(*send_algorithm_, SetFromConfig(_, _));
+  EXPECT_CALL(*send_algorithm_, EnableECT1()).WillOnce(Return(false));
+  EXPECT_CALL(*send_algorithm_, EnableECT0()).WillOnce(Return(false));
+  connection_.SetFromConfig(config);
+  connection_.SetEncrypter(
+      ENCRYPTION_HANDSHAKE,
+      std::make_unique<TaggingEncrypter>(ENCRYPTION_HANDSHAKE));
+  connection_.SetEncrypter(
+      ENCRYPTION_FORWARD_SECURE,
+      std::make_unique<TaggingEncrypter>(ENCRYPTION_FORWARD_SECURE));
+
+  // Send an INITIAL PING (packet 1) followed by HANDSHAKE CRYPTO (packet 2),
+  // keeping INITIAL keys installed so PTO targets INITIAL_DATA first.
+  std::string handshake_data(100, 'a');
+  connection_.producer()->SaveCryptoData(ENCRYPTION_HANDSHAKE, 0,
+                                         handshake_data);
+  EXPECT_CALL(visitor_, OnHandshakePacketSent()).Times(1);
+  EXPECT_CALL(*send_algorithm_, OnPacketSent(_, _, _, _, _)).Times(2);
+  {
+    QuicConnection::ScopedPacketFlusher flusher(&connection_);
+    connection_.SetDefaultEncryptionLevel(ENCRYPTION_INITIAL);
+    QuicConnectionPeer::SendPing(&connection_);
+    connection_.SetDefaultEncryptionLevel(ENCRYPTION_HANDSHAKE);
+    connection_.SendCryptoData(ENCRYPTION_HANDSHAKE, handshake_data.size(), 0);
+    connection_.SetDefaultEncryptionLevel(ENCRYPTION_FORWARD_SECURE);
+  }
+  ASSERT_EQ(1u, writer_->packets_write_attempts());
+  ASSERT_EQ(QuicPacketNumber(2u),
+            connection_.sent_packet_manager().GetLargestSentPacket());
+  ASSERT_EQ(1u, connection_.GetStats().ping_frames_sent);
+
+  // When PTO fires for INITIAL_DATA, it sends an INITIAL PING probe with
+  // NOT_RETRANSMISSION (packet 4). The C1RP PTO-probe check is scoped to
+  // ENCRYPTION_HANDSHAKE, so this INITIAL probe must not trigger HANDSHAKE
+  // retransmission or coalesce a 1-RTT PING.
+  EXPECT_CALL(*send_algorithm_, OnPacketSent(_, _, QuicPacketNumber(4u), _,
+                                             HAS_RETRANSMITTABLE_DATA))
+      .Times(1);
+  connection_.GetRetransmissionAlarm()->Fire();
+  EXPECT_EQ(2u, writer_->packets_write_attempts());
+  EXPECT_EQ(QuicPacketNumber(4u),
+            connection_.sent_packet_manager().GetLargestSentPacket());
+  EXPECT_EQ(ENCRYPTION_INITIAL, connection_.sent_packet_manager()
+                                    .unacked_packets()
+                                    .GetTransmissionInfo(QuicPacketNumber(4u))
+                                    .encryption_level);
+  EXPECT_EQ(0u, connection_.GetStats().packets_retransmitted);
+  EXPECT_EQ(2u, connection_.GetStats().ping_frames_sent);
+}
+
+TEST_P(QuicConnectionTest,
+       CoalesceOneRttPingWithHandshakeIgnoresInitialRetransmission) {
+  if (!connection_.SupportsMultiplePacketNumberSpaces()) {
+    return;
+  }
+  QuicConfig config;
+  config.SetClientConnectionOptions({kC1RP});
+  EXPECT_CALL(*send_algorithm_, SetFromConfig(_, _));
+  EXPECT_CALL(*send_algorithm_, EnableECT1()).WillOnce(Return(false));
+  EXPECT_CALL(*send_algorithm_, EnableECT0()).WillOnce(Return(false));
+  connection_.SetFromConfig(config);
+  // Install HANDSHAKE keys without 1-RTT keys (e.g. after ServerHello but
+  // before ServerFinished).
+  connection_.SetEncrypter(
+      ENCRYPTION_HANDSHAKE,
+      std::make_unique<TaggingEncrypter>(ENCRYPTION_HANDSHAKE));
+
+  std::string initial_data(100, 'a');
+  connection_.producer()->SaveCryptoData(ENCRYPTION_INITIAL, 0, initial_data);
+  EXPECT_CALL(*send_algorithm_, OnPacketSent(_, _, _, _, _)).Times(1);
+  {
+    QuicConnection::ScopedPacketFlusher flusher(&connection_);
+    connection_.SendCryptoData(ENCRYPTION_INITIAL, initial_data.size(), 0);
+    connection_.SetDefaultEncryptionLevel(ENCRYPTION_HANDSHAKE);
+  }
+  ASSERT_EQ(1u, writer_->packets_write_attempts());
+  ASSERT_EQ(QuicPacketNumber(1u),
+            connection_.sent_packet_manager().GetLargestSentPacket());
+
+  // When PTO retransmits the INITIAL CRYPTO packet,
+  // MaybeCoalescePacketOfHigherSpace enters the ENCRYPTION_INITIAL ->
+  // ENCRYPTION_HANDSHAKE branch. C1RP must not call MaybeCoalesceOneRttPing()
+  // on this iteration.
+  EXPECT_CALL(*send_algorithm_, OnPacketSent(_, _, QuicPacketNumber(3u), _,
+                                             HAS_RETRANSMITTABLE_DATA))
+      .Times(1);
+  connection_.GetRetransmissionAlarm()->Fire();
+  EXPECT_TRUE(connection_.connected());
+  EXPECT_EQ(2u, writer_->packets_write_attempts());
+  EXPECT_EQ(QuicPacketNumber(3u),
+            connection_.sent_packet_manager().GetLargestSentPacket());
+  EXPECT_EQ(0u, connection_.GetStats().ping_frames_sent);
+}
+
+TEST_P(QuicConnectionTest,
+       NoFastPtoOnUndecryptablePacketAfterPriorPtoWithoutFPUP) {
+  if (!connection_.SupportsMultiplePacketNumberSpaces()) {
+    return;
+  }
+  QuicConfig config;
+  SendClientHelloForUndecryptablePacketTest(config, /*client_hello_size=*/100);
+  EXPECT_EQ(1u, writer_->packets_write_attempts());
+
+  // Fire one INITIAL PTO so stats_.pto_count > 0.
+  ASSERT_TRUE(AdvanceToAndFireRetransmissionAlarm());
+  EXPECT_EQ(2u, writer_->packets_write_attempts());
+  EXPECT_EQ(1u, connection_.GetStats().pto_count);
+  EXPECT_EQ(1u, connection_.sent_packet_manager().GetConsecutivePtoCount());
+
+  // Receive an undecryptable HANDSHAKE packet before HANDSHAKE keys are
+  // installed. Without FPUP and with stats_.pto_count > 0, the retransmission
+  // alarm is not shortened to kAlarmGranularity.
+  ProcessCryptoPacketAtLevel(1, ENCRYPTION_HANDSHAKE);
+  ASSERT_EQ(1u, QuicConnectionPeer::NumUndecryptablePackets(&connection_));
+  EXPECT_GT(connection_.GetRetransmissionAlarm()->deadline() -
+                clock_.ApproximateNow(),
+            kAlarmGranularity);
+}
+
+TEST_P(QuicConnectionTest,
+       FastPtoOnUndecryptablePacketIgnoredWhenSentAsWireOption) {
+  if (!connection_.SupportsMultiplePacketNumberSpaces()) {
+    return;
+  }
+  // FPUP is a client-only independent option and must not be enabled via
+  // SetConnectionOptionsToSend (which sends options on the wire).
+  QuicConfig config;
+  config.SetConnectionOptionsToSend({kFPUP});
+  SendClientHelloForUndecryptablePacketTest(config, /*client_hello_size=*/100);
+  EXPECT_EQ(1u, writer_->packets_write_attempts());
+
+  ASSERT_TRUE(AdvanceToAndFireRetransmissionAlarm());
+  EXPECT_EQ(1u, connection_.GetStats().pto_count);
+
+  ProcessCryptoPacketAtLevel(1, ENCRYPTION_HANDSHAKE);
+  ASSERT_EQ(1u, QuicConnectionPeer::NumUndecryptablePackets(&connection_));
+  EXPECT_GT(connection_.GetRetransmissionAlarm()->deadline() -
+                clock_.ApproximateNow(),
+            kAlarmGranularity);
+}
+
+TEST_P(QuicConnectionTest, FastPtoOnUndecryptablePacketIgnoredOnServer) {
+  if (!connection_.SupportsMultiplePacketNumberSpaces()) {
+    return;
+  }
+  set_perspective(Perspective::IS_SERVER);
+  writer_->set_perspective(Perspective::IS_SERVER);
+  QuicPacketCreatorPeer::SetSendVersionInPacket(creator_, false);
+  QuicConnectionPeer::SetAddressValidated(&connection_);
+
+  QuicConfig config;
+  config.SetInitialReceivedConnectionOptions({kFPUP});
+  EXPECT_CALL(*send_algorithm_, SetFromConfig(_, _));
+  EXPECT_CALL(*send_algorithm_, EnableECT1()).WillOnce(Return(false));
+  EXPECT_CALL(*send_algorithm_, EnableECT0()).WillOnce(Return(false));
+  connection_.SetFromConfig(config);
+  peer_framer_.SetEncrypter(
+      ENCRYPTION_HANDSHAKE,
+      std::make_unique<TaggingEncrypter>(ENCRYPTION_HANDSHAKE));
+
+  std::string initial_data(100, 'a');
+  connection_.producer()->SaveCryptoData(ENCRYPTION_INITIAL, 0, initial_data);
+  {
+    QuicConnection::ScopedPacketFlusher flusher(&connection_);
+    connection_.SetDefaultEncryptionLevel(ENCRYPTION_INITIAL);
+    connection_.SendCryptoData(ENCRYPTION_INITIAL, initial_data.size(), 0);
+  }
+  ASSERT_EQ(1u, writer_->packets_write_attempts());
+  ASSERT_TRUE(AdvanceToAndFireRetransmissionAlarm());
+  EXPECT_EQ(1u, connection_.GetStats().pto_count);
+
+  // Server ignores client-only FPUP and does not arm a 1ms fast PTO.
+  ProcessCryptoPacketAtLevel(1, ENCRYPTION_HANDSHAKE);
+  ASSERT_EQ(1u, QuicConnectionPeer::NumUndecryptablePackets(&connection_));
+  EXPECT_GT(connection_.GetRetransmissionAlarm()->deadline() -
+                clock_.ApproximateNow(),
+            kAlarmGranularity);
+}
+
+TEST_P(QuicConnectionTest,
+       FastPtoOnUndecryptablePacketAfterPriorPtoResetsBackoff) {
+  if (!connection_.SupportsMultiplePacketNumberSpaces()) {
+    return;
+  }
+  QuicConfig config;
+  config.SetClientConnectionOptions({kFPUP});
+  SendClientHelloForUndecryptablePacketTest(config, /*client_hello_size=*/100);
+  EXPECT_EQ(1u, writer_->packets_write_attempts());
+
+  // Fire two INITIAL PTOs so stats_.pto_count == 2 and
+  // consecutive_pto_count == 2.
+  ASSERT_TRUE(AdvanceToAndFireRetransmissionAlarm());
+  ASSERT_TRUE(AdvanceToAndFireRetransmissionAlarm());
+  EXPECT_EQ(3u, writer_->packets_write_attempts());
+  EXPECT_EQ(2u, connection_.GetStats().pto_count);
+  EXPECT_EQ(2u, connection_.sent_packet_manager().GetConsecutivePtoCount());
+
+  // Receive the first undecryptable HANDSHAKE packet before HANDSHAKE keys are
+  // installed. Even though stats_.pto_count > 0, the retransmission alarm is
+  // armed for kAlarmGranularity.
+  ProcessCryptoPacketAtLevel(1, ENCRYPTION_HANDSHAKE);
+  ASSERT_EQ(1u, QuicConnectionPeer::NumUndecryptablePackets(&connection_));
+  EXPECT_EQ(clock_.ApproximateNow() + kAlarmGranularity,
+            connection_.GetRetransmissionAlarm()->deadline());
+
+  // Firing the fast PTO retransmits the ClientHello and resets
+  // consecutive_pto_count to 0 so pre-response PTO backoff does not carry over.
+  ASSERT_TRUE(AdvanceToAndFireRetransmissionAlarm());
+  EXPECT_EQ(4u, writer_->packets_write_attempts());
+  EXPECT_EQ(3u, connection_.GetStats().pto_count);
+  EXPECT_EQ(0u, connection_.sent_packet_manager().GetConsecutivePtoCount());
+
+  // Receiving a second undecryptable HANDSHAKE packet does not arm another
+  // fast PTO.
+  ProcessCryptoPacketAtLevel(2, ENCRYPTION_HANDSHAKE);
+  ASSERT_EQ(2u, QuicConnectionPeer::NumUndecryptablePackets(&connection_));
+  EXPECT_GT(connection_.GetRetransmissionAlarm()->deadline() -
+                clock_.ApproximateNow(),
+            kAlarmGranularity);
+}
+
+TEST_P(QuicConnectionTest,
+       FastPtoOnUndecryptablePacketNotConsumedByLossTimeout) {
+  if (!connection_.SupportsMultiplePacketNumberSpaces()) {
+    return;
+  }
+  QuicConfig config;
+  config.SetClientConnectionOptions({kFPUP});
+  SendClientHelloForUndecryptablePacketTest(config, /*client_hello_size=*/100);
+  ASSERT_TRUE(AdvanceToAndFireRetransmissionAlarm());
+  EXPECT_EQ(2u, writer_->packets_write_attempts());
+  EXPECT_EQ(1u, connection_.GetStats().pto_count);
+  EXPECT_EQ(1u, connection_.sent_packet_manager().GetConsecutivePtoCount());
+
+  // Arm a loss detection timeout that expires before the fast PTO. It is
+  // cleared once loss detection runs.
+  QuicTime loss_timeout =
+      clock_.ApproximateNow() + QuicTime::Delta::FromMicroseconds(500);
+  EXPECT_CALL(*loss_algorithm_, GetLossTimeout())
+      .WillRepeatedly([&loss_timeout]() { return loss_timeout; });
+  EXPECT_CALL(*loss_algorithm_, DetectLosses(_, _, _, _, _, _))
+      .WillRepeatedly([&loss_timeout]() {
+        loss_timeout = QuicTime::Zero();
+        return LossDetectionInterface::DetectionStats();
+      });
+  EXPECT_CALL(*send_algorithm_, OnCongestionEvent(_, _, _, _, _, _, _))
+      .Times(AnyNumber());
+
+  const QuicTime fast_pto_deadline =
+      clock_.ApproximateNow() + kAlarmGranularity;
+  ProcessCryptoPacketAtLevel(1, ENCRYPTION_HANDSHAKE);
+  ASSERT_EQ(1u, QuicConnectionPeer::NumUndecryptablePackets(&connection_));
+  EXPECT_EQ(loss_timeout, connection_.GetRetransmissionAlarm()->deadline());
+
+  // The loss detection timeout fires first. The fast PTO remains armed and
+  // PTO backoff is not reset.
+  ASSERT_TRUE(AdvanceToAndFireRetransmissionAlarm());
+  EXPECT_EQ(1u, connection_.GetStats().loss_timeout_count);
+  EXPECT_EQ(1u, connection_.GetStats().pto_count);
+  EXPECT_EQ(1u, connection_.sent_packet_manager().GetConsecutivePtoCount());
+  EXPECT_EQ(fast_pto_deadline,
+            connection_.GetRetransmissionAlarm()->deadline());
+
+  // The fast PTO then fires, retransmits the ClientHello, and resets backoff.
+  ASSERT_TRUE(AdvanceToAndFireRetransmissionAlarm());
+  EXPECT_EQ(3u, writer_->packets_write_attempts());
+  EXPECT_EQ(2u, connection_.GetStats().pto_count);
+  EXPECT_EQ(0u, connection_.sent_packet_manager().GetConsecutivePtoCount());
+}
+
+// Regression test for an infinite loop: when the fast PTO deadline is reached
+// while a later loss detection timeout is pending, OnRetransmissionTimeout
+// returns LOSS_MODE. The expired fast PTO deadline must not be kept, or the
+// retransmission alarm is re-armed in the past and fires forever.
+TEST_P(QuicConnectionTest,
+       ExpiredFastPtoDeadlineClearedWhenLaterLossTimeoutPending) {
+  if (!connection_.SupportsMultiplePacketNumberSpaces()) {
+    return;
+  }
+  QuicConfig config;
+  config.SetClientConnectionOptions({kFPUP});
+  SendClientHelloForUndecryptablePacketTest(config, /*client_hello_size=*/100);
+  ASSERT_TRUE(AdvanceToAndFireRetransmissionAlarm());
+  EXPECT_EQ(1u, connection_.GetStats().pto_count);
+
+  // A loss detection timeout is pending, later than the fast PTO, and it is
+  // not cleared by running loss detection.
+  const QuicTime loss_timeout =
+      clock_.ApproximateNow() + QuicTime::Delta::FromMilliseconds(10);
+  EXPECT_CALL(*loss_algorithm_, GetLossTimeout())
+      .WillRepeatedly(Return(loss_timeout));
+  EXPECT_CALL(*send_algorithm_, OnCongestionEvent(_, _, _, _, _, _, _))
+      .Times(AnyNumber());
+
+  ProcessCryptoPacketAtLevel(1, ENCRYPTION_HANDSHAKE);
+  ASSERT_EQ(1u, QuicConnectionPeer::NumUndecryptablePackets(&connection_));
+  EXPECT_EQ(clock_.ApproximateNow() + kAlarmGranularity,
+            connection_.GetRetransmissionAlarm()->deadline());
+
+  // The alarm fires at the fast PTO deadline in LOSS_MODE. Afterwards, it is
+  // re-armed for the loss detection timeout, not in the past.
+  ASSERT_TRUE(AdvanceToAndFireRetransmissionAlarm());
+  EXPECT_EQ(1u, connection_.GetStats().loss_timeout_count);
+  ASSERT_TRUE(connection_.GetRetransmissionAlarm()->IsSet());
+  EXPECT_EQ(loss_timeout, connection_.GetRetransmissionAlarm()->deadline());
+}
+
+TEST_P(QuicConnectionTest,
+       FastPtoOnUndecryptablePacketAfterClientHelloAcknowledged) {
+  if (!connection_.SupportsMultiplePacketNumberSpaces()) {
+    return;
+  }
+  QuicConfig config;
+  config.SetClientConnectionOptions({kFPUP});
+  SendClientHelloForUndecryptablePacketTest(config, /*client_hello_size=*/100);
+  EXPECT_EQ(1u, writer_->packets_write_attempts());
+
+  // The server acknowledges the ClientHello in an ACK-only INITIAL packet, so
+  // nothing is in flight. The PTO remains armed because the server may be
+  // blocked by the anti-amplification limit.
+  clock_.AdvanceTime(QuicTime::Delta::FromMilliseconds(10));
+  QuicAckFrame ack_frame = InitAckFrame(1);
+  EXPECT_CALL(*send_algorithm_, OnCongestionEvent(_, _, _, _, _, _, _));
+  ProcessFramePacketAtLevel(1, QuicFrame(&ack_frame), ENCRYPTION_INITIAL);
+  EXPECT_FALSE(connection_.sent_packet_manager().HasInFlightPackets());
+  ASSERT_TRUE(connection_.GetRetransmissionAlarm()->IsSet());
+  EXPECT_GT(connection_.GetRetransmissionAlarm()->deadline() -
+                clock_.ApproximateNow(),
+            kAlarmGranularity);
+
+  // An undecryptable HANDSHAKE packet moves the armed PTO earlier.
+  ProcessCryptoPacketAtLevel(1, ENCRYPTION_HANDSHAKE);
+  ASSERT_EQ(1u, QuicConnectionPeer::NumUndecryptablePackets(&connection_));
+  EXPECT_EQ(clock_.ApproximateNow() + kAlarmGranularity,
+            connection_.GetRetransmissionAlarm()->deadline());
+
+  // With nothing in flight, the fast PTO sends an INITIAL PING.
+  ASSERT_TRUE(AdvanceToAndFireRetransmissionAlarm());
+  EXPECT_EQ(2u, writer_->packets_write_attempts());
+  EXPECT_EQ(1u, writer_->ping_frames().size());
+  EXPECT_EQ(1u, connection_.GetStats().pto_count);
+  EXPECT_EQ(0u, connection_.sent_packet_manager().GetConsecutivePtoCount());
+}
+
+TEST_P(QuicConnectionTest,
+       FastPtoOnUndecryptablePacketNotArmedWhilePtoProbePending) {
+  if (!connection_.SupportsMultiplePacketNumberSpaces()) {
+    return;
+  }
+  QuicConfig config;
+  config.SetClientConnectionOptions({kFPUP});
+  SendClientHelloForUndecryptablePacketTest(config, /*client_hello_size=*/100);
+  EXPECT_EQ(1u, writer_->packets_write_attempts());
+
+  // Acknowledge the ClientHello so nothing is in flight.
+  clock_.AdvanceTime(QuicTime::Delta::FromMilliseconds(10));
+  QuicAckFrame ack_frame = InitAckFrame(1);
+  EXPECT_CALL(*send_algorithm_, OnCongestionEvent(_, _, _, _, _, _, _));
+  ProcessFramePacketAtLevel(1, QuicFrame(&ack_frame), ENCRYPTION_INITIAL);
+  EXPECT_FALSE(connection_.sent_packet_manager().HasInFlightPackets());
+
+  // Fire a PTO while the writer is blocked and the visitor has data to write.
+  // Nothing is serialized, leaving pending_timer_transmission_count_ == 1 and
+  // the retransmission alarm unset.
+  writer_->SetWriteBlocked();
+  EXPECT_CALL(visitor_, OnWriteBlocked()).Times(AnyNumber());
+  EXPECT_CALL(visitor_, WillingAndAbleToWrite()).WillRepeatedly(Return(true));
+  ASSERT_TRUE(AdvanceToAndFireRetransmissionAlarm());
+  EXPECT_EQ(1u, connection_.GetStats().pto_count);
+  EXPECT_EQ(
+      1u, connection_.sent_packet_manager().pending_timer_transmission_count());
+  EXPECT_FALSE(connection_.GetRetransmissionAlarm()->IsSet());
+
+  // Receiving an undecryptable HANDSHAKE packet must not arm the
+  // retransmission alarm while PTO transmission credit is still pending.
+  ProcessCryptoPacketAtLevel(1, ENCRYPTION_HANDSHAKE);
+  ASSERT_EQ(1u, QuicConnectionPeer::NumUndecryptablePackets(&connection_));
+  EXPECT_FALSE(connection_.GetRetransmissionAlarm()->IsSet());
+}
+
+TEST_P(QuicConnectionTest,
+       FastPtoOnUndecryptablePacketIgnoredAfterHandshakeKeysInstalled) {
+  if (!connection_.SupportsMultiplePacketNumberSpaces()) {
+    return;
+  }
+  QuicConfig config;
+  config.SetClientConnectionOptions({kFPUP});
+  SendClientHelloForUndecryptablePacketTest(config, /*client_hello_size=*/100);
+  ASSERT_TRUE(AdvanceToAndFireRetransmissionAlarm());
+  ASSERT_TRUE(AdvanceToAndFireRetransmissionAlarm());
+  EXPECT_EQ(2u, connection_.sent_packet_manager().GetConsecutivePtoCount());
+
+  ProcessCryptoPacketAtLevel(1, ENCRYPTION_HANDSHAKE);
+  ASSERT_EQ(1u, QuicConnectionPeer::NumUndecryptablePackets(&connection_));
+  EXPECT_EQ(clock_.ApproximateNow() + kAlarmGranularity,
+            connection_.GetRetransmissionAlarm()->deadline());
+
+  // HANDSHAKE keys become available before the fast PTO fires.
+  SetDecrypter(ENCRYPTION_HANDSHAKE,
+               std::make_unique<StrictTaggingDecrypter>(ENCRYPTION_HANDSHAKE));
+
+  // When the alarm fires, it is a regular PTO and backoff is not reset.
+  ASSERT_TRUE(AdvanceToAndFireRetransmissionAlarm());
+  EXPECT_EQ(3u, connection_.GetStats().pto_count);
+  EXPECT_EQ(3u, connection_.sent_packet_manager().GetConsecutivePtoCount());
+  EXPECT_GT(connection_.GetRetransmissionAlarm()->deadline() -
+                clock_.ApproximateNow(),
+            kAlarmGranularity);
+}
+
+TEST_P(QuicConnectionTest,
+       FastPtoOnUndecryptablePacketIgnoredAfterHandshakeConfirmed) {
+  if (!connection_.SupportsMultiplePacketNumberSpaces()) {
+    return;
+  }
+  QuicConfig config;
+  config.SetClientConnectionOptions({kFPUP});
+  SendClientHelloForUndecryptablePacketTest(config, /*client_hello_size=*/100);
+  ASSERT_TRUE(AdvanceToAndFireRetransmissionAlarm());
+  ASSERT_TRUE(AdvanceToAndFireRetransmissionAlarm());
+  EXPECT_EQ(2u, connection_.sent_packet_manager().GetConsecutivePtoCount());
+
+  ProcessCryptoPacketAtLevel(1, ENCRYPTION_HANDSHAKE);
+  ASSERT_EQ(1u, QuicConnectionPeer::NumUndecryptablePackets(&connection_));
+  EXPECT_EQ(clock_.ApproximateNow() + kAlarmGranularity,
+            connection_.GetRetransmissionAlarm()->deadline());
+
+  // Handshake completes and is confirmed, discarding HANDSHAKE keys while
+  // undecryptable_packets_ is still non-empty.
+  SetDecrypter(ENCRYPTION_HANDSHAKE,
+               std::make_unique<StrictTaggingDecrypter>(ENCRYPTION_HANDSHAKE));
+  connection_.RemoveDecrypter(ENCRYPTION_HANDSHAKE);
+  EXPECT_CALL(visitor_, GetHandshakeState())
+      .WillRepeatedly(Return(HANDSHAKE_CONFIRMED));
+
+  // A subsequent PTO must not reset consecutive_pto_count.
+  ASSERT_TRUE(AdvanceToAndFireRetransmissionAlarm());
+  EXPECT_EQ(3u, connection_.GetStats().pto_count);
+  EXPECT_EQ(3u, connection_.sent_packet_manager().GetConsecutivePtoCount());
+}
+
+TEST_P(QuicConnectionTest, FastPtoDeadlineClearedWhenEarlierRegularPtoFires) {
+  if (!connection_.SupportsMultiplePacketNumberSpaces()) {
+    return;
+  }
+  QuicConfig config;
+  config.SetClientConnectionOptions({kFPUP});
+  SendClientHelloForUndecryptablePacketTest(config, /*client_hello_size=*/100);
+  ASSERT_TRUE(AdvanceToAndFireRetransmissionAlarm());
+  EXPECT_EQ(1u, connection_.GetStats().pto_count);
+  EXPECT_EQ(1u, connection_.sent_packet_manager().GetConsecutivePtoCount());
+
+  // Advance to 500us before the next regular PTO deadline.
+  const QuicTime regular_pto_deadline =
+      connection_.GetRetransmissionAlarm()->deadline();
+  clock_.AdvanceTime(regular_pto_deadline - clock_.ApproximateNow() -
+                     QuicTime::Delta::FromMicroseconds(500));
+
+  // Receiving an undecryptable HANDSHAKE packet sets the fast PTO deadline to
+  // now + 1ms, which is later than the regular PTO deadline. The alarm stays
+  // at the earlier regular PTO deadline.
+  ProcessCryptoPacketAtLevel(1, ENCRYPTION_HANDSHAKE);
+  ASSERT_EQ(1u, QuicConnectionPeer::NumUndecryptablePackets(&connection_));
+  EXPECT_EQ(regular_pto_deadline,
+            connection_.GetRetransmissionAlarm()->deadline());
+
+  // Firing the regular PTO resets backoff and clears the fast PTO deadline
+  // even though now < undecryptable_packet_pto_deadline_, so the alarm is not
+  // re-armed for 500us later.
+  ASSERT_TRUE(AdvanceToAndFireRetransmissionAlarm());
+  EXPECT_EQ(2u, connection_.GetStats().pto_count);
+  EXPECT_EQ(0u, connection_.sent_packet_manager().GetConsecutivePtoCount());
+  EXPECT_GT(connection_.GetRetransmissionAlarm()->deadline() -
+                clock_.ApproximateNow(),
+            kAlarmGranularity);
+}
+
+TEST_P(QuicConnectionTest,
+       FastPtoOnUndecryptablePacketWithPto2SendsTwoClientHelloPackets) {
+  if (!connection_.SupportsMultiplePacketNumberSpaces()) {
+    return;
+  }
+  SetQuicReloadableFlag(quic_handshake_pto_two_packets, true);
+  QuicConfig config;
+  config.SetConnectionOptionsToSend({kPTO2});
+  config.SetClientConnectionOptions({kFPUP});
+  // A ClientHello which spans two packets, such as a post-quantum ClientHello.
+  SendClientHelloForUndecryptablePacketTest(config,
+                                            /*client_hello_size=*/2000);
+  EXPECT_EQ(2u, writer_->packets_write_attempts());
+
+  // The first PTO sends two probe packets.
+  ASSERT_TRUE(AdvanceToAndFireRetransmissionAlarm());
+  EXPECT_EQ(4u, writer_->packets_write_attempts());
+  EXPECT_EQ(1u, connection_.sent_packet_manager().GetConsecutivePtoCount());
+
+  ProcessCryptoPacketAtLevel(1, ENCRYPTION_HANDSHAKE);
+  ASSERT_EQ(1u, QuicConnectionPeer::NumUndecryptablePackets(&connection_));
+  EXPECT_EQ(clock_.ApproximateNow() + kAlarmGranularity,
+            connection_.GetRetransmissionAlarm()->deadline());
+
+  // The fast PTO retransmits both ClientHello packets.
+  ASSERT_TRUE(AdvanceToAndFireRetransmissionAlarm());
+  EXPECT_EQ(6u, writer_->packets_write_attempts());
+  EXPECT_EQ(0u, connection_.sent_packet_manager().GetConsecutivePtoCount());
 }
 
 }  // namespace

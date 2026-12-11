@@ -1065,6 +1065,11 @@ class QUICHE_EXPORT QuicConnection
     can_truncate_connection_ids_ = can;
   }
 
+  // Allows ScopedAckDeferrer to defer ACK-only packets on this connection.
+  void set_allow_deferring_ack_only_packets(bool allow) {
+    allow_deferring_ack_only_packets_ = allow;
+  }
+
   // Returns the underlying sent packet manager.
   const QuicSentPacketManager& sent_packet_manager() const {
     return sent_packet_manager_;
@@ -1104,7 +1109,7 @@ class QUICHE_EXPORT QuicConnection
   // while still allowing outgoing data or control packets to opportunistically
   // bundle pending ACKs. When the outermost deferrer goes out of scope, sends
   // any due ACKs or updates the ACK alarm once for the batch. |connection| may
-  // be nullptr; if non-null, it must outlive the ScopedAckDeferrer.
+  // be nullptr or destroyed while ScopedAckDeferrer is in scope.
   class QUICHE_EXPORT ScopedAckDeferrer {
    public:
     explicit ScopedAckDeferrer(QuicConnection* connection);
@@ -1113,8 +1118,12 @@ class QUICHE_EXPORT QuicConnection
     ~ScopedAckDeferrer();
 
    private:
-    QuicConnection* connection_;
-    bool active_;
+    friend class QuicConnection;
+
+    // Non-null iff this is the active deferrer registered with `connection_`.
+    // Cleared by ~QuicConnection() if the connection is destroyed while this
+    // deferrer is in scope.
+    QuicConnection* connection_ = nullptr;
   };
 
   class QUICHE_EXPORT ScopedEncryptionLevelContext {
@@ -1544,6 +1553,20 @@ class QUICHE_EXPORT QuicConnection
     return enable_black_hole_avoidance_via_flow_label_;
   }
 
+  bool bundle_crypto_with_other_frames() const {
+    return packet_creator_.bundle_crypto_with_other_frames();
+  }
+
+  bool send_acks_after_on_can_write() const {
+    return send_acks_after_on_can_write_;
+  }
+
+  // Sends any INITIAL or HANDSHAKE ACKs whose ACK timeout has expired so they
+  // can be coalesced ahead of control or application frames. No-op when
+  // ACK-only packets are deferred (ScopedAckDeferrer). Caller must hold an
+  // active ScopedPacketFlusher.
+  void MaybeSendPendingHandshakeAcks();
+
   void OnDiscardZeroRttDecryptionKeysAlarm() override;
   void OnIdleDetectorAlarm() override;
   void OnNetworkBlackholeDetectorAlarm() override;
@@ -1575,9 +1598,10 @@ class QUICHE_EXPORT QuicConnection
   // Assumes that the supplied values are valid.
   void EnableIncomingReceiveTimestamps(uint32_t max_timestamps,
                                        uint32_t exponent = 0);
-  // Enables generating ACK_RECEIVE_TIMESTAMPS frames  if `max_timestamps > 0`.
-  void EnableOutgoingReceiveTimestamps(uint32_t max_timestamps,
-                                       uint32_t exponent = 0);
+  // Enables generating ACK_RECEIVE_TIMESTAMPS frames if `max_timestamps > 0`.
+  void EnableOutgoingReceiveTimestamps(
+      uint32_t max_timestamps, uint32_t exponent,
+      QuicReceiveTimestampSourcePolicy source_policy);
 
   // Returns true if the spin bit should be enabled per the RFC 9000 spin
   // participation guidance.
@@ -1753,7 +1777,8 @@ class QUICHE_EXPORT QuicConnection
     ReceivedPacketInfo(const QuicSocketAddress& destination_address,
                        const QuicSocketAddress& source_address,
                        QuicTime receipt_time, QuicByteCount length,
-                       QuicEcnCodepoint ecn_codepoint, uint32_t flow_label);
+                       QuicEcnCodepoint ecn_codepoint, uint32_t flow_label,
+                       QuicTime kernel_receive_timestamp = QuicTime::Zero());
 
     QuicSocketAddress destination_address;
     QuicSocketAddress source_address;
@@ -1776,7 +1801,10 @@ class QUICHE_EXPORT QuicConnection
     // on the preferred address. In this case, |destination_address| will
     // be overridden to the current default self address.
     QuicSocketAddress actual_destination_address;
-    // 8B remaining in the fourth cacheline.
+    // Kernel receive timestamp for this packet, or QuicTime::Zero() if
+    // unavailable. May come from a different clock than receipt_time.
+    QuicTime kernel_receive_timestamp = QuicTime::Zero();
+    // END FOURTH CACHELINE
   };
   static_assert(offsetof(ReceivedPacketInfo, received_bytes_counted) <= 192);
 
@@ -2028,6 +2056,11 @@ class QUICHE_EXPORT QuicConnection
   // Returns true if the ACK frame should be bundled with ACK-eliciting frame.
   bool ShouldBundleRetransmittableFrameWithAck() const;
 
+  // Returns true if a client INITIAL ACK should be suppressed because a
+  // HANDSHAKE packet has already been sent or is queued in packet_creator_
+  // (dropping INITIAL keys in ~ScopedPacketFlusher()).
+  bool ShouldClientSuppressInitialAck() const;
+
   // Called to update ACK timeout when an retransmittable frame has been parsed.
   void MaybeUpdateAckTimeout();
 
@@ -2039,6 +2072,12 @@ class QUICHE_EXPORT QuicConnection
   // unacknowledged retransmittable data and there is available space in the
   // coalesced packet.
   void MaybeCoalescePingOfLowerSpace();
+
+  // Tries to coalesce a 1-RTT PING with a HANDSHAKE retransmission or PTO probe
+  // when no 1-RTT packet is already coalesced, so the peer responds with a
+  // 1-RTT ACK even if it has already discarded its HANDSHAKE keys. Only called
+  // when the C1RP connection option is enabled.
+  void MaybeCoalesceOneRttPing();
 
   // Serialize and send coalesced_packet. Returns false if serialization fails
   // or the write causes errors, otherwise, returns true.
@@ -2335,6 +2374,10 @@ class QUICHE_EXPORT QuicConnection
   // Neither visitor is owned by this class.
   QuicConnectionVisitorInterface* visitor_ = nullptr;
   QuicConnectionDebugVisitor* debug_visitor_ = nullptr;
+
+  // Currently active outermost ScopedAckDeferrer, or nullptr if ACK-only
+  // packets are not being deferred. Not owned.
+  ScopedAckDeferrer* active_ack_deferrer_ = nullptr;
 
   QuicPacketCreator packet_creator_;
 
@@ -2640,11 +2683,26 @@ class QUICHE_EXPORT QuicConnection
   bool fix_mtu_discovery_ : 1 = GetQuicReloadableFlag(quic_fix_mtu_discovery);
   bool send_acks_after_on_can_write_ : 1 = false;
   bool coalesce_ping_with_last_packet_ : 1 = false;
-  // Set by the client-only DAOP connection option.
+  // Set by the client-only DAOP connection option, or by QuicDispatcher on the
+  // server when the client sends the SDAO connection option.
   bool allow_deferring_ack_only_packets_ : 1 = false;
-  bool defer_ack_only_packets_ : 1 = false;
   bool unify_peer_address_and_path_validation_ : 1 =
       GetQuicReloadableFlag(quic_unify_peer_address_and_path_validation);
+  // True while ProcessUdpPacket() is processing a UDP packet that began with a
+  // HANDSHAKE encrypter installed and bundle_crypto_with_other_frames() true,
+  // so CanWrite() keeps suppressing mid-packet writes across coalesced or
+  // replayed 1-RTT packets after HANDSHAKE keys are discarded.
+  bool had_handshake_keys_in_udp_packet_ : 1 = false;
+  // If true, coalesces a 1-RTT PING with HANDSHAKE retransmissions and PTO
+  // probes. Set by the client-only C1RP connection option.
+  bool coalesce_one_rtt_ping_with_handshake_ : 1 = false;
+  // Set by the client-only FPUP connection option, and cleared once the fast
+  // PTO has been armed on receipt of an undecryptable packet, so it is armed
+  // at most once per connection.
+  bool fast_pto_on_undecryptable_packet_ : 1 = false;
+  // When initialized, the time at which the fast PTO armed upon receipt of the
+  // first undecryptable packet should fire.
+  QuicTime undecryptable_packet_pto_deadline_ = QuicTime::Zero();
 };
 
 }  // namespace quic

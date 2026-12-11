@@ -8,6 +8,7 @@
 #include <sys/types.h>
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
@@ -303,6 +304,11 @@ void QuicConnection::InstallInitialCrypters(QuicConnectionId connection_id) {
 
 QuicConnection::~QuicConnection() {
   QUICHE_DCHECK_GE(stats_.max_egress_mtu, long_term_mtu_);
+  if (active_ack_deferrer_ != nullptr) {
+    QUICHE_DCHECK_EQ(active_ack_deferrer_->connection_, this);
+    active_ack_deferrer_->connection_ = nullptr;
+    active_ack_deferrer_ = nullptr;
+  }
   if (owns_writer_) {
     delete writer_;
   }
@@ -613,7 +619,7 @@ void QuicConnection::SetFromConfig(const QuicConfig& config) {
   if (config.HasClientSentConnectionOption(kDFER, perspective_)) {
     defer_send_in_response_to_packets_ = false;
   }
-  if (GetQuicReloadableFlag(quic_send_acks_after_on_can_write) &&
+  if (GetQuicReloadableFlag(quic_send_acks_after_on_can_write2) &&
       version().IsIetfQuic() &&
       config.HasClientSentConnectionOption(kSAOW, perspective_)) {
     send_acks_after_on_can_write_ = true;
@@ -634,6 +640,21 @@ void QuicConnection::SetFromConfig(const QuicConfig& config) {
       (config.HasClientRequestedIndependentOption(kDAOP, perspective_) ||
        config.HasClientSentConnectionOption(kDAOP, perspective_))) {
     allow_deferring_ack_only_packets_ = true;
+  }
+  if (version().IsIetfQuic() &&
+      GetQuicReloadableFlag(quic_bundle_crypto_with_other_frames) &&
+      config.HasClientSentConnectionOption(kBCWF, perspective_)) {
+    QUIC_RELOADABLE_FLAG_COUNT(quic_bundle_crypto_with_other_frames);
+    packet_creator_.set_bundle_crypto_with_other_frames(true);
+  }
+  if (perspective_ == Perspective::IS_CLIENT && version().IsIetfQuic() &&
+      (config.HasClientRequestedIndependentOption(kC1RP, perspective_) ||
+       config.HasClientSentConnectionOption(kC1RP, perspective_))) {
+    coalesce_one_rtt_ping_with_handshake_ = true;
+  }
+  if (perspective_ == Perspective::IS_CLIENT && version().IsIetfQuic() &&
+      config.HasClientRequestedIndependentOption(kFPUP, perspective_)) {
+    fast_pto_on_undecryptable_packet_ = true;
   }
 
   if (config.HasClientRequestedIndependentOption(kINVC, perspective_)) {
@@ -1501,7 +1522,8 @@ bool QuicConnection::OnPacketHeader(const QuicPacketHeader& header) {
   uber_received_packet_manager_.RecordPacketReceived(
       last_received_packet_info_.decrypted_level,
       last_received_packet_info_.header, receipt_time,
-      last_received_packet_info_.ecn_codepoint);
+      last_received_packet_info_.ecn_codepoint,
+      last_received_packet_info_.kernel_receive_timestamp);
   if (EnforceAntiAmplificationLimit() && !IsHandshakeConfirmed() &&
       !header.retry_token.empty() &&
       visitor_->ValidateToken(header.retry_token)) {
@@ -1915,16 +1937,25 @@ bool QuicConnection::OnPathChallengeFrame(const QuicPathChallengeFrame& frame) {
   }
   // On the server side, send response to the source address of the current
   // incoming packet according to RFC9000.
-  // On the client side, send response to the default peer address which
-  // should be on an existing path with a pre-assigned a destination CID.
-  const QuicSocketAddress effective_peer_address_to_respond =
-      perspective_ == Perspective::IS_CLIENT
-          ? effective_peer_address()
-          : last_received_packet_info_.source_address;
-  const QuicSocketAddress direct_peer_address_to_respond =
-      perspective_ == Perspective::IS_CLIENT
-          ? peer_address()
-          : last_received_packet_info_.source_address;
+  QuicSocketAddress effective_peer_address_to_respond =
+      last_received_packet_info_.source_address;
+  QuicSocketAddress direct_peer_address_to_respond =
+      last_received_packet_info_.source_address;
+  // On the client side, respond on the probed path when the packet arrives on
+  // the active probe socket, or to the default peer address otherwise.
+  if (perspective_ == Perspective::IS_CLIENT) {
+    if (path_validator_.HasPendingPathValidation() &&
+        path_validator_.GetContext()->self_address() ==
+            last_received_packet_info_.destination_address) {
+      effective_peer_address_to_respond =
+          path_validator_.GetContext()->peer_address();
+      direct_peer_address_to_respond =
+          path_validator_.GetContext()->peer_address();
+    } else {
+      effective_peer_address_to_respond = effective_peer_address();
+      direct_peer_address_to_respond = peer_address();
+    }
+  }
   QuicConnectionId client_cid, server_cid;
   FindOnPathConnectionIds(last_received_packet_info_.destination_address,
                           effective_peer_address_to_respond, &client_cid,
@@ -2917,7 +2948,8 @@ void QuicConnection::ProcessUdpPacket(
   }
   last_received_packet_info_ = ReceivedPacketInfo(
       packet_self_address, packet_peer_address, packet.receipt_time(),
-      packet.length(), packet.ecn_codepoint(), packet.ipv6_flow_label());
+      packet.length(), packet.ecn_codepoint(), packet.ipv6_flow_label(),
+      packet.kernel_receive_timestamp());
   current_packet_data_ = packet.data();
 
   if (!default_path_.self_address.IsInitialized()) {
@@ -2975,6 +3007,12 @@ void QuicConnection::ProcessUdpPacket(
                 << last_received_packet_info_.destination_address;
 
   ScopedPacketFlusher flusher(this);
+  had_handshake_keys_in_udp_packet_ =
+      bundle_crypto_with_other_frames() &&
+      framer_.HasEncrypterOfEncryptionLevel(ENCRYPTION_HANDSHAKE);
+  absl::Cleanup reset_had_handshake_keys = [this] {
+    had_handshake_keys_in_udp_packet_ = false;
+  };
   if (!framer_.ProcessPacket(packet)) {
     // If we are unable to decrypt this packet, it might be
     // because the CHLO or SHLO packet was lost.
@@ -3036,7 +3074,14 @@ void QuicConnection::OnCanWrite() {
 
   WriteQueuedPackets();
   if (send_acks_after_on_can_write_) {
-    QUIC_RELOADABLE_FLAG_COUNT(quic_send_acks_after_on_can_write);
+    QUIC_RELOADABLE_FLAG_COUNT_N(quic_send_acks_after_on_can_write2, 1, 2);
+    if (perspective_ == Perspective::IS_SERVER &&
+        active_ack_deferrer_ == nullptr &&
+        framer_.HasEncrypterOfEncryptionLevel(ENCRYPTION_INITIAL)) {
+      // Retransmit unacked INITIAL CRYPTO before buffered HANDSHAKE writes
+      // exhaust the anti-amplification budget.
+      MaybeBundleCryptoDataWithAcks();
+    }
     // Sending queued packets may have caused the socket to become write
     // blocked, or the congestion manager to prohibit sending.
     const bool can_write_retransmittable = CanWrite(HAS_RETRANSMITTABLE_DATA);
@@ -3050,7 +3095,7 @@ void QuicConnection::OnCanWrite() {
     const QuicTime ack_timeout =
         uber_received_packet_manager_.GetEarliestAckTimeout();
     // ScopedAckDeferrer sends due ACKs when it goes out of scope.
-    if (!defer_ack_only_packets_ && ack_timeout.IsInitialized() &&
+    if (active_ack_deferrer_ == nullptr && ack_timeout.IsInitialized() &&
         ack_timeout <= clock_->ApproximateNow()) {
       // Send an ACK now because either 1) we were write blocked when we last
       // tried to send an ACK, or 2) both ack alarm and send alarm were set to
@@ -3064,7 +3109,7 @@ void QuicConnection::OnCanWrite() {
     const QuicTime ack_timeout =
         uber_received_packet_manager_.GetEarliestAckTimeout();
     // ScopedAckDeferrer sends due ACKs when it goes out of scope.
-    if (!defer_ack_only_packets_ && ack_timeout.IsInitialized() &&
+    if (active_ack_deferrer_ == nullptr && ack_timeout.IsInitialized() &&
         ack_timeout <= clock_->ApproximateNow()) {
       // Send an ACK now because either 1) we were write blocked when we last
       // tried to send an ACK, or 2) both ack alarm and send alarm were set to
@@ -3535,10 +3580,15 @@ bool QuicConnection::CanWrite(HasRetransmittableData retransmittable) {
   }
 
   if (version().IsIetfQuic() &&
-      framer_.HasEncrypterOfEncryptionLevel(ENCRYPTION_INITIAL) &&
+      (framer_.HasEncrypterOfEncryptionLevel(ENCRYPTION_INITIAL) ||
+       (bundle_crypto_with_other_frames() &&
+        (had_handshake_keys_in_udp_packet_ ||
+         framer_.HasEncrypterOfEncryptionLevel(ENCRYPTION_HANDSHAKE)))) &&
       framer_.is_processing_packet()) {
-    // While we still have initial keys, suppress sending in mid of packet
-    // processing.
+    // While we still have (or started processing this UDP packet with) initial
+    // or handshake keys, suppress sending while packet processing so frames
+    // written while processing a coalesced [HANDSHAKE, 1-RTT] UDP packet do not
+    // precede buffered CRYPTO or HANDSHAKE_DONE frames.
     // TODO(fayang): always suppress sending while in the mid of packet
     // processing.
     QUIC_DVLOG(1) << ENDPOINT
@@ -4534,8 +4584,27 @@ void QuicConnection::OnRetransmissionAlarm() {
 
   QuicPacketNumber previous_created_packet_number =
       packet_creator_.packet_number();
+  const bool undecryptable_packet_pto_pending =
+      undecryptable_packet_pto_deadline_.IsInitialized() &&
+      SupportsMultiplePacketNumberSpaces() && !IsHandshakeConfirmed() &&
+      !framer_.HasDecrypterOfEncryptionLevel(ENCRYPTION_HANDSHAKE) &&
+      !undecryptable_packets_.empty();
   const auto retransmission_mode =
       sent_packet_manager_.OnRetransmissionTimeout();
+  if (retransmission_mode == QuicSentPacketManager::PTO_MODE ||
+      !undecryptable_packet_pto_pending ||
+      clock_->ApproximateNow() >= undecryptable_packet_pto_deadline_) {
+    // Keep the fast PTO deadline if the alarm fired before it for another
+    // reason, such as an earlier loss detection timeout, so the fast PTO
+    // still gets sent.
+    undecryptable_packet_pto_deadline_ = QuicTime::Zero();
+  }
+  if (undecryptable_packet_pto_pending &&
+      retransmission_mode == QuicSentPacketManager::PTO_MODE) {
+    // The peer has responded, so don't carry over PTO backoff from before the
+    // response.
+    sent_packet_manager_.ResetConsecutivePtoCount();
+  }
   if (retransmission_mode == QuicSentPacketManager::PTO_MODE) {
     // Skip a packet number when PTO fires to elicit an immediate ACK.
     const QuicPacketCount num_packet_numbers_to_skip = 1;
@@ -4787,6 +4856,17 @@ void QuicConnection::QueueUndecryptablePacket(
   undecryptable_packets_.emplace_back(packet, decryption_level,
                                       last_received_packet_info_);
   if (perspective_ == Perspective::IS_CLIENT) {
+    // Receiving any packet that can't be decrypted before HANDSHAKE keys
+    // indicates the server has received the ClientHello and responded, but the
+    // server's INITIAL may have been lost and the server may be blocked by the
+    // anti-amplification limit. Arm a fast PTO once, regardless of prior PTOs.
+    if (fast_pto_on_undecryptable_packet_ &&
+        SupportsMultiplePacketNumberSpaces() && !IsHandshakeConfirmed() &&
+        !framer_.HasDecrypterOfEncryptionLevel(ENCRYPTION_HANDSHAKE)) {
+      fast_pto_on_undecryptable_packet_ = false;
+      undecryptable_packet_pto_deadline_ =
+          clock_->ApproximateNow() + kAlarmGranularity;
+    }
     SetRetransmissionAlarm();
   }
 }
@@ -5236,7 +5316,7 @@ QuicConnection::ScopedPacketFlusher::~ScopedPacketFlusher() {
 
   if (active_) {
     // ScopedAckDeferrer handles pending ACKs when it goes out of scope.
-    if (!connection_->defer_ack_only_packets_) {
+    if (connection_->active_ack_deferrer_ == nullptr) {
       const QuicTime ack_timeout =
           connection_->uber_received_packet_manager_.GetEarliestAckTimeout();
       if (ack_timeout.IsInitialized()) {
@@ -5330,33 +5410,35 @@ QuicConnection::ScopedPacketFlusher::~ScopedPacketFlusher() {
                    !connection_->packet_creator_.PacketFlusherAttached());
 }
 
-QuicConnection::ScopedAckDeferrer::ScopedAckDeferrer(QuicConnection* connection)
-    : connection_(connection), active_(false) {
-  if (connection_ == nullptr || !connection_->connected() ||
-      !connection_->SupportsMultiplePacketNumberSpaces() ||
-      !connection_->allow_deferring_ack_only_packets_) {
+QuicConnection::ScopedAckDeferrer::ScopedAckDeferrer(
+    QuicConnection* connection) {
+  if (connection == nullptr || !connection->connected() ||
+      !connection->SupportsMultiplePacketNumberSpaces() ||
+      !connection->allow_deferring_ack_only_packets_ ||
+      connection->active_ack_deferrer_ != nullptr) {
     return;
   }
-  if (!connection_->defer_ack_only_packets_) {
-    active_ = true;
-    connection_->defer_ack_only_packets_ = true;
-  }
+  connection_ = connection;
+  connection_->active_ack_deferrer_ = this;
 }
 
 QuicConnection::ScopedAckDeferrer::~ScopedAckDeferrer() {
-  if (!active_) {
+  if (connection_ == nullptr) {
     return;
   }
-  connection_->defer_ack_only_packets_ = false;
-  if (!connection_->connected() ||
-      connection_->packet_creator_.PacketFlusherAttached() ||
-      !connection_->uber_received_packet_manager_.GetEarliestAckTimeout()
+  QUICHE_DCHECK_EQ(connection_->active_ack_deferrer_, this);
+  QuicConnection* connection = connection_;
+  connection_->active_ack_deferrer_ = nullptr;
+  connection_ = nullptr;
+  if (!connection->connected() ||
+      connection->packet_creator_.PacketFlusherAttached() ||
+      !connection->uber_received_packet_manager_.GetEarliestAckTimeout()
            .IsInitialized()) {
     return;
   }
   // Now that deferral has ended, ~ScopedPacketFlusher() sends any due ACKs or
   // updates the ACK alarm for the whole batch.
-  ScopedPacketFlusher flusher(connection_);
+  ScopedPacketFlusher flusher(connection);
 }
 
 QuicConnection::ScopedEncryptionLevelContext::ScopedEncryptionLevelContext(
@@ -5414,13 +5496,15 @@ QuicConnection::ReceivedPacketInfo::ReceivedPacketInfo(QuicTime receipt_time)
 QuicConnection::ReceivedPacketInfo::ReceivedPacketInfo(
     const QuicSocketAddress& destination_address,
     const QuicSocketAddress& source_address, QuicTime receipt_time,
-    QuicByteCount length, QuicEcnCodepoint ecn_codepoint, uint32_t flow_label)
+    QuicByteCount length, QuicEcnCodepoint ecn_codepoint, uint32_t flow_label,
+    QuicTime kernel_receive_timestamp)
     : destination_address(destination_address),
       source_address(source_address),
       receipt_time(receipt_time),
       length(length),
       ecn_codepoint(ecn_codepoint),
-      flow_label(flow_label) {}
+      flow_label(flow_label),
+      kernel_receive_timestamp(kernel_receive_timestamp) {}
 
 std::ostream& operator<<(std::ostream& os,
                          const QuicConnection::ReceivedPacketInfo& info) {
@@ -6253,31 +6337,30 @@ void QuicConnection::SendAllPendingAcks() {
   if (!earliest_ack_timeout.IsInitialized()) {
     return;
   }
-  for (int8_t i = INITIAL_DATA; i <= APPLICATION_DATA; ++i) {
-    const QuicTime ack_timeout = uber_received_packet_manager_.GetAckTimeout(
-        static_cast<PacketNumberSpace>(i));
+  const QuicTime now = clock_->ApproximateNow();
+  for (PacketNumberSpace space :
+       {INITIAL_DATA, HANDSHAKE_DATA, APPLICATION_DATA}) {
+    const QuicTime ack_timeout =
+        uber_received_packet_manager_.GetAckTimeout(space);
     if (!ack_timeout.IsInitialized()) {
       continue;
     }
-    if (!framer_.HasAnEncrypterForSpace(static_cast<PacketNumberSpace>(i))) {
+    if (!framer_.HasAnEncrypterForSpace(space)) {
       // The key has been dropped.
       continue;
     }
-    if (ack_timeout > clock_->ApproximateNow() &&
-        ack_timeout > earliest_ack_timeout) {
+    if (ack_timeout > now && ack_timeout > earliest_ack_timeout) {
       // Always send the earliest ACK to make forward progress in case alarm
       // fires early.
       continue;
     }
     QUIC_DVLOG(1) << ENDPOINT << "Sending ACK of packet number space "
-                  << PacketNumberSpaceToString(
-                         static_cast<PacketNumberSpace>(i));
+                  << PacketNumberSpaceToString(space);
     ScopedEncryptionLevelContext context(
-        this, QuicUtils::GetEncryptionLevelToSendAckofSpace(
-                  static_cast<PacketNumberSpace>(i)));
+        this, QuicUtils::GetEncryptionLevelToSendAckofSpace(space));
     QuicFrames frames;
-    frames.push_back(uber_received_packet_manager_.GetUpdatedAckFrame(
-        static_cast<PacketNumberSpace>(i), clock_->ApproximateNow()));
+    frames.push_back(
+        uber_received_packet_manager_.GetUpdatedAckFrame(space, now));
     const bool flushed = packet_creator_.FlushAckFrame(frames);
     // Consider reset ack states even when flush is not successful.
     if (!flushed) {
@@ -6289,7 +6372,7 @@ void QuicConnection::SendAllPendingAcks() {
                       !IsMissingDestinationConnectionID())
           << "Writer not blocked and not throttled by amplification factor, "
              "but ACK not flushed for packet space:"
-          << PacketNumberSpaceToString(static_cast<PacketNumberSpace>(i))
+          << PacketNumberSpaceToString(space)
           << ", fill_coalesced_packet: " << fill_coalesced_packet_
           << ", blocked_by_no_connection_id: "
           << (peer_issued_cid_manager_ != nullptr &&
@@ -6330,6 +6413,82 @@ void QuicConnection::SendAllPendingAcks() {
   visitor_->OnAckNeedsRetransmittableFrame();
 }
 
+bool QuicConnection::ShouldClientSuppressInitialAck() const {
+  // Only clients discard INITIAL keys upon sending a HANDSHAKE packet
+  // (RFC 9001 Section 4.9.1); servers discard INITIAL keys upon receiving one.
+  if (perspective_ != Perspective::IS_CLIENT) {
+    return false;
+  }
+  // If a HANDSHAKE packet has already been sent, or is currently buffered in
+  // packet_creator_ and will be flushed before ~ScopedPacketFlusher() calls
+  // OnHandshakePacketSent(), suppress the INITIAL ACK to avoid sending a
+  // 1200-byte padded INITIAL packet right before dropping INITIAL keys.
+  return handshake_packet_sent_ ||
+         (packet_creator_.HasPendingFrames() &&
+          packet_creator_.encryption_level() == ENCRYPTION_HANDSHAKE);
+}
+
+void QuicConnection::MaybeSendPendingHandshakeAcks() {
+  if (!connected_ || !send_acks_after_on_can_write_ || IsHandshakeConfirmed() ||
+      active_ack_deferrer_ != nullptr) {
+    return;
+  }
+  QUIC_CODE_COUNT_N(quic_saow_handshake_acks, 1, 4);
+  const QuicTime now = clock_->ApproximateNow();
+  auto should_send_ack = [&](PacketNumberSpace space) {
+    const QuicTime ack_timeout =
+        uber_received_packet_manager_.GetAckTimeout(space);
+    return ack_timeout.IsInitialized() && ack_timeout <= now &&
+           framer_.HasAnEncrypterForSpace(space);
+  };
+  bool updated_ack_state = false;
+  // On clients, process HANDSHAKE_DATA before INITIAL_DATA so that an INITIAL
+  // ACK is only suppressed after a HANDSHAKE packet has actually been sent or
+  // queued (and not if flushing the HANDSHAKE ACK fails, e.g., when blocked).
+  const std::array<PacketNumberSpace, 2> spaces =
+      perspective_ == Perspective::IS_CLIENT
+          ? std::array<PacketNumberSpace, 2>{HANDSHAKE_DATA, INITIAL_DATA}
+          : std::array<PacketNumberSpace, 2>{INITIAL_DATA, HANDSHAKE_DATA};
+  for (PacketNumberSpace space : spaces) {
+    if (!connected_) {
+      break;
+    }
+    if (space == INITIAL_DATA &&
+        uber_received_packet_manager_.GetAckTimeout(INITIAL_DATA)
+            .IsInitialized() &&
+        ShouldClientSuppressInitialAck()) {
+      QUIC_CODE_COUNT_N(quic_saow_handshake_acks, 2, 4);
+      uber_received_packet_manager_.ResetAckStates(ENCRYPTION_INITIAL);
+      updated_ack_state = true;
+      continue;
+    }
+    if (!should_send_ack(space)) {
+      continue;
+    }
+    ScopedEncryptionLevelContext context(
+        this, QuicUtils::GetEncryptionLevelToSendAckofSpace(space));
+    QuicFrames frames = {
+        uber_received_packet_manager_.GetUpdatedAckFrame(space, now)};
+    if (!packet_creator_.FlushAckFrame(frames) || !connected_) {
+      break;
+    }
+    ResetAckStates();
+    if (space == INITIAL_DATA) {
+      QUIC_CODE_COUNT_N(quic_saow_handshake_acks, 3, 4);
+    } else {
+      QUIC_CODE_COUNT_N(quic_saow_handshake_acks, 4, 4);
+    }
+    updated_ack_state = true;
+  }
+  if (updated_ack_state) {
+    QUIC_RELOADABLE_FLAG_COUNT_N(quic_send_acks_after_on_can_write2, 2, 2);
+    if (connected_) {
+      ack_alarm().Update(uber_received_packet_manager_.GetEarliestAckTimeout(),
+                         kAlarmGranularity);
+    }
+  }
+}
+
 bool QuicConnection::ShouldBundleRetransmittableFrameWithAck() const {
   if (consecutive_num_packets_with_no_retransmittable_frames_ >=
       max_consecutive_num_packets_with_no_retransmittable_frames_) {
@@ -6360,10 +6519,18 @@ void QuicConnection::MaybeCoalescePacketOfHigherSpace() {
     const EncryptionLevel coalesced_level =
         retransmission_level == ENCRYPTION_INITIAL ? ENCRYPTION_HANDSHAKE
                                                    : ENCRYPTION_FORWARD_SECURE;
+    // With C1RP, a client HANDSHAKE PTO probe (a HANDSHAKE PING sent with
+    // NOT_RETRANSMISSION after ClientFinished has been acknowledged) is treated
+    // like a HANDSHAKE retransmission, so 1-RTT data or a 1-RTT PING is
+    // coalesced with it to elicit handshake confirmation.
+    const bool is_c1rp_handshake_pto_probe =
+        coalesce_one_rtt_ping_with_handshake_ && in_probe_time_out_ &&
+        retransmission_level == ENCRYPTION_HANDSHAKE;
     if (coalesced_packet_.ContainsPacketOfEncryptionLevel(
             retransmission_level) &&
-        coalesced_packet_.TransmissionTypeOfPacket(retransmission_level) !=
-            NOT_RETRANSMISSION &&
+        (coalesced_packet_.TransmissionTypeOfPacket(retransmission_level) !=
+             NOT_RETRANSMISSION ||
+         is_c1rp_handshake_pto_probe) &&
         framer_.HasEncrypterOfEncryptionLevel(coalesced_level) &&
         !coalesced_packet_.ContainsPacketOfEncryptionLevel(coalesced_level)) {
       QUIC_DVLOG(1) << ENDPOINT
@@ -6372,9 +6539,38 @@ void QuicConnection::MaybeCoalescePacketOfHigherSpace() {
       fill_coalesced_packet_ = true;
       sent_packet_manager_.RetransmitDataOfSpaceIfAny(
           QuicUtils::GetPacketNumberSpace(coalesced_level));
+      if (coalesce_one_rtt_ping_with_handshake_ &&
+          coalesced_level == ENCRYPTION_FORWARD_SECURE) {
+        MaybeCoalesceOneRttPing();
+      }
       fill_coalesced_packet_ = false;
     }
   }
+}
+
+void QuicConnection::MaybeCoalesceOneRttPing() {
+  // Skip if 1-RTT data was already coalesced, or if packet_creator_ has pending
+  // frames other than a 1-RTT ACK that the PING can be bundled with.
+  if (!connected_ ||
+      coalesced_packet_.ContainsPacketOfEncryptionLevel(
+          ENCRYPTION_FORWARD_SECURE) ||
+      packet_creator_.HasPendingRetransmittableFrames()) {
+    return;
+  }
+  if (packet_creator_.HasPendingFrames() &&
+      packet_creator_.encryption_level() != ENCRYPTION_FORWARD_SECURE) {
+    return;
+  }
+  ScopedEncryptionLevelContext context(this, ENCRYPTION_FORWARD_SECURE);
+  if (!packet_creator_.HasSoftMaxPacketLength() ||
+      packet_creator_.BytesFree() <
+          QuicPacketCreator::MinPlaintextPacketSize(
+              version(), PACKET_1BYTE_PACKET_NUMBER)) {
+    return;
+  }
+  QUIC_DVLOG(1) << ENDPOINT << "Coalescing 1-RTT PING";
+  SetTransmissionType(NOT_RETRANSMISSION);
+  SendControlFrame(QuicFrame(QuicPingFrame()));
 }
 
 void QuicConnection::MaybeCoalescePingOfLowerSpace() {
@@ -6563,8 +6759,9 @@ void QuicConnection::EnableIncomingReceiveTimestamps(uint32_t max_timestamps,
   framer_.set_local_receive_timestamps_exponent(exponent);
 }
 
-void QuicConnection::EnableOutgoingReceiveTimestamps(uint32_t max_timestamps,
-                                                     uint32_t exponent) {
+void QuicConnection::EnableOutgoingReceiveTimestamps(
+    uint32_t max_timestamps, uint32_t exponent,
+    QuicReceiveTimestampSourcePolicy source_policy) {
   if (max_timestamps == 0) {
     return;
   }
@@ -6581,7 +6778,8 @@ void QuicConnection::EnableOutgoingReceiveTimestamps(uint32_t max_timestamps,
   }
   max_timestamps = std::min(max_timestamps, kMaxReceiveTimestampsToSend);
 
-  uber_received_packet_manager_.SaveReceiveTimestamps(max_timestamps);
+  uber_received_packet_manager_.SaveReceiveTimestamps(max_timestamps,
+                                                      source_policy);
   framer_.set_peer_max_receive_timestamps_per_ack(max_timestamps);
   framer_.set_peer_receive_timestamps_exponent(exponent);
 }
@@ -7124,13 +7322,21 @@ bool QuicConnection::ShouldDetectBlackhole() const {
 QuicTime QuicConnection::GetRetransmissionDeadline() const {
   if (perspective_ == Perspective::IS_CLIENT &&
       SupportsMultiplePacketNumberSpaces() && !IsHandshakeConfirmed() &&
-      stats_.pto_count == 0 &&
       !framer_.HasDecrypterOfEncryptionLevel(ENCRYPTION_HANDSHAKE) &&
       !undecryptable_packets_.empty()) {
-    // Retransmits ClientHello quickly when a Handshake or 1-RTT packet is
-    // received prior to having Handshake keys. Adding kAlarmGranulary will
-    // avoid spurious retransmissions in the case of small-scale reordering.
-    return clock_->ApproximateNow() + kAlarmGranularity;
+    if (undecryptable_packet_pto_deadline_.IsInitialized()) {
+      // Set by the FPUP connection option.
+      const QuicTime pto_time = sent_packet_manager_.GetRetransmissionTime();
+      return pto_time.IsInitialized()
+                 ? std::min(undecryptable_packet_pto_deadline_, pto_time)
+                 : QuicTime::Zero();
+    }
+    if (stats_.pto_count == 0) {
+      // Retransmits ClientHello quickly when a Handshake or 1-RTT packet is
+      // received prior to having Handshake keys. Adding kAlarmGranulary will
+      // avoid spurious retransmissions in the case of small-scale reordering.
+      return clock_->ApproximateNow() + kAlarmGranularity;
+    }
   }
   return sent_packet_manager_.GetRetransmissionTime();
 }

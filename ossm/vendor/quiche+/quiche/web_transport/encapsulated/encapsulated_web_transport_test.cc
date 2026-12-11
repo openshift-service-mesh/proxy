@@ -478,6 +478,185 @@ TEST_F(EncapsulatedWebTransportTest, FinRead) {
   EXPECT_TRUE(read.fin);
 }
 
+TEST_F(EncapsulatedWebTransportTest, ReadIntoLargerBuffer) {
+  std::unique_ptr<EncapsulatedSession> session =
+      CreateTransport(Perspective::kClient);
+  DefaultHandshakeForClient(*session);
+  EXPECT_CALL(*visitor_, OnIncomingBidirectionalStreamAvailable());
+  ProcessIncomingCapsule(
+      quiche::WebTransportStreamDataCapsule{1, "abc", false});
+  Stream* stream = session->AcceptIncomingBidirectionalStream();
+  ASSERT_TRUE(stream != nullptr);
+  EXPECT_EQ(stream->ReadableBytes(), 3u);
+
+  std::array<char, 6> buffer;
+  buffer.fill('x');
+  Stream::ReadResult read = stream->Read(absl::MakeSpan(buffer));
+  EXPECT_EQ(read.bytes_read, 3u);
+  EXPECT_FALSE(read.fin);
+  EXPECT_THAT(buffer, ElementsAre('a', 'b', 'c', 'x', 'x', 'x'));
+  EXPECT_EQ(stream->ReadableBytes(), 0u);
+
+  read = stream->Read(absl::MakeSpan(buffer));
+  EXPECT_EQ(read.bytes_read, 0u);
+  EXPECT_FALSE(read.fin);
+  EXPECT_THAT(buffer, ElementsAre('a', 'b', 'c', 'x', 'x', 'x'));
+}
+
+TEST_F(EncapsulatedWebTransportTest, ReadWithFinIntoLargerBuffer) {
+  std::unique_ptr<EncapsulatedSession> session =
+      CreateTransport(Perspective::kClient);
+  DefaultHandshakeForClient(*session);
+  EXPECT_CALL(*visitor_, OnIncomingBidirectionalStreamAvailable());
+  ProcessIncomingCapsule(quiche::WebTransportStreamDataCapsule{1, "ab", false});
+  ProcessIncomingCapsule(quiche::WebTransportStreamDataCapsule{1, "cd", true});
+  Stream* stream = session->AcceptIncomingBidirectionalStream();
+  ASSERT_TRUE(stream != nullptr);
+  EXPECT_EQ(stream->ReadableBytes(), 4u);
+
+  std::array<char, 6> buffer;
+  buffer.fill('x');
+  Stream::ReadResult read = stream->Read(absl::MakeSpan(buffer));
+  EXPECT_EQ(read.bytes_read, 4u);
+  EXPECT_TRUE(read.fin);
+  EXPECT_THAT(buffer, ElementsAre('a', 'b', 'c', 'd', 'x', 'x'));
+  EXPECT_EQ(stream->ReadableBytes(), 0u);
+}
+
+TEST_F(EncapsulatedWebTransportTest, ReadFinOnlyIntoNonEmptyBuffer) {
+  std::unique_ptr<EncapsulatedSession> session =
+      CreateTransport(Perspective::kClient);
+  DefaultHandshakeForClient(*session);
+  EXPECT_CALL(*visitor_, OnIncomingBidirectionalStreamAvailable());
+  ProcessIncomingCapsule(quiche::WebTransportStreamDataCapsule{1, "", true});
+  Stream* stream = session->AcceptIncomingBidirectionalStream();
+  ASSERT_TRUE(stream != nullptr);
+  EXPECT_EQ(stream->ReadableBytes(), 0u);
+
+  std::array<char, 4> buffer;
+  buffer.fill('x');
+  Stream::ReadResult read = stream->Read(absl::MakeSpan(buffer));
+  EXPECT_EQ(read.bytes_read, 0u);
+  EXPECT_TRUE(read.fin);
+  EXPECT_THAT(buffer, ElementsAre('x', 'x', 'x', 'x'));
+}
+
+TEST_F(EncapsulatedWebTransportTest, BufferedSmallReadsAcrossQueueGrowth) {
+  std::unique_ptr<EncapsulatedSession> session =
+      CreateTransport(Perspective::kClient);
+  DefaultHandshakeForClient(*session);
+  EXPECT_CALL(*visitor_, OnIncomingBidirectionalStreamAvailable());
+
+  constexpr int kNumCapsules = 32;
+  std::string expected;
+  for (int i = 0; i < kNumCapsules; ++i) {
+    std::string chunk = {static_cast<char>('a' + (i % 26)),
+                         static_cast<char>('0' + (i / 10)),
+                         static_cast<char>('0' + (i % 10))};
+    expected.append(chunk);
+    ProcessIncomingCapsule(quiche::WebTransportStreamDataCapsule{
+        1, chunk, /*fin=*/i == kNumCapsules - 1});
+  }
+
+  Stream* stream = session->AcceptIncomingBidirectionalStream();
+  ASSERT_TRUE(stream != nullptr);
+  EXPECT_EQ(stream->ReadableBytes(), expected.size());
+  EXPECT_EQ(stream->PeekNextReadableRegion().peeked_data, "a00");
+
+  std::string buffer;
+  Stream::ReadResult read = stream->Read(&buffer);
+  EXPECT_EQ(read.bytes_read, expected.size());
+  EXPECT_TRUE(read.fin);
+  EXPECT_EQ(buffer, expected);
+  EXPECT_EQ(stream->ReadableBytes(), 0u);
+}
+
+TEST_F(EncapsulatedWebTransportTest,
+       PartiallyConsumedBufferedReadAcrossQueueGrowth) {
+  std::unique_ptr<EncapsulatedSession> session =
+      CreateTransport(Perspective::kClient);
+  DefaultHandshakeForClient(*session);
+  EXPECT_CALL(*visitor_, OnIncomingBidirectionalStreamAvailable());
+
+  ProcessIncomingCapsule(
+      quiche::WebTransportStreamDataCapsule{1, "abcdef", false});
+  Stream* stream = session->AcceptIncomingBidirectionalStream();
+  ASSERT_TRUE(stream != nullptr);
+
+  EXPECT_FALSE(stream->SkipBytes(2));
+  EXPECT_EQ(stream->PeekNextReadableRegion().peeked_data, "cdef");
+
+  constexpr int kNumCapsules = 32;
+  std::string expected = "ef";
+  for (int i = 0; i < kNumCapsules; ++i) {
+    std::string chunk = {static_cast<char>('a' + (i % 26)),
+                         static_cast<char>('0' + (i / 10)),
+                         static_cast<char>('0' + (i % 10))};
+    expected.append(chunk);
+    ProcessIncomingCapsule(quiche::WebTransportStreamDataCapsule{
+        1, chunk, /*fin=*/i == kNumCapsules - 1});
+  }
+
+  EXPECT_EQ(stream->PeekNextReadableRegion().peeked_data, "cdef");
+  std::array<char, 2> prefix;
+  Stream::ReadResult partial = stream->Read(absl::MakeSpan(prefix));
+  EXPECT_EQ(partial.bytes_read, 2u);
+  EXPECT_FALSE(partial.fin);
+  EXPECT_THAT(prefix, ElementsAre('c', 'd'));
+  EXPECT_EQ(stream->PeekNextReadableRegion().peeked_data, "ef");
+
+  std::string remainder;
+  Stream::ReadResult read = stream->Read(&remainder);
+  EXPECT_EQ(read.bytes_read, expected.size());
+  EXPECT_TRUE(read.fin);
+  EXPECT_EQ(remainder, expected);
+  EXPECT_EQ(stream->ReadableBytes(), 0u);
+}
+
+TEST_F(EncapsulatedWebTransportTest,
+       PartiallyConsumedImmediateReadAcrossQueueGrowth) {
+  std::unique_ptr<EncapsulatedSession> session =
+      CreateTransport(Perspective::kClient);
+  DefaultHandshakeForClient(*session);
+  EXPECT_CALL(*visitor_, OnIncomingBidirectionalStreamAvailable());
+
+  ProcessIncomingCapsule(quiche::WebTransportStreamDataCapsule{1, "a", false});
+  Stream* stream = session->AcceptIncomingBidirectionalStream();
+  ASSERT_TRUE(stream != nullptr);
+  EXPECT_FALSE(stream->SkipBytes(1));
+
+  MockStreamVisitor* visitor = SetupVisitor(*stream);
+  EXPECT_CALL(*visitor, OnCanRead()).WillOnce([&] {
+    std::array<char, 2> prefix;
+    Stream::ReadResult read = stream->Read(absl::MakeSpan(prefix));
+    EXPECT_EQ(read.bytes_read, 2u);
+    EXPECT_FALSE(read.fin);
+    EXPECT_THAT(prefix, ElementsAre('a', 'b'));
+  });
+  ProcessIncomingCapsule(
+      quiche::WebTransportStreamDataCapsule{1, "abcdef", false});
+  stream->SetVisitor(nullptr);
+
+  constexpr int kNumCapsules = 32;
+  std::string expected = "cdef";
+  for (int i = 0; i < kNumCapsules; ++i) {
+    std::string chunk = {static_cast<char>('a' + (i % 26)),
+                         static_cast<char>('0' + (i / 10)),
+                         static_cast<char>('0' + (i % 10))};
+    expected.append(chunk);
+    ProcessIncomingCapsule(quiche::WebTransportStreamDataCapsule{
+        1, chunk, /*fin=*/i == kNumCapsules - 1});
+  }
+
+  EXPECT_EQ(stream->PeekNextReadableRegion().peeked_data, "cdef");
+  std::string remainder;
+  Stream::ReadResult read = stream->Read(&remainder);
+  EXPECT_EQ(read.bytes_read, expected.size());
+  EXPECT_TRUE(read.fin);
+  EXPECT_EQ(remainder, expected);
+  EXPECT_EQ(stream->ReadableBytes(), 0u);
+}
+
 TEST_F(EncapsulatedWebTransportTest, LargeRead) {
   std::unique_ptr<EncapsulatedSession> session =
       CreateTransport(Perspective::kClient);

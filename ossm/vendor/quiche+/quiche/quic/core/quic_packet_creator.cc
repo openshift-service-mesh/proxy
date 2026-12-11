@@ -132,6 +132,10 @@ QuicPacketCreator::QuicPacketCreator(QuicConnectionId server_connection_id,
       fully_pad_crypto_handshake_packets_(true),
       latched_hard_max_packet_length_(0),
       max_datagram_frame_size_(0) {
+  if (min_2byte_packet_number_) {
+    QUIC_RELOADABLE_FLAG_COUNT_N(quic_min_2byte_packet_number, 1, 2);
+    packet_.packet_number_length = PACKET_2BYTE_PACKET_NUMBER;
+  }
   SetMaxPacketLength(kDefaultMaxPacketSize);
   if (!framer_->version().IsIetfQuic()) {
     // QUIC+TLS negotiates the maximum datagram frame size via the
@@ -245,8 +249,13 @@ void QuicPacketCreator::UpdatePacketNumberLength(
   const uint64_t current_delta =
       next_packet_number - least_packet_awaited_by_peer;
   const uint64_t delta = std::max(current_delta, max_packets_in_flight);
-  const QuicPacketNumberLength packet_number_length =
+  QuicPacketNumberLength packet_number_length =
       QuicFramer::GetMinPacketNumberLength(QuicPacketNumber(delta * 4));
+  if (min_2byte_packet_number_ &&
+      packet_number_length == PACKET_1BYTE_PACKET_NUMBER) {
+    QUIC_RELOADABLE_FLAG_COUNT_N(quic_min_2byte_packet_number, 2, 2);
+    packet_number_length = PACKET_2BYTE_PACKET_NUMBER;
+  }
   if (packet_.packet_number_length == packet_number_length) {
     return;
   }
@@ -1081,7 +1090,7 @@ QuicPacketCreator::SerializeLargePacketNumberConnectionClosePacket(
       (largest_acked_packet.IsInitialized()
            ? largest_acked_packet
            : framer_->first_sending_packet_number()) +
-      (1L << 31));
+      (UINT64_C(1) << 31));
   ScopedPacketContextSwitcher switcher(largest_packet_number,
                                        PACKET_4BYTE_PACKET_NUMBER,
                                        ENCRYPTION_FORWARD_SECURE, &packet_);
@@ -1576,14 +1585,27 @@ QuicConsumedData QuicPacketCreator::ConsumeDataFastPath(
 size_t QuicPacketCreator::GenerateRemainingCryptoFrames(
     EncryptionLevel level, size_t write_length, QuicStreamOffset offset,
     size_t total_bytes_consumed) {
+  bool full_padding = fully_pad_crypto_handshake_packets_;
+  if (bundle_crypto_with_other_frames_ && level != ENCRYPTION_INITIAL) {
+    // Only INITIAL packets need full padding. When bundling, padding HANDSHAKE
+    // packets would waste the server's amplification budget.
+    full_padding = false;
+  }
   while (
       total_bytes_consumed < write_length &&
       delegate_->ShouldGeneratePacket(HAS_RETRANSMITTABLE_DATA, IS_HANDSHAKE)) {
     QuicFrame frame;
     if (!ConsumeCryptoDataToFillCurrentPacket(
             level, write_length - total_bytes_consumed,
-            offset + total_bytes_consumed, fully_pad_crypto_handshake_packets_,
+            offset + total_bytes_consumed, full_padding,
             next_transmission_type_, &frame)) {
+      if (bundle_crypto_with_other_frames_ && HasPendingFrames()) {
+        // When bundling, prior retransmittable frames (or an earlier CRYPTO
+        // frame) may have filled the current packet. Flush it and retry on an
+        // empty packet.
+        FlushCurrentPacket();
+        continue;
+      }
       // The only pending data in the packet is non-retransmittable frames.
       // I'm assuming here that they won't occupy so much of the packet that a
       // CRYPTO frame won't fit.
@@ -1603,8 +1625,19 @@ size_t QuicPacketCreator::GenerateRemainingCryptoFrames(
       return 0;
     }
     total_bytes_consumed += frame.crypto_frame->data_length;
-    if (level != ENCRYPTION_INITIAL ||
-        frame.crypto_frame->data_length < write_length) {
+    bool should_flush = false;
+    if (!bundle_crypto_with_other_frames_) {
+      should_flush = level != ENCRYPTION_INITIAL ||
+                     frame.crypto_frame->data_length < write_length;
+    } else {
+      // When bundling, flush intermediate packets (and multi-packet INITIAL
+      // flights), but leave the final non-full packet open so other frames can
+      // join it.
+      should_flush = total_bytes_consumed < write_length ||
+                     (level == ENCRYPTION_INITIAL &&
+                      frame.crypto_frame->data_length < write_length);
+    }
+    if (should_flush) {
       FlushCurrentPacket();
     }
   }
@@ -1744,7 +1777,8 @@ size_t QuicPacketCreator::ConsumeCryptoData(EncryptionLevel level,
   // TODO(nharper): Once we have separate packet number spaces, everything
   // should be driven by encryption level, and we should stop flushing in this
   // spot.
-  if (HasPendingRetransmittableFrames() && level != ENCRYPTION_INITIAL) {
+  if (!bundle_crypto_with_other_frames_ && HasPendingRetransmittableFrames() &&
+      level != ENCRYPTION_INITIAL) {
     FlushCurrentPacket();
   }
 
@@ -1758,7 +1792,7 @@ size_t QuicPacketCreator::ConsumeCryptoData(EncryptionLevel level,
   }
 
   // Don't allow the handshake to be bundled with other retransmittable frames.
-  if (level != ENCRYPTION_INITIAL) {
+  if (!bundle_crypto_with_other_frames_ && level != ENCRYPTION_INITIAL) {
     FlushCurrentPacket();
   }
 
