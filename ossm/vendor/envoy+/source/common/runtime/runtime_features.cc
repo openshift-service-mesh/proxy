@@ -159,6 +159,10 @@ RUNTIME_GUARD(envoy_reloadable_features_http_preserve_rst_no_error);
 // Delay deprecation and decommission until UHV is enabled.
 RUNTIME_GUARD(envoy_reloadable_features_http_reject_path_with_fragment);
 RUNTIME_GUARD(envoy_reloadable_features_incremental_health_transition);
+// When an internal listener closes a connection, propagate its local close reason and upstream
+// transport failure reason to the client side connection and surface them through HTTP/1 and
+// HTTP/2 client codecs and the router on connection resets.
+RUNTIME_GUARD(envoy_reloadable_features_internal_listener_propagate_close_details);
 RUNTIME_GUARD(envoy_reloadable_features_ja4_alpn_hex_conversion_fix);
 RUNTIME_GUARD(envoy_reloadable_features_ja4_filter_grease_signature_algorithms);
 RUNTIME_GUARD(envoy_reloadable_features_json_formatter_omit_empty_values);
@@ -460,6 +464,11 @@ FALSE_RUNTIME_GUARD(envoy_reloadable_features_tls_certificate_compression_brotli
 // TODO(wbpcode): flip to true after deployments have had a few releases to adopt the behavior
 // change.
 FALSE_RUNTIME_GUARD(envoy_reloadable_features_odcds_missing_cluster_cache);
+
+// Selects TLS certificates by the type and size of their keys.
+// TODO(ggreenway): flip to true once the order of key preference is configurable and QUIC passes
+// the ClientHello to certificate selection. See https://github.com/envoyproxy/envoy/issues/49895.
+FALSE_RUNTIME_GUARD(envoy_reloadable_features_tls_certificate_key_preference);
 
 // Block of non-boolean flags. Use of int flags is deprecated. Do not add more.
 ABSL_FLAG(uint64_t, re2_max_program_size_error_level, 100, ""); // NOLINT
