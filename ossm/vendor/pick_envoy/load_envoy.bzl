@@ -12,9 +12,9 @@ OPENSSL_DISABLED_EXTENSIONS = [
 def load_envoy():
     http_archive(
         name = "envoy",
-        sha256 = "990086691e2aacf092cb591751afc03c8c6280574fc8811bb53b02bbeb25d75f",
-        strip_prefix = "envoy-openssl-119b3ce91fce24cd5090150479e386fa6df18cab",
-        url = "https://github.com/envoyproxy/envoy-openssl/archive/119b3ce91fce24cd5090150479e386fa6df18cab.tar.gz",
+        sha256 = "32723178a42f2288563950355435cc32f2ad330cd920f13a46e640bd6ec183f2",
+        strip_prefix = "envoy-0288aac0996eddb5f1eee753f4078df8cf4aa86c",
+        url = "https://github.com/openshift-service-mesh/envoy/archive/0288aac0996eddb5f1eee753f4078df8cf4aa86c.tar.gz",
         patch_args = ["-p1"],
         patches = [
             "@io_istio_proxy//ossm/patches:use-cmake-from-host.patch",

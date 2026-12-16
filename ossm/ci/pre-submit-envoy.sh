@@ -7,7 +7,7 @@ export CC=gcc CXX=g++
 # Download the actual WORKSPACE file for Envoy
 SHA=$(sed -n -e 's/OPENSSL_ENVOY_SHA *= *"\(.*\)"/\1/p' WORKSPACE)
 cd ossm/vendor/envoy
-curl -sfLO "https://raw.githubusercontent.com/envoyproxy/envoy-openssl/${SHA}/WORKSPACE"
+curl -sfLO "https://raw.githubusercontent.com/openshift-service-mesh/envoy/${SHA}/WORKSPACE"
 
 # Set the bazel flags
 BAZEL_STARTUP_ARGS=${BAZEL_STARTUP_ARGS:-}
