@@ -150,6 +150,7 @@ common --override_repository=toolchains_llvm+=%workspace%/ossm/vendor/toolchains
 common --override_repository=toolchains_protoc++protoc+toolchains_protoc_hub=%workspace%/ossm/vendor/toolchains_protoc++protoc+toolchains_protoc_hub
 common --override_repository=toolchains_protoc+=%workspace%/ossm/vendor/toolchains_protoc+
 common --override_repository=v8+=%workspace%/ossm/vendor/v8+
+common --override_repository=wuffs+=%workspace%/ossm/vendor/wuffs+
 common --override_repository=xds+=%workspace%/ossm/vendor/xds+
 common --override_repository=xxhash+=%workspace%/ossm/vendor/xxhash+
 common --override_repository=yaml-cpp+=%workspace%/ossm/vendor/yaml-cpp+
