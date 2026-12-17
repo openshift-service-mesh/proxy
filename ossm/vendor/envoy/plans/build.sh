@@ -52,19 +52,13 @@ export BAZEL_BUILD_EXTRA_OPTIONS="--jobs=20 --local_resources=memory=HOST_RAM*.6
 # hotrestart_test: bazel sandbox Permission Denied on overlay2 inside Docker
 # file_system_buffer: async file I/O times out with HTTP/2 upstream; filter is upstream wip
 EXCLUDED_TESTS="-//test/integration:hotrestart_test -//test/extensions/filters/http/file_system_buffer:file_system_buffer_integration_test"
-# ssl_socket_test:
-#   ClientSessionResumption*: OpenSSL delivers Connected events in different order than
-#     BoringSSL, deadlocking InSequence mock expectations in testClientSessionResumption
-export BAZEL_EXTRA_TEST_OPTIONS="--test_env=GTEST_FILTER=-SslSocketTest.ClientSessionResumptionEnabledTls12:SslSocketTest.ClientSessionResumptionEnabledTls13"
 
 echo "=== Disk before build ==="
 df -h / /home /tmp 2>/dev/null | sort -u || true
 echo "========================="
 
-export ENVOY_BUILD_IMAGE="quay.io/jwendell/envoy-build-ubuntu:openssl-f4a881a1205e8e6db1a57162faf3df7aed88eae8"
-
 rc=0
-./ci/run_envoy_docker.sh "./ci/do_ci.sh gcc //test/... ${EXCLUDED_TESTS}" || rc=$?
+./openssl/run_envoy_docker.sh "./ci/do_ci.sh gcc //test/... ${EXCLUDED_TESTS}" || rc=$?
 
 echo "=== Disk after build ==="
 df -h / /home /tmp 2>/dev/null | sort -u || true
