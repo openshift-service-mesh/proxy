@@ -28,7 +28,7 @@ new_local_repository(
 # 1. Determine SHA256 `wget https://github.com/envoyproxy/envoy/archive/$COMMIT.tar.gz && sha256sum $COMMIT.tar.gz`
 # 2. Update .bazelversion, envoy.bazelrc and .bazelrc if needed.
 #
-# Commit date: 12/16/26
+# Commit date: 12/17/26
 ENVOY_SHA = "eb0a95ba450a3e29a9a8e75f672e2c294493eea2"
 
 ENVOY_SHA256 = "2167290c62a6355cb7e329ca1d48033ef009d6e588b4dddccbc407199b47fed3"
@@ -40,8 +40,8 @@ ENVOY_REPO = "envoy"
 # Since we include the OpenSSL variant of Envoy from openshift-service-mesh/envoy, and not envoy,
 # we are only interested in OPENSSL_ENVOY_SHA(256)?. and not in ENVOY_SHA(256)?. The latter may be
 # incorrect or outdated, and that's not an issue.
-OPENSSL_ENVOY_SHA = "0288aac0996eddb5f1eee753f4078df8cf4aa86c"
-OPENSSL_ENVOY_SHA256 = "32723178a42f2288563950355435cc32f2ad330cd920f13a46e640bd6ec183f2"
+OPENSSL_ENVOY_SHA = "75c8137a0fdb065839515c423d6ed15ca29afe92"
+OPENSSL_ENVOY_SHA256 = "3f3a53a776f3e91390c2fa5439223dc637778ace458ae3cb7fe4e9c7cad81537"
 OPENSSL_ENVOY_ORG = "openshift-service-mesh"
 OPENSSL_ENVOY_REPO = "envoy"
 
