@@ -1,4 +1,4 @@
-// Copyright 2025 Google LLC
+// Copyright 2026 Google LLC
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -20,6 +20,8 @@ import "google/api/field_behavior.proto";
 import "google/cloud/universalledger/v1/accounts.proto";
 import "google/cloud/universalledger/v1/common.proto";
 import "google/cloud/universalledger/v1/transactions.proto";
+import "google/protobuf/field_mask.proto";
+import "google/rpc/code.proto";
 
 option csharp_namespace = "Google.Cloud.UniversalLedger.V1";
 option go_package = "cloud.google.com/go/universalledger/apiv1/universalledgerpb;universalledgerpb";
@@ -44,6 +46,10 @@ message Account {
     TokenManagerDetails token_manager_details = 5
         [(google.api.field_behavior) = OUTPUT_ONLY];
 
+    // Output only. Details for a contract token manager account.
+    ContractTokenManagerDetails contract_token_manager_details = 12
+        [(google.api.field_behavior) = OUTPUT_ONLY];
+
     // Output only. Details for a smart contract account.
     ContractDetails contract_details = 11
         [(google.api.field_behavior) = OUTPUT_ONLY];
@@ -65,7 +71,7 @@ message Account {
   // with each transaction sent by this account.
   int64 sequence_number = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
 
-  // Output only. The public key associated with this account, used for
+  // Output only. The primary public key associated with this account, used for
   // signature verification.
   bytes public_key = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
 
@@ -79,12 +85,12 @@ message Account {
 
 // Details specific to an Account Manager.
 message AccountManagerDetails {
-  // Output only. The default token manager for accounts created by this account
-  // manager.
-  Entity token_manager = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
-
   // Output only. The number of accounts created by this account manager.
   int32 num_accounts = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // Output only. The ID of the default token manager for accounts created by
+  // this account manager.
+  string token_manager_id = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 // Details specific to a Token Manager.
@@ -97,13 +103,40 @@ message TokenManagerDetails {
   CurrencyValue issued_tokens = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
+// Details specific to a Contract Token Manager.
+message ContractTokenManagerDetails {
+  // Output only. The amount of tokens this contract token manager is allowed
+  // to provide backing for.
+  //
+  // Since contract token managers cannot increase or decrease
+  // their issuance limit, this should equal the `issued_tokens`.
+  CurrencyValue issuance_limit = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // Output only. The amount of tokens this contract token manager is
+  // providing backing for (that is, its total liability).
+  //
+  // This equals to the sum of all balances held in contracts for its currency,
+  // plus its net position in the settlement matrix.
+  CurrencyValue issued_tokens = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // Output only. The account ID of the previous contract token manager for this
+  // currency. This forms an audit trail that can be traversed to discover all
+  // previous managers. If this is the first contract token manager for the
+  // currency, this will be empty.
+  string previous_contract_token_manager_id = 3
+      [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // Output only. The status of this account.
+  AccountStatus account_status = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
 // Details specific to a User account.
 message UserDetails {
-  // Output only. The account manager for this user.
-  Entity account_manager = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. The ID of the account manager for this user.
+  string account_manager_id = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
 
-  // Output only. The token manager for this user.
-  Entity token_manager = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. The ID of the token manager for this user.
+  string token_manager_id = 8 [(google.api.field_behavior) = OUTPUT_ONLY];
 
   // Output only. The list of roles granted to this account.
   repeated Role roles = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
@@ -116,27 +149,37 @@ message UserDetails {
 
   // Output only. The contract account fields (contract ID -> fields) for this
   // user.
-  map<string, Fields> account_fields = 6
+  map<string, Fields> contract_account_fields = 16
       [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 // Details specific to a Currency Operator.
 message CurrencyOperatorDetails {
-  // Output only. The currency associated with this account, represented by the
-  // 3-letter ISO 4217 code.
-  string currency = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. The ID of the currency associated with this account,
+  // represented by the 3-letter ISO 4217 code.
+  string currency_code = 9 [(google.api.field_behavior) = OUTPUT_ONLY];
 
   // Output only. The status of this account.
   AccountStatus account_status = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
 
-  // Output only. The previous currency operator which transferred ownership of
-  // the currency operator role to this account. If this is the first currency
-  // operator for the currency, this will be empty.
-  Entity previous_entity_id = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
-
-  // Output only. The platform operator which created this currency operator.
-  Entity platform_operator_entity_id = 4
+  // Output only. The ID of the previous currency operator which transferred
+  // ownership of the currency operator role to this account. If this is the
+  // first currency operator for the currency, this will be empty.
+  string previous_currency_operator_id = 10
       [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // Output only. The ID of the platform operator which created this currency
+  // operator.
+  string platform_operator_id = 11 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // Output only. The ID of the contract token manager associated with this
+  // currency operator.
+  string contract_token_manager_id = 8
+      [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // Output only. The ID of the clearinghouse associated with this currency
+  // operator.
+  string clearinghouse_id = 12 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 // Details specific to a Platform Operator.
@@ -144,10 +187,11 @@ message PlatformOperatorDetails {
   // Output only. The status of this account.
   AccountStatus account_status = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
 
-  // Output only. The previous platform operator which transferred ownership of
-  // the platform operator role to this account. If this is the first platform
-  // operator, this will be empty.
-  Entity previous_entity_id = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. The ID of the previous platform operator which transferred
+  // ownership of the platform operator role to this account. If this is the
+  // first platform operator, this will be empty.
+  string previous_platform_operator_id = 3
+      [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 // Details specific to a Clearinghouse.
@@ -167,23 +211,28 @@ message ClearingHouseDetails {
 
 // Details specific to a Smart Contract.
 message ContractDetails {
-  // Output only. The owner of the contract.
-  Entity owner = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. The ID of the owner of the contract.
+  string owner_id = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
 
   // Output only. The serialized contract code.
   bytes code = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
 
   // Output only. The contract fields (field name -> value) for this contract.
   Fields contract_fields = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // Output only. The currency balances held by the contract (currency operator
+  // -> balance).
+  map<string, CurrencyValue> currency_balances = 4
+      [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 // A balance to settle between two token managers.
 message BalanceToSettle {
-  // Output only. The account which owes the balance to be settled.
-  Entity balance_payer = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. The ID of the account which owes the balance to be settled.
+  string balance_payer_id = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
 
-  // Output only. The account which is owed the balance to be settled.
-  Entity balance_receiver = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. The ID of the account which is owed the balance to be settled.
+  string balance_receiver_id = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
 
   // Output only. The balance to settle. Must be positive.
   CurrencyValue balance = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
@@ -194,4 +243,18 @@ message BalanceToSettle {
 message Fields {
   // Output only. The map of field names to their values.
   map<string, Value> fields = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Information about a redacted field in the response.
+message RedactedField {
+  // Output only. The fully qualified field paths that were redacted from the
+  // payload.
+  google.protobuf.FieldMask redacted_path = 1
+      [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // Output only. A human-readable explanation of why the fields were redacted.
+  string reason = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // Output only. A machine readable code for why the fields were redacted.
+  google.rpc.Code reason_code = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
 }

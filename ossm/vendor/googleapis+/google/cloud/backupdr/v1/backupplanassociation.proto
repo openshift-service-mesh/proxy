@@ -19,6 +19,7 @@ package google.cloud.backupdr.v1;
 import "google/api/field_behavior.proto";
 import "google/api/field_info.proto";
 import "google/api/resource.proto";
+import "google/cloud/backupdr/v1/backupvault_alloydb.proto";
 import "google/cloud/backupdr/v1/backupvault_cloudsql.proto";
 import "google/protobuf/field_mask.proto";
 import "google/protobuf/timestamp.proto";
@@ -64,7 +65,7 @@ message BackupPlanAssociation {
   }
 
   // Output only. Identifier. The resource name of BackupPlanAssociation in
-  // below format Format :
+  // below format Format:
   // projects/{project}/locations/{location}/backupPlanAssociations/{backupPlanAssociationId}
   string name = 1 [
     (google.api.field_behavior) = IDENTIFIER,
@@ -126,6 +127,11 @@ message BackupPlanAssociation {
     CloudSqlInstanceBackupPlanAssociationProperties
         cloud_sql_instance_backup_plan_association_properties = 10
         [(google.api.field_behavior) = OUTPUT_ONLY];
+
+    // Output only. AlloyDB cluster's backup plan association properties.
+    AlloyDBClusterBackupPlanAssociationProperties
+        alloydb_cluster_backup_plan_association_properties = 15
+        [(google.api.field_behavior) = OUTPUT_ONLY];
   }
 
   // Output only. The user friendly revision ID of the `BackupPlanRevision`.
@@ -140,6 +146,16 @@ message BackupPlanAssociation {
   // `projects/{project}/locations/{location}/backupPlans/{backup_plan}/revisions/{revision_id}`
   string backup_plan_revision_name = 12
       [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // Output only. The resource name of the `AutoProtectionPolicyBinding` that
+  // manages this association, if any. Format:
+  // `projects/{project}/locations/{location}/autoProtectionPolicies/{policy}/bindings/{binding}`.
+  string auto_protection_policy_binding = 16 [
+    (google.api.field_behavior) = OUTPUT_ONLY,
+    (google.api.resource_reference) = {
+      type: "backupdr.googleapis.com/AutoProtectionPolicyBinding"
+    }
+  ];
 }
 
 // Message for rules config info.
@@ -364,6 +380,18 @@ message DeleteBackupPlanAssociationRequest {
   string request_id = 2 [
     (google.api.field_info).format = UUID4,
     (google.api.field_behavior) = OPTIONAL
+  ];
+
+  // Optional. This field is exclusively used by Backup and DR's auto-protection
+  // feature. The resource name of the `AutoProtectionPolicyBinding` that
+  // triggered the deletion of this association.
+  // Format:
+  // `projects/{project}/locations/{location}/autoProtectionPolicies/{policy}/bindings/{binding}`.
+  string auto_protection_policy_binding = 3 [
+    (google.api.field_behavior) = OPTIONAL,
+    (google.api.resource_reference) = {
+      type: "backupdr.googleapis.com/AutoProtectionPolicyBinding"
+    }
   ];
 }
 

@@ -1,4 +1,4 @@
-// Copyright 2025 Google LLC
+// Copyright 2026 Google LLC
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -16,6 +16,7 @@ syntax = "proto3";
 
 package google.maps.weather.v1;
 
+import "google/api/field_behavior.proto";
 import "google/protobuf/timestamp.proto";
 
 option csharp_namespace = "Google.Geo.Weather.V1";
@@ -43,6 +44,45 @@ message SunEvents {
 
 // Represents the events related to the moon (e.g. moonrise, moonset).
 message MoonEvents {
+  // Marks the moon phase (a.k.a. lunar phase).
+  enum Phase {
+    // Unspecified moon phase.
+    PHASE_UNSPECIFIED = 0;
+
+    // The moon is not illuminated by the sun.
+    NEW_MOON = 1;
+
+    // The moon is lit by 0%-50% on its right side in the northern hemisphere 🌒
+    // and on its left side in the southern hemisphere 🌘.
+    WAXING_CRESCENT = 2;
+
+    // The moon is lit by 50.1% on its right side in the northern hemisphere 🌓
+    // and on its left side in the southern hemisphere 🌗.
+    FIRST_QUARTER = 3;
+
+    // The moon is lit by 50%-100% on its right side in the northern hemisphere
+    // 🌔 and on its left side in the southern hemisphere 🌖.
+    WAXING_GIBBOUS = 4;
+
+    // The moon is fully illuminated.
+    FULL_MOON = 5;
+
+    // The moon is lit by 50%-100% on its left side in the northern hemisphere
+    // 🌖 and on its right side in the southern hemisphere 🌔.
+    WANING_GIBBOUS = 6;
+
+    // The moon is lit by 50.1% on its left side in the northern hemisphere 🌗
+    // and on its right side in the southern hemisphere 🌓.
+    LAST_QUARTER = 7;
+
+    // The moon is lit by 0%-50% on its left side in the northern hemisphere 🌘
+    // and on its right side in the southern hemisphere 🌒.
+    WANING_CRESCENT = 8;
+  }
+
+  // Optional. The moon phase (a.k.a. lunar phase).
+  Phase moon_phase = 3 [(google.api.field_behavior) = OPTIONAL];
+
   // The time when the upper limb of the moon appears above the horizon
   // (see https://en.wikipedia.org/wiki/Moonrise_and_moonset).
   //
@@ -64,43 +104,4 @@ message MoonEvents {
   // more than one value. In these cases, the values are sorted in ascending
   // order.
   repeated google.protobuf.Timestamp moonset_times = 5;
-
-  // The moon phase (a.k.a. lunar phase).
-  MoonPhase moon_phase = 3;
-}
-
-// Marks the moon phase (a.k.a. lunar phase).
-enum MoonPhase {
-  // Unspecified moon phase.
-  MOON_PHASE_UNSPECIFIED = 0;
-
-  // The moon is not illuminated by the sun.
-  NEW_MOON = 1;
-
-  // The moon is lit by 0%-50% on its right side in the northern hemisphere 🌒
-  // and on its left side in the southern hemisphere 🌘.
-  WAXING_CRESCENT = 2;
-
-  // The moon is lit by 50.1% on its right side in the northern hemisphere 🌓
-  // and on its left side in the southern hemisphere 🌗.
-  FIRST_QUARTER = 3;
-
-  // The moon is lit by 50%-100% on its right side in the northern hemisphere 🌔
-  // and on its left side in the southern hemisphere 🌖.
-  WAXING_GIBBOUS = 4;
-
-  // The moon is fully illuminated.
-  FULL_MOON = 5;
-
-  // The moon is lit by 50%-100% on its left side in the northern hemisphere 🌖
-  // and on its right side in the southern hemisphere 🌔.
-  WANING_GIBBOUS = 6;
-
-  // The moon is lit by 50.1% on its left side in the northern hemisphere 🌗
-  // and on its right side in the southern hemisphere 🌓.
-  LAST_QUARTER = 7;
-
-  // The moon is lit by 0%-50% on its left side in the northern hemisphere 🌘
-  // and on its right side in the southern hemisphere 🌒.
-  WANING_CRESCENT = 8;
 }

@@ -26,7 +26,48 @@
     {
       "action_name": "c++-compile",
       "enabled": true,
-      "flag_sets": [],
+      "flag_sets": [
+        {
+          "actions": [],
+          "flag_groups": [
+            {
+              "expand_if_available": "output_assembly_file",
+              "expand_if_equal": null,
+              "expand_if_false": null,
+              "expand_if_not_available": null,
+              "expand_if_true": null,
+              "flag_groups": [],
+              "flags": [
+                "-Qunused-arguments"
+              ],
+              "iterate_over": null,
+              "type_name": "flag_group"
+            }
+          ],
+          "type_name": "flag_set",
+          "with_features": []
+        },
+        {
+          "actions": [],
+          "flag_groups": [
+            {
+              "expand_if_available": "output_preprocess_file",
+              "expand_if_equal": null,
+              "expand_if_false": null,
+              "expand_if_not_available": null,
+              "expand_if_true": null,
+              "flag_groups": [],
+              "flags": [
+                "-Qunused-arguments"
+              ],
+              "iterate_over": null,
+              "type_name": "flag_group"
+            }
+          ],
+          "type_name": "flag_set",
+          "with_features": []
+        }
+      ],
       "implies": [],
       "tools": [
         {
@@ -164,7 +205,48 @@
     {
       "action_name": "c-compile",
       "enabled": true,
-      "flag_sets": [],
+      "flag_sets": [
+        {
+          "actions": [],
+          "flag_groups": [
+            {
+              "expand_if_available": "output_assembly_file",
+              "expand_if_equal": null,
+              "expand_if_false": null,
+              "expand_if_not_available": null,
+              "expand_if_true": null,
+              "flag_groups": [],
+              "flags": [
+                "-Qunused-arguments"
+              ],
+              "iterate_over": null,
+              "type_name": "flag_group"
+            }
+          ],
+          "type_name": "flag_set",
+          "with_features": []
+        },
+        {
+          "actions": [],
+          "flag_groups": [
+            {
+              "expand_if_available": "output_preprocess_file",
+              "expand_if_equal": null,
+              "expand_if_false": null,
+              "expand_if_not_available": null,
+              "expand_if_true": null,
+              "flag_groups": [],
+              "flags": [
+                "-Qunused-arguments"
+              ],
+              "iterate_over": null,
+              "type_name": "flag_group"
+            }
+          ],
+          "type_name": "flag_set",
+          "with_features": []
+        }
+      ],
       "implies": [],
       "tools": [
         {
@@ -279,7 +361,48 @@
     {
       "action_name": "objc++-compile",
       "enabled": true,
-      "flag_sets": [],
+      "flag_sets": [
+        {
+          "actions": [],
+          "flag_groups": [
+            {
+              "expand_if_available": "output_assembly_file",
+              "expand_if_equal": null,
+              "expand_if_false": null,
+              "expand_if_not_available": null,
+              "expand_if_true": null,
+              "flag_groups": [],
+              "flags": [
+                "-Qunused-arguments"
+              ],
+              "iterate_over": null,
+              "type_name": "flag_group"
+            }
+          ],
+          "type_name": "flag_set",
+          "with_features": []
+        },
+        {
+          "actions": [],
+          "flag_groups": [
+            {
+              "expand_if_available": "output_preprocess_file",
+              "expand_if_equal": null,
+              "expand_if_false": null,
+              "expand_if_not_available": null,
+              "expand_if_true": null,
+              "flag_groups": [],
+              "flags": [
+                "-Qunused-arguments"
+              ],
+              "iterate_over": null,
+              "type_name": "flag_group"
+            }
+          ],
+          "type_name": "flag_set",
+          "with_features": []
+        }
+      ],
       "implies": [],
       "tools": [
         {
@@ -302,7 +425,48 @@
     {
       "action_name": "objc-compile",
       "enabled": true,
-      "flag_sets": [],
+      "flag_sets": [
+        {
+          "actions": [],
+          "flag_groups": [
+            {
+              "expand_if_available": "output_assembly_file",
+              "expand_if_equal": null,
+              "expand_if_false": null,
+              "expand_if_not_available": null,
+              "expand_if_true": null,
+              "flag_groups": [],
+              "flags": [
+                "-Qunused-arguments"
+              ],
+              "iterate_over": null,
+              "type_name": "flag_group"
+            }
+          ],
+          "type_name": "flag_set",
+          "with_features": []
+        },
+        {
+          "actions": [],
+          "flag_groups": [
+            {
+              "expand_if_available": "output_preprocess_file",
+              "expand_if_equal": null,
+              "expand_if_false": null,
+              "expand_if_not_available": null,
+              "expand_if_true": null,
+              "flag_groups": [],
+              "flags": [
+                "-Qunused-arguments"
+              ],
+              "iterate_over": null,
+              "type_name": "flag_group"
+            }
+          ],
+          "type_name": "flag_set",
+          "with_features": []
+        }
+      ],
       "implies": [],
       "tools": [
         {
@@ -427,7 +591,6 @@
     "archive_param_file",
     "module_map_without_extern_module",
     "sanitize_pwd",
-    "set_soname",
     "gcc_quoting_for_param_files",
     "module_maps",
     "strip_flags_feature",
@@ -492,7 +655,7 @@
     "compiler_input_flags",
     "compiler_output_flags",
     "linker_param_file",
-    "_soname_flags",
+    "set_soname",
     "__suppress_warnings_wrapper",
     "__treat_warnings_as_errors_wrapper",
     "no_warn_duplicate_libraries",
@@ -546,16 +709,6 @@
       "flag_sets": [],
       "implies": [],
       "name": "sanitize_pwd",
-      "provides": [],
-      "requires": [],
-      "type_name": "feature"
-    },
-    {
-      "enabled": true,
-      "env_sets": [],
-      "flag_sets": [],
-      "implies": [],
-      "name": "set_soname",
       "provides": [],
       "requires": [],
       "type_name": "feature"
@@ -2073,35 +2226,6 @@
                       "flag_groups": [
                         {
                           "expand_if_available": null,
-                          "expand_if_equal": {
-                            "name": "libraries_to_link.type",
-                            "type_name": "variable_with_value",
-                            "value": "object_file_group"
-                          },
-                          "expand_if_false": null,
-                          "expand_if_not_available": null,
-                          "expand_if_true": null,
-                          "flag_groups": [
-                            {
-                              "expand_if_available": null,
-                              "expand_if_equal": null,
-                              "expand_if_false": "libraries_to_link.is_whole_archive",
-                              "expand_if_not_available": null,
-                              "expand_if_true": null,
-                              "flag_groups": [],
-                              "flags": [
-                                "-Wl,--start-lib"
-                              ],
-                              "iterate_over": null,
-                              "type_name": "flag_group"
-                            }
-                          ],
-                          "flags": [],
-                          "iterate_over": null,
-                          "type_name": "flag_group"
-                        },
-                        {
-                          "expand_if_available": null,
                           "expand_if_equal": null,
                           "expand_if_false": null,
                           "expand_if_not_available": null,
@@ -2353,35 +2477,6 @@
                               "flag_groups": [],
                               "flags": [
                                 "%{libraries_to_link.path}"
-                              ],
-                              "iterate_over": null,
-                              "type_name": "flag_group"
-                            }
-                          ],
-                          "flags": [],
-                          "iterate_over": null,
-                          "type_name": "flag_group"
-                        },
-                        {
-                          "expand_if_available": null,
-                          "expand_if_equal": {
-                            "name": "libraries_to_link.type",
-                            "type_name": "variable_with_value",
-                            "value": "object_file_group"
-                          },
-                          "expand_if_false": null,
-                          "expand_if_not_available": null,
-                          "expand_if_true": null,
-                          "flag_groups": [
-                            {
-                              "expand_if_available": null,
-                              "expand_if_equal": null,
-                              "expand_if_false": "libraries_to_link.is_whole_archive",
-                              "expand_if_not_available": null,
-                              "expand_if_true": null,
-                              "flag_groups": [],
-                              "flags": [
-                                "-Wl,--end-lib"
                               ],
                               "iterate_over": null,
                               "type_name": "flag_group"
@@ -2676,8 +2771,9 @@
             "assemble",
             "c++-compile",
             "c++-header-parsing",
-            "c++-module-codegen",
             "c++-module-compile",
+            "c++-module-deps-scanning",
+            "c++20-module-compile",
             "c-compile",
             "clif-match",
             "linkstamp-compile",
@@ -2720,8 +2816,9 @@
             "assemble",
             "c++-compile",
             "c++-header-parsing",
-            "c++-module-codegen",
             "c++-module-compile",
+            "c++-module-deps-scanning",
+            "c++20-module-compile",
             "c-compile",
             "clif-match",
             "linkstamp-compile",
@@ -2753,8 +2850,9 @@
             "assemble",
             "c++-compile",
             "c++-header-parsing",
-            "c++-module-codegen",
             "c++-module-compile",
+            "c++-module-deps-scanning",
+            "c++20-module-compile",
             "c-compile",
             "clif-match",
             "linkstamp-compile",
@@ -2785,8 +2883,9 @@
             "assemble",
             "c++-compile",
             "c++-header-parsing",
-            "c++-module-codegen",
             "c++-module-compile",
+            "c++-module-deps-scanning",
+            "c++20-module-compile",
             "c-compile",
             "clif-match",
             "linkstamp-compile",
@@ -2818,8 +2917,9 @@
             "assemble",
             "c++-compile",
             "c++-header-parsing",
-            "c++-module-codegen",
             "c++-module-compile",
+            "c++-module-deps-scanning",
+            "c++20-module-compile",
             "c-compile",
             "clif-match",
             "linkstamp-compile",
@@ -2999,6 +3099,9 @@
             "c++-header-parsing",
             "c++-module-codegen",
             "c++-module-compile",
+            "c++-module-deps-scanning",
+            "c++20-module-codegen",
+            "c++20-module-compile",
             "c-compile",
             "clif-match",
             "linkstamp-compile",
@@ -3041,8 +3144,9 @@
             "assemble",
             "c++-compile",
             "c++-header-parsing",
-            "c++-module-codegen",
             "c++-module-compile",
+            "c++-module-deps-scanning",
+            "c++20-module-compile",
             "c-compile",
             "clif-match",
             "linkstamp-compile",
@@ -3353,7 +3457,7 @@
           ],
           "env_entries": [
             {
-              "expand_if_available": null,
+              "expand_if_available": "gcov_gcno_file",
               "key": "GCOV_GCNO_FILE",
               "type_name": "env_entry",
               "value": "%{gcov_gcno_file}"
@@ -4672,7 +4776,6 @@
             "c++-module-compile",
             "c++-module-deps-scanning",
             "c++20-module-codegen",
-            "c++20-module-compile",
             "c-compile",
             "clif-match",
             "linkstamp-compile",
@@ -4690,6 +4793,31 @@
               "expand_if_true": null,
               "flag_groups": [],
               "flags": [
+                "-c",
+                "%{source_file}"
+              ],
+              "iterate_over": null,
+              "type_name": "flag_group"
+            }
+          ],
+          "type_name": "flag_set",
+          "with_features": []
+        },
+        {
+          "actions": [
+            "c++20-module-compile"
+          ],
+          "flag_groups": [
+            {
+              "expand_if_available": "source_file",
+              "expand_if_equal": null,
+              "expand_if_false": null,
+              "expand_if_not_available": null,
+              "expand_if_true": null,
+              "flag_groups": [],
+              "flags": [
+                "-x",
+                "c++-module",
                 "-c",
                 "%{source_file}"
               ],
@@ -4731,7 +4859,23 @@
     },
     {
       "enabled": true,
-      "env_sets": [],
+      "env_sets": [
+        {
+          "actions": [
+            "c++-module-deps-scanning"
+          ],
+          "env_entries": [
+            {
+              "expand_if_available": "output_file",
+              "key": "DEPS_SCANNER_OUTPUT_FILE",
+              "type_name": "env_entry",
+              "value": "%{output_file}"
+            }
+          ],
+          "type_name": "env_set",
+          "with_features": []
+        }
+      ],
       "flag_sets": [
         {
           "actions": [
@@ -4904,7 +5048,10 @@
               "expand_if_true": null,
               "flag_groups": [],
               "flags": [
-                "-Wl,-install_name,@rpath/%{runtime_solib_name}"
+                "-Xlinker",
+                "-install_name",
+                "-Xlinker",
+                "@rpath/%{runtime_solib_name}"
               ],
               "iterate_over": null,
               "type_name": "flag_group"
@@ -4915,7 +5062,7 @@
         }
       ],
       "implies": [],
-      "name": "_soname_flags",
+      "name": "set_soname",
       "provides": [],
       "requires": [],
       "type_name": "feature"
@@ -5123,6 +5270,8 @@
             "c++-header-parsing",
             "c++-module-codegen",
             "c++-module-compile",
+            "c++-module-deps-scanning",
+            "c++20-module-compile",
             "c-compile",
             "clif-match",
             "linkstamp-compile",
@@ -5617,6 +5766,7 @@
             "c++-header-parsing",
             "c++-module-codegen",
             "c++-module-compile",
+            "c++-module-deps-scanning",
             "c-compile",
             "clif-match",
             "linkstamp-compile",
@@ -5651,6 +5801,7 @@
             "c++-header-parsing",
             "c++-module-codegen",
             "c++-module-compile",
+            "c++-module-deps-scanning",
             "c-compile",
             "clif-match",
             "linkstamp-compile",
@@ -5685,6 +5836,7 @@
             "c++-header-parsing",
             "c++-module-codegen",
             "c++-module-compile",
+            "c++-module-deps-scanning",
             "c-compile",
             "clif-match",
             "linkstamp-compile",
@@ -5732,6 +5884,7 @@
             "c++-header-parsing",
             "c++-module-codegen",
             "c++-module-compile",
+            "c++-module-deps-scanning",
             "c-compile",
             "clif-match",
             "linkstamp-compile",

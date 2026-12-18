@@ -36,12 +36,15 @@ proto_library(
         "escalation.proto",
         "feed_item.proto",
         "feed_service.proto",
+        "support_event_subscription.proto",
+        "support_event_subscription_service.proto",
     ],
     deps = [
         "//google/api:annotations_proto",
         "//google/api:client_proto",
         "//google/api:field_behavior_proto",
         "//google/api:resource_proto",
+        "@com_google_protobuf//:empty_proto",
         "@com_google_protobuf//:field_mask_proto",
         "@com_google_protobuf//:timestamp_proto",
     ],
@@ -342,7 +345,6 @@ load(
 
 csharp_proto_library(
     name = "support_csharp_proto",
-    extra_opts = [],
     deps = [":support_proto"],
 )
 

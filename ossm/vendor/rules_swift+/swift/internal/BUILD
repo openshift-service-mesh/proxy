@@ -43,7 +43,7 @@ bzl_library(
     deps = [
         ":providers",
         "@bazel_skylib//lib:dicts",
-        "@rules_cc//cc/common",
+        "@rules_cc//cc/common:cc_info",
     ],
 )
 
@@ -66,7 +66,7 @@ bzl_library(
         ":attrs",
         "//swift:swift_clang_module_aspect",
         "@bazel_skylib//lib:dicts",
-        "@rules_cc//cc/common",
+        "@rules_cc//cc/common:cc_info",
     ],
 )
 
@@ -97,9 +97,10 @@ bzl_library(
         ":utils",
         ":wmo",
         "//swift:providers",
+        "@bazel_features//:features",
         "@bazel_skylib//lib:paths",
         "@bazel_skylib//lib:sets",
-        "@rules_cc//cc/common",
+        "@rules_cc//cc/common:cc_common",
     ],
 )
 
@@ -113,7 +114,7 @@ bzl_library(
         ":feature_names",
         ":features",
         "@bazel_skylib//lib:paths",
-        "@rules_cc//cc/common",
+        "@rules_cc//cc/common:cc_common",
     ],
 )
 
@@ -138,7 +139,7 @@ bzl_library(
         "@bazel_skylib//lib:collections",
         "@bazel_skylib//lib:new_sets",
         "@bazel_skylib//rules:common_settings",
-        "@rules_cc//cc/common",
+        "@rules_cc//cc/common:cc_common",
     ],
 )
 
@@ -174,7 +175,8 @@ bzl_library(
         ":toolchain_utils",
         ":utils",
         "//swift:providers",
-        "@rules_cc//cc/common",
+        "@rules_cc//cc/common:cc_common",
+        "@rules_cc//cc/common:cc_info",
     ],
 )
 
@@ -211,7 +213,8 @@ bzl_library(
         "//swift:providers",
         "//swift:swift_clang_module_aspect",
         "@bazel_skylib//lib:dicts",
-        "@rules_cc//cc/common",
+        "@rules_cc//cc/common:cc_common",
+        "@rules_cc//cc/common:cc_info",
     ],
 )
 
@@ -237,7 +240,7 @@ bzl_library(
         "//proto:__subpackages__",
         "//swift:__subpackages__",
     ],
-    deps = ["@rules_cc//cc:find_cc_toolchain_bzl"],
+    deps = ["@rules_cc//cc:find_cc_toolchain"],
 )
 
 bzl_library(
@@ -252,7 +255,8 @@ bzl_library(
         ":providers",
         "@bazel_features//:features",
         "@bazel_skylib//lib:paths",
-        "@rules_cc//cc/common",
+        "@rules_cc//cc/common:cc_common",
+        "@rules_cc//cc/common:cc_info",
     ],
 )
 
@@ -298,7 +302,8 @@ bzl_library(
         "//swift/internal:toolchain_utils",
         "@bazel_skylib//lib:dicts",
         "@bazel_skylib//lib:paths",
-        "@rules_cc//cc/common",
+        "@rules_cc//cc/common:cc_common",
+        "@rules_cc//cc/common:cc_info",
     ],
 )
 
@@ -310,7 +315,8 @@ bzl_library(
         ":utils",
         "//swift:providers",
         "//swift/internal:system_module_transition",
-        "@rules_cc//cc/common",
+        "@rules_cc//cc/common:cc_common",
+        "@rules_cc//cc/common:cc_info",
     ],
 )
 
@@ -322,7 +328,8 @@ bzl_library(
         ":utils",
         "//swift:providers",
         "//swift/internal:system_module_transition",
-        "@rules_cc//cc/common",
+        "@rules_cc//cc/common:cc_common",
+        "@rules_cc//cc/common:cc_info",
     ],
 )
 
@@ -336,7 +343,8 @@ bzl_library(
         "//swift/internal:compiling",
         "//swift/internal:feature_names",
         "//swift/internal:toolchain_utils",
-        "@rules_cc//cc/common",
+        "@rules_cc//cc/common:cc_common",
+        "@rules_cc//cc/common:cc_info",
     ],
 )
 
@@ -344,7 +352,10 @@ bzl_library(
     name = "explicit_module_map_file",
     srcs = ["explicit_module_map_file.bzl"],
     visibility = ["//swift:__subpackages__"],
-    deps = ["@bazel_skylib//lib:paths"],
+    deps = [
+        "@bazel_features//:features",
+        "@bazel_skylib//lib:paths",
+    ],
 )
 
 bzl_library(

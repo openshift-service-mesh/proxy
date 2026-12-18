@@ -21,7 +21,7 @@ load("//cc/private/compile:linkstamp_compile.bzl", "register_linkstamp_compile_a
 load("//cc/private/link:collect_solib_dirs.bzl", "collect_solib_dirs")
 load("//cc/private/link:create_libraries_to_link_values.bzl", "add_libraries_to_link", "add_object_files_to_link", "process_objects_for_lto")
 load("//cc/private/link:link_build_variables.bzl", "setup_common_linking_variables")
-load("//cc/private/link:target_types.bzl", "LINKING_MODE", "LINK_TARGET_TYPE", "USE_ARCHIVER", "USE_LINKER", "is_dynamic_library")
+load("//cc/private/link:target_types.bzl", "LINKING_MODE", "LINK_TARGET_TYPE", "USE_ARCHIVER", "USE_LINKER", "is_dynamic_library", "is_nodeps_dynamic_library")
 load("//cc/private/rules_impl:native_cc_common.bzl", _cc_common_internal = "native_cc_common")
 
 def finalize_link_action(
@@ -132,8 +132,9 @@ def finalize_link_action(
         shared_non_lto_obj_root_prefix,
         expanded_linker_artifacts,
     )
-    add_object_files_to_link(object_file_inputs, libraries_to_link_values)
-    add_object_files_to_link(linkstamp_object_file_inputs, libraries_to_link_values)
+    is_using_linker = link_type.linker_or_archiver == USE_LINKER
+    add_object_files_to_link(object_file_inputs, is_using_linker, libraries_to_link_values)
+    add_object_files_to_link(linkstamp_object_file_inputs, is_using_linker, libraries_to_link_values)
 
     # TODO(b/331164666): Remove CppHelper.getArchiveType
     use_start_end_lib = (cc_toolchain._cpp_configuration.start_end_lib() and
@@ -191,7 +192,7 @@ def finalize_link_action(
     build_variables = setup_common_linking_variables(
         cc_toolchain = cc_toolchain,
         feature_configuration = feature_configuration,
-        is_using_linker = link_type.linker_or_archiver == USE_LINKER,
+        is_using_linker = is_using_linker,
         is_linking_dynamic_library = link_type == LINK_TARGET_TYPE.DYNAMIC_LIBRARY,
         param_file = "LINKER_PARAM_FILE_PLACEHOLDER",
         must_keep_debug = must_keep_debug,
@@ -394,13 +395,14 @@ def _create_action(
     if "cpp_link" in _cc_internal.actions2ctx_cheat(actions).exec_groups:
         # TODO(b/338618120): ^ remove cheat, no idea how though, maybe always use cpp_link exec group?
         exec_group = "cpp_link"
-    elif "@@bazel_tools//tools/cpp:toolchain_type" in _cc_internal.actions2ctx_cheat(actions).toolchains:  # buildifier: disable=canonical-repository
+    elif semantics.toolchain in _cc_internal.actions2ctx_cheat(actions).toolchains:
         # TODO(b/338618120): ^ remove cheat, needs depot cleanup, always use a toolchain
         toolchain = semantics.toolchain
 
     execution_info = semantics.get_cc_link_memlimit(
         cc_toolchain._cpp_configuration.compilation_mode(),
         execution_info,
+        getattr(_cc_internal.actions2ctx_cheat(actions).attr, "exec_properties", {}),
     )
     actions.run(
         mnemonic = mnemonic,
@@ -424,10 +426,9 @@ def _can_split_command_line(
         interface_output):
     if not cc_toolchain._supports_param_files:
         return False
-    elif is_dynamic_library(link_type):
-        # On Unix, we currently can't split dynamic library links if they have interface outputs.
-        # That was probably an unintended side effect of the change that introduced interface
-        # outputs.
+    elif is_nodeps_dynamic_library(link_type):
+        # On Unix, we do not split nodeps dynamic library links when they have interface outputs
+        # (legacy behavior, avoiding param-file rewriting for single-target libraries).
         if interface_output:
             # On Windows, We can always split the command line when building DLL.
             return feature_configuration.is_enabled(feature_names.TARGETS_WINDOWS)

@@ -13,6 +13,7 @@ load("//cc:cc_test.bzl", _actual_cc_test = "cc_test")
 load("//cc/common:cc_info.bzl", "CcInfo")
 load("//tests/cc/testutil:cc_analysis_test.bzl", "MOCK_TOOLCHAINS", "cc_analysis_test")
 load("//tests/cc/testutil:cc_binary_target_subject.bzl", "cc_binary_target_subject")
+load("//tests/cc/testutil:cc_info_subject.bzl", "cc_info_subject")
 load("//tests/cc/testutil:link_action_subject.bzl", "link_action_subject")
 load(
     "//tests/cc/testutil:mock_rules.bzl",
@@ -109,9 +110,13 @@ def _test_action_graph(name, **kwargs):
         cc_binary,
         name = name + "/hello",
         srcs = ["hello.cc"],
+        linkopts = ["-static"],
     )
     config_settings = {
         "//command_line_option:force_pic": False,
+        # Apple builds do not support statically linked binaries (-static in linkopts),
+        # so force the target platform to Linux to select the k8 mock toolchain on macOS hosts.
+        "//command_line_option:platforms": str(Label("//tests/cc/testutil/toolchains:linux_x86_64")),
     }
 
     cc_analysis_test(
@@ -128,6 +133,12 @@ def _test_action_graph(name, **kwargs):
 def _test_action_graph_impl(env, target):
     executable = target[DefaultInfo].files_to_run.executable
     link_action = link_action_subject.from_target(env, target)
+
+    # Regression test for #943558: Make sure the linkopts contains only one "-static".
+    link_action.argv().transform(
+        desc = "'-static' args",
+        filter = matching.equals_wrapper("-static"),
+    ).has_size(1)
 
     object_file = "{package}/_objs/{name}/hello.o"
 
@@ -148,7 +159,10 @@ def _test_action_graph_impl(env, target):
         object_file,
     ])
 
-    # TODO: Test stripped action
+    strip_action = env.expect.that_target(target).action_generating(
+        "{package}/{name}.stripped",
+    )
+    strip_action.argv().has_size(6)
 
 def _make_dll(name):
     # make a fake dll so the dll shows up in the output directory (where the
@@ -988,6 +1002,47 @@ def _test_cc_runtimes_added_to_libraries_impl(env, target):
         matching.file_basename_equals("linkstamp.o"),
     ])
 
+# buildifier: disable=unused-variable
+def _test_runfiles_library_linkable_more_than_once(name, **kwargs):
+    for lib in ["a", "b"]:
+        util.helper_target(
+            cc_library,
+            name = name + "/" + lib,
+            srcs = [lib + ".cc"],
+            deps = ["//cc/runfiles"],
+        )
+        util.helper_target(
+            cc_shared_library,
+            name = name + "/" + lib + "_shared",
+            deps = [name + "/" + lib],
+        )
+    util.helper_target(
+        cc_binary,
+        name = name + "/bin",
+        srcs = ["main.cc"],
+        dynamic_deps = [name + "/a_shared", name + "/b_shared"],
+    )
+    cc_analysis_test(
+        name = name,
+        impl = _test_runfiles_library_linkable_more_than_once_impl,
+        target = name + "/bin",
+        test_features = [
+            FEATURE_NAMES.supports_pic,
+            FEATURE_NAMES.supports_dynamic_linker,
+        ],
+        **kwargs
+    )
+
+def _test_runfiles_library_linkable_more_than_once_impl(env, target):
+    # Both shared libraries link the runfiles library statically. Without the
+    # LINKABLE_MORE_THAN_ONCE tag, analysis of the binary fails with "Two
+    # shared libraries in dependencies link the same library statically".
+    link_action = link_action_subject.from_target(env, target)
+    link_action.inputs().contains_at_least_predicates([
+        matching.file_basename_contains("a_shared"),
+        matching.file_basename_contains("b_shared"),
+    ])
+
 def _test_ignore_custom_malloc(name, **kwargs):
     _create_dep_tree(name, use_actual_cc_binary = True)
     custom_malloc_label = Label("//tests/cc/common:" + name + "/system_malloc")
@@ -1329,7 +1384,7 @@ def _test_additional_linker_inputs(name, **kwargs):
         name = name + "/bin",
         srcs = ["main.cc"],
         additional_linker_inputs = [":" + name + "/gen_extra"],
-        linkopts = ["--option=$(location :" + name + "/gen_extra)"],
+        linkopts = ["--option=$(execpath :" + name + "/gen_extra)"],
     )
     cc_analysis_test(
         name = name,
@@ -1890,6 +1945,29 @@ def _test_link_shared_does_not_have_to_provide_extension_impl(env, target):
     executable = target[DefaultInfo].files_to_run.executable
     env.expect.that_str(executable.basename).equals("libfoo.so")
 
+# Regression test: the "copy_dynamic_libraries_to_binary" feature clobbered the libraries returned
+# in the CcInfo provider, so a cc_binary(linkshared = True) advertised no library at all.
+def _test_link_shared_reports_library_with_copied_dynamic_libraries(name, **kwargs):
+    util.helper_target(
+        cc_binary,
+        name = name + "/foo",
+        srcs = ["foo.cc"],
+        linkshared = True,
+    )
+    cc_analysis_test(
+        name = name,
+        impl = _link_shared_reports_library_impl,
+        target = name + "/foo",
+        test_features = [FEATURE_NAMES.copy_dynamic_libraries_to_binary],
+        **kwargs
+    )
+
+def _link_shared_reports_library_impl(env, target):
+    cc_info_subject.from_target(env, target).native_libraries().transform(
+        desc = "dynamic_library basename",
+        map_each = lambda library: library.dynamic_library.basename,
+    ).contains_exactly(["libfoo.so"])
+
 def _test_pdb_files(name, **kwargs):
     util.helper_target(
         cc_binary,
@@ -2128,6 +2206,237 @@ def _test_thin_lto_disabled_impl(env, target):
     lto_backend_actions = [a for a in actions if a.mnemonic == "CcLtoBackendCompile"]
     env.expect.that_collection(lto_backend_actions).is_empty()
 
+def _setup_embedded_runtimes_test(name, linkstatic, impl, **kwargs):
+    util.helper_target(
+        cc_test,
+        name = name + "/test",
+        srcs = ["test.cc"],
+        linkopts = ["-static"],
+        linkstatic = linkstatic,
+    )
+    cc_analysis_test(
+        name = name,
+        impl = impl,
+        target = name + "/test",
+        with_features = [FEATURE_NAMES.static_link_cpp_runtimes],
+        config_settings = {
+            # Apple builds do not support statically linked binaries (-static in linkopts),
+            # so force the target platform to Linux to select the k8 mock toolchain on macOS hosts.
+            "//command_line_option:platforms": str(Label("//tests/cc/testutil/toolchains:linux_x86_64")),
+        },
+        **kwargs
+    )
+
+# Regression test for b/5604285 (default dynamic linking mode on cc_test).
+def _test_embedded_runtimes(name, **kwargs):
+    _setup_embedded_runtimes_test(
+        name = name,
+        linkstatic = False,
+        impl = _test_embedded_runtimes_impl,
+        **kwargs
+    )
+
+def _test_embedded_runtimes_impl(env, target):
+    link_action = link_action_subject.from_target(env, target)
+    link_action.inputs().contains_predicate(matching.file_path_matches("*libdynamic_runtime.so"))
+    link_action.inputs().not_contains_predicate(matching.file_path_matches("*libstatic_runtime.a"))
+    env.expect.that_target(target).runfiles().contains_predicate(
+        matching.str_endswith("libdynamic_runtime.so"),
+    )
+
+def _test_embedded_runtimes_static(name, **kwargs):
+    _setup_embedded_runtimes_test(
+        name = name,
+        linkstatic = True,
+        impl = _test_embedded_runtimes_static_impl,
+        **kwargs
+    )
+
+def _test_embedded_runtimes_static_impl(env, target):
+    link_action = link_action_subject.from_target(env, target)
+    link_action.inputs().contains_predicate(matching.file_path_matches("*libstatic_runtime.a"))
+    link_action.inputs().not_contains_predicate(matching.file_path_matches("*libdynamic_runtime.so"))
+    env.expect.that_target(target).runfiles().not_contains_predicate(
+        matching.str_endswith("libdynamic_runtime.so"),
+    )
+
+def _test_cpp_module_maps(name, **kwargs):
+    util.helper_target(
+        cc_library,
+        name = name + "/core",
+        srcs = ["core.cc"],
+        features = [FEATURE_NAMES.layering_check],
+    )
+    util.helper_target(
+        cc_library,
+        name = name + "/lib1",
+        srcs = ["lib1.cc"],
+        deps = [name + "/core"],
+        features = [FEATURE_NAMES.layering_check],
+    )
+    util.helper_target(
+        cc_library,
+        name = name + "/lib2",
+        srcs = ["lib2.cc"],
+        deps = [name + "/core"],
+        features = [FEATURE_NAMES.layering_check],
+    )
+    util.helper_target(
+        cc_binary,
+        name = name + "/app",
+        srcs = ["app.cc"],
+        deps = [
+            name + "/lib1",
+            name + "/lib2",
+        ],
+        features = [FEATURE_NAMES.layering_check],
+    )
+    cc_analysis_test(
+        name = name,
+        impl = _test_cpp_module_maps_impl,
+        target = name + "/app",
+        with_features = [FEATURE_NAMES.module_maps],
+        **kwargs
+    )
+
+def _test_cpp_module_maps_impl(env, target):
+    objs = target[OutputGroupInfo].compilation_outputs.to_list()
+    env.expect.that_collection(objs).is_not_empty()
+    for o_file in objs:
+        compile_action = env.expect.that_target(target).action_generating(o_file.short_path)
+        compile_action.argv().contains("module_name://{package}:{name}")
+
+def _test_no_layering_check(name, **kwargs):
+    util.helper_target(
+        cc_library,
+        name = name + "/lib",
+        srcs = ["lib.cc"],
+        features = ["no_layering_check"],
+    )
+    cc_analysis_test(
+        name = name,
+        impl = _test_no_layering_check_impl,
+        target = name + "/lib",
+        with_features = ["simple_layering_check"],
+        test_features = [FEATURE_NAMES.layering_check],
+        **kwargs
+    )
+
+def _test_no_layering_check_impl(env, target):
+    objs = target[OutputGroupInfo].compilation_outputs.to_list()
+    env.expect.that_collection(objs).is_not_empty()
+    compile_action = env.expect.that_target(target).action_generating(objs[0].short_path)
+
+    # TODO(b/587074509): Replace indistinct "<flag>" in simple_layering_check with a specific flag.
+    compile_action.argv().not_contains("<flag>")
+
+def _setup_cpp_host_compilation_flags_test(name, pkg_default_feature, cmdline_feature, impl, **kwargs):
+    util.helper_target(
+        cc_binary,
+        name = name + "/cc",
+        srcs = ["cc_src.cc"],
+        features = [pkg_default_feature],
+    )
+    util.helper_target(
+        util.force_exec_config,
+        name = name + "/exec_wrapper",
+        tools = [name + "/cc"],
+    )
+    cc_analysis_test(
+        name = name,
+        impl = impl,
+        target = name + "/exec_wrapper",
+        with_features = [FEATURE_NAMES.simple_compile_feature],
+        config_settings = {
+            "//command_line_option:host_features": [cmdline_feature],
+        },
+        **kwargs
+    )
+
+def _get_exec_compile_action(env, target):
+    cc_target = target[TestingAspectInfo].attrs.tools[0]
+    objs = cc_target[OutputGroupInfo].compilation_outputs.to_list()
+    env.expect.that_collection(objs).has_size(1)
+    return env.expect.that_target(cc_target).action_generating(objs[0].short_path)
+
+def _test_negative_flag_overrides_positive_default_feature_in_exec_config(name, **kwargs):
+    _setup_cpp_host_compilation_flags_test(
+        name = name,
+        pkg_default_feature = FEATURE_NAMES.simple_compile_feature,
+        cmdline_feature = "-" + FEATURE_NAMES.simple_compile_feature,
+        impl = _test_negative_flag_overrides_positive_default_feature_in_exec_config_impl,
+        **kwargs
+    )
+
+def _test_negative_flag_overrides_positive_default_feature_in_exec_config_impl(env, target):
+    _get_exec_compile_action(env, target).argv().not_contains("<flag>")
+
+def _test_positive_flag_does_not_override_negative_default_feature_in_exec_config(name, **kwargs):
+    _setup_cpp_host_compilation_flags_test(
+        name = name,
+        pkg_default_feature = "-" + FEATURE_NAMES.simple_compile_feature,
+        cmdline_feature = FEATURE_NAMES.simple_compile_feature,
+        impl = _test_positive_flag_does_not_override_negative_default_feature_in_exec_config_impl,
+        **kwargs
+    )
+
+def _test_positive_flag_does_not_override_negative_default_feature_in_exec_config_impl(env, target):
+    _get_exec_compile_action(env, target).argv().not_contains("<flag>")
+
+def _test_positive_flag_in_command_line_and_in_pkg_default_feature_in_exec_config(name, **kwargs):
+    _setup_cpp_host_compilation_flags_test(
+        name = name,
+        pkg_default_feature = FEATURE_NAMES.simple_compile_feature,
+        cmdline_feature = FEATURE_NAMES.simple_compile_feature,
+        impl = _test_positive_flag_in_command_line_and_in_pkg_default_feature_in_exec_config_impl,
+        **kwargs
+    )
+
+def _test_positive_flag_in_command_line_and_in_pkg_default_feature_in_exec_config_impl(env, target):
+    _get_exec_compile_action(env, target).argv().contains("<flag>")
+
+# Tests that individual alwayslink dependencies are linked using force_load, instead of
+# applying all_load to the whole thing.
+def _test_no_all_load_for_always_link_deps(name, **kwargs):
+    util.helper_target(
+        cc_library,
+        name = name + "/foo",
+        srcs = ["foo.cc"],
+        alwayslink = 1,
+    )
+    util.helper_target(
+        cc_library,
+        name = name + "/bar",
+        srcs = ["bar.cc"],
+    )
+    util.helper_target(
+        cc_binary,
+        name = name + "/c",
+        deps = [
+            name + "/bar",
+            name + "/foo",
+        ],
+    )
+    cc_analysis_test(
+        name = name,
+        impl = _test_no_all_load_for_always_link_deps_impl,
+        target = name + "/c",
+        config_settings = {
+            "//command_line_option:platforms": str(Label("//tests/cc/testutil/toolchains:macos_arm64")),
+        },
+        **kwargs
+    )
+
+def _test_no_all_load_for_always_link_deps_impl(env, target):
+    link_action = link_action_subject.from_target(env, target)
+    link_action.argv().not_contains("-Wl,-all_load")
+    force_args = link_action.argv().transform(
+        desc = "args starting with '-Wl,-force_load'",
+        filter = matching.str_startswith("-Wl,-force_load"),
+    )
+    force_args.has_size(1)
+    force_args.offset(0, factory = subjects.str).contains("foo")
+
 def cc_binary_configured_target_tests(name):
     """Creates the test suite for cc_binary tests.
 
@@ -2172,6 +2481,14 @@ def cc_binary_configured_target_tests(name):
         _test_cctoolchain_coverage_files,
         _test_thin_lto,
         _test_thin_lto_disabled,
+        _test_embedded_runtimes,
+        _test_embedded_runtimes_static,
+        _test_cpp_module_maps,
+        _test_no_layering_check,
+        _test_negative_flag_overrides_positive_default_feature_in_exec_config,
+        _test_positive_flag_does_not_override_negative_default_feature_in_exec_config,
+        _test_positive_flag_in_command_line_and_in_pkg_default_feature_in_exec_config,
+        _test_no_all_load_for_always_link_deps,
     ]
 
     # sanitize_pwd is implemented in Starlark in rules_cc, requires Bazel 9+.
@@ -2192,6 +2509,7 @@ def cc_binary_configured_target_tests(name):
             _test_cc_shared_library_generated_def_file_msvc_dll_pattern,
             _test_cc_shared_library_generated_def_file_shared_lib_name,
             _test_cc_shared_library_generated_def_file_shared_lib_name_with_subdir,
+            _test_link_shared_reports_library_with_copied_dynamic_libraries,
             _test_linker_toolchain_feature,
             _test_link_staticness_binary_static_dynamic_mode_default,
             _test_link_staticness_hello_test_dynamic_mode_default,
@@ -2209,6 +2527,7 @@ def cc_binary_configured_target_tests(name):
             _test_linking_mode_features_true_off,
             _test_linking_mode_features_false_off,
             _test_cc_runtimes_added_to_libraries,
+            _test_runfiles_library_linkable_more_than_once,  # copybara-uncomment-this-please
         ])
 
     test_suite(

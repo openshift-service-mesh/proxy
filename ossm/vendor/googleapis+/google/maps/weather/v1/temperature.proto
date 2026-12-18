@@ -1,4 +1,4 @@
-// Copyright 2025 Google LLC
+// Copyright 2026 Google LLC
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -16,6 +16,8 @@ syntax = "proto3";
 
 package google.maps.weather.v1;
 
+import "google/api/field_behavior.proto";
+
 option csharp_namespace = "Google.Geo.Weather.V1";
 option go_package = "cloud.google.com/go/maps/weather/apiv1/weatherpb;weatherpb";
 option java_multiple_files = true;
@@ -26,21 +28,21 @@ option php_namespace = "Google\\Geo\\Weather\\V1";
 
 // Represents a temperature value.
 message Temperature {
+  // Represents a unit used to measure temperatures.
+  enum Unit {
+    // The temperature unit is unspecified.
+    UNIT_UNSPECIFIED = 0;
+
+    // The temperature is measured in Celsius.
+    CELSIUS = 1;
+
+    // The temperature is measured in Fahrenheit.
+    FAHRENHEIT = 2;
+  }
+
   // The temperature value (in degrees) in the specified unit.
   optional float degrees = 1;
 
-  // The code for the unit used to measure the temperature value.
-  TemperatureUnit unit = 2;
-}
-
-// Represents a unit used to measure temperatures.
-enum TemperatureUnit {
-  // The temperature unit is unspecified.
-  TEMPERATURE_UNIT_UNSPECIFIED = 0;
-
-  // The temperature is measured in Celsius.
-  CELSIUS = 1;
-
-  // The temperature is measured in Fahrenheit.
-  FAHRENHEIT = 2;
+  // Optional. The code for the unit used to measure the temperature value.
+  Unit unit = 2 [(google.api.field_behavior) = OPTIONAL];
 }

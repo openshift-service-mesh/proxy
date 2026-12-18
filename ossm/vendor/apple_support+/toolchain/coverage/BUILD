@@ -22,12 +22,12 @@ cc_feature(
 
 cc_feature(
     name = "coverage_enabled",
-    feature_name = "coverage_enabled",
+    overrides = "@rules_cc//cc/toolchains/features/legacy:coverage_enabled",
 )
 
 cc_feature(
     name = "coverage_instrumented",
-    feature_name = "coverage_instrumented",
+    overrides = "@rules_cc//cc/toolchains/features/legacy:coverage_instrumented",
 )
 
 # TODO: Remove when we drop bazel 8.x support
@@ -59,6 +59,7 @@ cc_args(
     env = {"GCOV_GCNO_FILE": "{gcov_gcno_file}"},
     format = {"gcov_gcno_file": "@rules_cc//cc/toolchains/variables:gcov_gcno_file"},
     requires_any_of = _COVERAGE_COMPILE_FEATURES,
+    requires_not_none = "@rules_cc//cc/toolchains/variables:gcov_gcno_file",
 )
 
 cc_args(

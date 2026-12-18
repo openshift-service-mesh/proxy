@@ -236,6 +236,7 @@ bzl_library(
         "//cc/common:cc_info",
         "//cc/common:cc_shared_library_hint_info",
         "//cc/common:cc_shared_library_info",
+        "//cc/common:cc_shared_library_propagate_info",
         "//cc/common:semantics",
         "//cc/private:graph_node_info",
         "@com_google_protobuf//bazel/common:proto_info_bzl",
@@ -269,6 +270,7 @@ bzl_library(
         "//cc/common:cc_helper",
         "//cc/common:cc_info",
         "//cc/common:feature_names",
+        "//cc/private:cc_internal",
         "@bazel_skylib//lib:paths",
     ],
 )
@@ -284,6 +286,7 @@ bzl_library(
         "//cc:use_cc_toolchain",
         "//cc/common:cc_info",
         "//cc/common:semantics",
+        "//cc/private:toolchain_types",
     ],
 )
 
@@ -295,6 +298,7 @@ bzl_library(
         ":function_providing_rule",
         "//cc/common:cc_helper",
         "//cc/common:semantics",
+        "//cc/private:toolchain_types",
     ],
 )
 

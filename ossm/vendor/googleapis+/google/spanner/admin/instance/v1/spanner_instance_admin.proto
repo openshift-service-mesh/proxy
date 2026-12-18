@@ -748,6 +748,21 @@ message InstanceConfig {
     QUOTA_EXCEEDED = 4;
   }
 
+  // Defines a range of processing units supported by an instance configuration.
+  message AllowedProcessingUnits {
+    // The minimum value of processing units applicable to this interval,
+    // inclusive.
+    int32 min_processing_units = 1;
+
+    // The maximum value of processing units applicable to this interval,
+    // inclusive. If unset, there is no predefined limit to the supported
+    // number of processing units, although project quota limits still apply.
+    int32 max_processing_units = 2;
+
+    // Allowed increments of processing units between “min” and “max”.
+    int32 processing_unit_increment = 3;
+  }
+
   // Indicates the quorum type of this instance configuration.
   enum QuorumType {
     // Quorum type not specified.
@@ -861,6 +876,20 @@ message InstanceConfig {
   FreeInstanceAvailability free_instance_availability = 12
       [(google.api.field_behavior) = OUTPUT_ONLY];
 
+  // Output only. Defines the ranges of allowed processing units supported by
+  // this instance configuration. If multiple ranges are specified, an instance
+  // using this configuration may use a valid increment in any of the given
+  // ranges. For example, an allowed_processing_units specification of
+  // `[{min_processing_units:100, max_processing_units:900,
+  // processing_unit_increment:100}, {min_processing_units:1000,
+  // processing_unit_increment:1000}]` specifies that the instance configuration
+  // supports instances with quantities of processing units in multiples of 100
+  // processing units (100, 200, 300 and so on) up to and including 900
+  // processing units and quantities that are at least 1000 processing units and
+  // multiples of 1000 processing units (1000, 2000, 3000 and so on).
+  repeated AllowedProcessingUnits allowed_processing_units = 13
+      [(google.api.field_behavior) = OUTPUT_ONLY];
+
   // Output only. The `QuorumType` of the instance configuration.
   QuorumType quorum_type = 18 [(google.api.field_behavior) = OUTPUT_ONLY];
 
@@ -933,12 +962,25 @@ message AutoscalingConfig {
 
   // The autoscaling targets for an instance.
   message AutoscalingTargets {
-    // Required. The target high priority cpu utilization percentage that the
+    // Optional. The target high priority cpu utilization percentage that the
     // autoscaler should be trying to achieve for the instance. This number is
     // on a scale from 0 (no utilization) to 100 (full utilization). The valid
-    // range is [10, 90] inclusive.
+    // range is [10, 90] inclusive. If not specified or set to 0, the autoscaler
+    // skips scaling based on high priority CPU utilization.
     int32 high_priority_cpu_utilization_percent = 1
-        [(google.api.field_behavior) = REQUIRED];
+        [(google.api.field_behavior) = OPTIONAL];
+
+    // Optional. The target total CPU utilization percentage that the autoscaler
+    // should be trying to achieve for the instance. This number is on a scale
+    // from 0 (no utilization) to 100 (full utilization). The valid range is
+    // [10, 90] inclusive. If not specified or set to 0, the autoscaler skips
+    // scaling based on total CPU utilization. If both
+    // `high_priority_cpu_utilization_percent` and
+    // `total_cpu_utilization_percent` are specified, the autoscaler provisions
+    // the larger of the two required compute capacities to satisfy both
+    // targets.
+    int32 total_cpu_utilization_percent = 4
+        [(google.api.field_behavior) = OPTIONAL];
 
     // Required. The target storage utilization percentage that the autoscaler
     // should be trying to achieve for the instance. This number is on a scale
@@ -965,6 +1007,60 @@ message AutoscalingConfig {
       // high_priority_cpu_utilization_percent in the top-level autoscaling
       // configuration for the selected replicas.
       int32 autoscaling_target_high_priority_cpu_utilization_percent = 2
+          [(google.api.field_behavior) = OPTIONAL];
+
+      // Optional. If specified, overrides the
+      // autoscaling target `total_cpu_utilization_percent`
+      // in the top-level autoscaling configuration for the selected replicas.
+      int32 autoscaling_target_total_cpu_utilization_percent = 4
+          [(google.api.field_behavior) = OPTIONAL];
+
+      // Optional. If true, disables high priority CPU autoscaling for the
+      // selected replicas and ignores
+      // [high_priority_cpu_utilization_percent][google.spanner.admin.instance.v1.AutoscalingConfig.AutoscalingTargets.high_priority_cpu_utilization_percent]
+      // in the top-level autoscaling configuration.
+      //
+      // When setting this field to true, setting
+      // [autoscaling_target_high_priority_cpu_utilization_percent][google.spanner.admin.instance.v1.AutoscalingConfig.AsymmetricAutoscalingOption.AutoscalingConfigOverrides.autoscaling_target_high_priority_cpu_utilization_percent]
+      // field to a non-zero value for the same replica is not supported.
+      //
+      // If false, the
+      // [autoscaling_target_high_priority_cpu_utilization_percent][google.spanner.admin.instance.v1.AutoscalingConfig.AsymmetricAutoscalingOption.AutoscalingConfigOverrides.autoscaling_target_high_priority_cpu_utilization_percent]
+      // field in the replica will be used if set to a non-zero value.
+      // Otherwise, the
+      // [high_priority_cpu_utilization_percent][google.spanner.admin.instance.v1.AutoscalingConfig.AutoscalingTargets.high_priority_cpu_utilization_percent]
+      // field in the top-level autoscaling configuration will be used.
+      //
+      // Setting both
+      // [disable_high_priority_cpu_autoscaling][google.spanner.admin.instance.v1.AutoscalingConfig.AsymmetricAutoscalingOption.AutoscalingConfigOverrides.disable_high_priority_cpu_autoscaling]
+      // and
+      // [disable_total_cpu_autoscaling][google.spanner.admin.instance.v1.AutoscalingConfig.AsymmetricAutoscalingOption.AutoscalingConfigOverrides.disable_total_cpu_autoscaling]
+      // to true for the same replica is not supported.
+      bool disable_high_priority_cpu_autoscaling = 5
+          [(google.api.field_behavior) = OPTIONAL];
+
+      // Optional. If true, disables total CPU autoscaling for the selected
+      // replicas and ignores
+      // [total_cpu_utilization_percent][google.spanner.admin.instance.v1.AutoscalingConfig.AutoscalingTargets.total_cpu_utilization_percent]
+      // in the top-level autoscaling configuration.
+      //
+      // When setting this field to true, setting
+      // [autoscaling_target_total_cpu_utilization_percent][google.spanner.admin.instance.v1.AutoscalingConfig.AsymmetricAutoscalingOption.AutoscalingConfigOverrides.autoscaling_target_total_cpu_utilization_percent]
+      // field to a non-zero value for the same replica is not supported.
+      //
+      // If false, the
+      // [autoscaling_target_total_cpu_utilization_percent][google.spanner.admin.instance.v1.AutoscalingConfig.AsymmetricAutoscalingOption.AutoscalingConfigOverrides.autoscaling_target_total_cpu_utilization_percent]
+      // field in the replica will be used if set to a non-zero value.
+      // Otherwise, the
+      // [total_cpu_utilization_percent][google.spanner.admin.instance.v1.AutoscalingConfig.AutoscalingTargets.total_cpu_utilization_percent]
+      // field in the top-level autoscaling configuration will be used.
+      //
+      // Setting both
+      // [disable_high_priority_cpu_autoscaling][google.spanner.admin.instance.v1.AutoscalingConfig.AsymmetricAutoscalingOption.AutoscalingConfigOverrides.disable_high_priority_cpu_autoscaling]
+      // and
+      // [disable_total_cpu_autoscaling][google.spanner.admin.instance.v1.AutoscalingConfig.AsymmetricAutoscalingOption.AutoscalingConfigOverrides.disable_total_cpu_autoscaling]
+      // to true for the same replica is not supported.
+      bool disable_total_cpu_autoscaling = 6
           [(google.api.field_behavior) = OPTIONAL];
     }
 
@@ -1754,6 +1850,13 @@ message InstancePartition {
     // yet in the `READY` state.
     int32 processing_units = 6;
   }
+
+  // Optional. The autoscaling configuration. Autoscaling is enabled if this
+  // field is set. When autoscaling is enabled, fields in compute_capacity are
+  // treated as OUTPUT_ONLY fields and reflect the current compute capacity
+  // allocated to the instance partition.
+  AutoscalingConfig autoscaling_config = 13
+      [(google.api.field_behavior) = OPTIONAL];
 
   // Output only. The current instance partition state.
   State state = 7 [(google.api.field_behavior) = OUTPUT_ONLY];

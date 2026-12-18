@@ -1,4 +1,4 @@
-// Copyright 2025 Google LLC
+// Copyright 2026 Google LLC
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -19,7 +19,10 @@ package google.cloud.bigquery.v2;
 import "google/api/field_behavior.proto";
 import "google/api/resource.proto";
 import "google/cloud/bigquery/v2/dataset_reference.proto";
+import "google/cloud/bigquery/v2/gen_ai_stats.proto";
+import "google/cloud/bigquery/v2/job_reference.proto";
 import "google/cloud/bigquery/v2/model.proto";
+import "google/cloud/bigquery/v2/property_graph_reference.proto";
 import "google/cloud/bigquery/v2/query_parameter.proto";
 import "google/cloud/bigquery/v2/routine_reference.proto";
 import "google/cloud/bigquery/v2/row_access_policy_reference.proto";
@@ -450,6 +453,9 @@ message IndexPruningStats {
   // The base table reference.
   optional TableReference base_table = 1;
 
+  // The index id.
+  optional string index_id = 4;
+
   // The number of parallel inputs before index pruning.
   optional int64 pre_index_pruning_parallel_input_count = 2;
 
@@ -513,7 +519,10 @@ message StoredColumnsUsage {
 // Statistics for a search query.
 // Populated as part of JobStatistics2.
 message SearchStatistics {
-  // Indicates the type of search index usage in the entire search query.
+  // Indicates the type of search index usage in the entire search query. In
+  // this context, "usage" means that an index lookup is attempted to prune
+  // base table data, with effectiveness depending on the selectivity of the
+  // search term.
   enum IndexUsageMode {
     // Index usage mode not specified.
     INDEX_USAGE_MODE_UNSPECIFIED = 0;
@@ -630,20 +639,50 @@ message IncrementalResultStats {
     // Disabled reason not specified.
     DISABLED_REASON_UNSPECIFIED = 0;
 
-    // Some other reason.
+    // Incremental results are/were disabled for reasons not covered by the
+    // other enum values, e.g. runtime issues.
     OTHER = 1;
+
+    // Query includes an operation that is not supported.
+    UNSUPPORTED_OPERATOR = 2;
   }
 
-  // Reason why incremental query results are/were not written by the query.
-  DisabledReason disabled_reason = 1;
+  // Output only. Reason why incremental query results are/were not written by
+  // the query.
+  DisabledReason disabled_reason = 1
+      [(google.api.field_behavior) = OUTPUT_ONLY];
 
-  // The time at which the result table's contents were completely replaced.
-  // May be absent if no results have been written or the query has completed.
-  google.protobuf.Timestamp result_set_last_replace_time = 2;
+  // Output only. Additional human-readable clarification, if available, for
+  // DisabledReason.
+  string disabled_reason_details = 4
+      [(google.api.field_behavior) = OUTPUT_ONLY];
 
-  // The time at which the result table's contents were modified.
+  // Output only. The time at which the result table's contents were completely
+  // replaced. May be absent if no results have been written or the query has
+  // completed.
+  google.protobuf.Timestamp result_set_last_replace_time = 2
+      [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // Output only. The time at which the result table's contents were modified.
   // May be absent if no results have been written or the query has completed.
-  google.protobuf.Timestamp result_set_last_modify_time = 3;
+  google.protobuf.Timestamp result_set_last_modify_time = 3
+      [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // Output only. The time at which the first incremental result was written. If
+  // the query needed to restart internally, this only describes the final
+  // attempt.
+  google.protobuf.Timestamp first_incremental_row_time = 5
+      [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // Output only. The time at which the last incremental result was written.
+  // Does not include the final result written after query completion.
+  google.protobuf.Timestamp last_incremental_row_time = 6
+      [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // Output only. Number of rows that were in the latest result set before query
+  // completion.
+  optional int64 incremental_row_count = 7
+      [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 // Statistics for a query job.
@@ -716,6 +755,11 @@ message JobStatistics2 {
 
   // Output only. Referenced routines for the job.
   repeated RoutineReference referenced_routines = 24
+      [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // Output only. Referenced property graphs for the job. Queries that reference
+  // more than 50 property graphs will not have a complete list.
+  repeated PropertyGraphReference referenced_property_graphs = 49
       [(google.api.field_behavior) = OUTPUT_ONLY];
 
   // Output only. The schema of the results. Present only for successful dry
@@ -949,8 +993,11 @@ message JobStatistics2 {
   SparkStatistics spark_statistics = 40
       [(google.api.field_behavior) = OUTPUT_ONLY];
 
-  // Output only. Total bytes transferred for cross-cloud queries such as Cross
-  // Cloud Transfer and CREATE TABLE AS SELECT (CTAS).
+  // Output only. Total bytes transferred for BigQuery Omni queries from the
+  // remote cloud back to Google Cloud. This tracks data movement over
+  // Google-managed connections (like query results). It doesn't include input
+  // data read from the external data lake (for example, S3) because that data
+  // stays within the remote cloud.
   google.protobuf.Int64Value transferred_bytes = 41
       [(google.api.field_behavior) = OUTPUT_ONLY];
 
@@ -967,6 +1014,42 @@ message JobStatistics2 {
   // for the query. This feature is not yet available.
   IncrementalResultStats incremental_result_stats = 53
       [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // Output only. Statistics related to GenAI usage in the query.
+  GenAiStats gen_ai_stats = 54 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // Output only. Storage and caching statistics per cloud provider for queries
+  // over object storage.
+  repeated ObjectStorageStats object_storage_stats = 58
+      [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Storage and caching statistics for object storage.
+message ObjectStorageStats {
+  // The cloud provider hosting the object storage.
+  enum CloudProvider {
+    // Unspecified cloud provider.
+    CLOUD_PROVIDER_UNSPECIFIED = 0;
+
+    // Google Cloud Platform.
+    GCP = 1;
+
+    // Amazon Web Services.
+    AWS = 2;
+
+    // Microsoft Azure.
+    AZURE = 3;
+  }
+
+  // The cloud provider for this block of statistics.
+  optional CloudProvider cloud_provider = 1;
+
+  // Total bytes read directly from the cloud provider's storage.
+  optional int64 object_storage_bytes_read = 2;
+
+  // Total bytes read from the GCP Lakehouse-internal cache, avoiding an
+  // object storage read.
+  optional int64 cache_bytes_read = 3;
 }
 
 // Statistics for a load job.
@@ -1030,6 +1113,11 @@ message CopyJobStatistics {
 
   // Output only. Number of logical bytes copied to the destination table.
   google.protobuf.Int64Value copied_logical_bytes = 2
+      [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // Output only. Destination region for a cross-region copy job. Not set for
+  // in-region copy jobs.
+  string remote_destination_region = 3
       [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
@@ -1248,10 +1336,47 @@ message JobStatistics {
   // the leaf or lowest level reservation group.
   repeated string reservation_group_path = 26
       [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // Output only. Regions where the global query accesses data.
+  repeated string global_query_remote_regions = 27
+      [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // Output only. The global query that created this job.
+  JobReference parent_global_query_job = 28
+      [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 // Detailed statistics for DML statements
 message DmlStats {
+  // Enum to specify the DML mode used.
+  enum DmlMode {
+    // Default value. This value is unused.
+    DML_MODE_UNSPECIFIED = 0;
+
+    // Coarse-grained DML was used.
+    COARSE_GRAINED_DML = 1;
+
+    // Fine-grained DML was used.
+    FINE_GRAINED_DML = 2;
+  }
+
+  // Reason for disabling fine-grained DML. Additional values may be added in
+  // the future.
+  enum FineGrainedDmlUnusedReason {
+    // Default value. This value is unused.
+    FINE_GRAINED_DML_UNUSED_REASON_UNSPECIFIED = 0;
+
+    // Max partition size threshold exceeded. [Fine-grained DML Limitations]
+    // (https://docs.cloud.google.com/bigquery/docs/data-manipulation-language#fine-grained-dml-limitations)
+    MAX_PARTITION_SIZE_EXCEEDED = 1;
+
+    // The table is not enrolled for fine-grained DML.
+    TABLE_NOT_ENROLLED = 2;
+
+    // The DML statement is part of a multi-statement transaction.
+    DML_IN_MULTI_STATEMENT_TRANSACTION = 3;
+  }
+
   // Output only. Number of inserted Rows. Populated by DML INSERT and MERGE
   // statements
   google.protobuf.Int64Value inserted_row_count = 1
@@ -1265,6 +1390,13 @@ message DmlStats {
   // Output only. Number of updated Rows. Populated by DML UPDATE and MERGE
   // statements.
   google.protobuf.Int64Value updated_row_count = 3
+      [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // Output only. DML mode used.
+  DmlMode dml_mode = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // Output only. Reason for disabling fine-grained DML if applicable.
+  FineGrainedDmlUnusedReason fine_grained_dml_unused_reason = 5
       [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
@@ -1285,6 +1417,11 @@ message PerformanceInsights {
   // Output only. Query stage performance insights compared to previous runs,
   // for diagnosing performance regression.
   repeated StagePerformanceChangeInsight stage_performance_change_insights = 3
+      [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // Output only. Performance insights for table-level attributes that changed
+  // compared to previous runs.
+  repeated TableChangeInsight table_change_insights = 4
       [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
@@ -1353,10 +1490,52 @@ message PartitionSkew {
   message SkewSource {
     // Output only. Stage id of the skew source stage.
     int64 stage_id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+    // Output only. Median partition output size (in bytes) for this stage.
+    int64 output_bytes_median = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+    // Output only. 95-th percentile of partition output size (in bytes) for
+    // this stage.
+    int64 output_bytes_p95 = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+    // Output only. Max partition output size (in bytes) for this stage.
+    int64 output_bytes_max = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
   }
 
   // Output only. Source stages which produce skewed data.
   repeated SkewSource skew_sources = 1
+      [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Table-level performance insights compared to previous runs. These insights
+// don't apply to specific query stages, rather they apply to the whole table.
+message TableChangeInsight {
+  // Output only. The table that was queried.
+  TableReference table_reference = 1
+      [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // Output only. If present, indicates that the table's metadata column index
+  // staleness has increased significantly compared to previous jobs with the
+  // same query hash.
+  optional MetadataCacheStalenessInsight metadata_cache_staleness_insight = 2
+      [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // Output only. True if the table's column metadata index was not used in the
+  // current job, but was used in a previous job with the same query hash.
+  optional bool metadata_cache_not_used_but_used_previously = 3
+      [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Column Metadata Index staleness detailed infnormation.
+message MetadataCacheStalenessInsight {
+  // Output only. Average column metadata index staleness of previous runs with
+  // the same query hash.
+  google.protobuf.Duration avg_previous_staleness_ms = 1
+      [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // Output only. The percent increase in staleness between the current job and
+  // the average staleness of previous jobs with the same query hash.
+  double staleness_percentage_increase = 2
       [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 

@@ -1,4 +1,4 @@
-// Copyright 2025 Google LLC
+// Copyright 2026 Google LLC
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -39,6 +39,9 @@ enum SubscriptionPeriod {
 
   // Indicates that the subscription period is year.
   YEAR = 2;
+
+  // Indicates that the subscription period is week.
+  WEEK = 3;
 }
 
 // Target [age group](https://support.google.com/merchants/answer/6324463) of
@@ -368,8 +371,1257 @@ enum DigitalSourceType {
   DEFAULT = 2;
 }
 
+// Possible carrier where transit time is coming from.
+enum CarrierTransitTimeOption {
+  // Carrier transit time option is unspecified.
+  CARRIER_TRANSIT_TIME_OPTION_UNSPECIFIED = 0;
+
+  // DHL Paket shipping service.
+  DHL_PAKET = 1;
+
+  // DHL Packchen shipping service.
+  DHL_PACKCHEN = 2;
+
+  // DHL Express Easy shipping service.
+  DHL_EXPRESSEASY = 3;
+
+  // DPD Express shipping service.
+  DPD_EXPRESS = 4;
+
+  // DPD Classic Parcel shipping service.
+  DPD_CLASSIC_PARCEL = 5;
+
+  // Hermes Haustur shipping service.
+  HERMES_HAUSTUR = 6;
+
+  // Hermes Paketshop shipping service.
+  HERMES_PAKETSHOP = 7;
+
+  // GLS Business shipping service.
+  GLS_BUSINESS = 8;
+
+  // GLS Express shipping service.
+  GLS_EXPRESS = 9;
+
+  // GLS Private shipping service.
+  GLS_PRIVATE = 10;
+
+  // Colissimo Domicile shipping service.
+  COLISSIMO_DOMICILE = 11;
+
+  // DHL Express 12 AM shipping service.
+  DHL_EXPRESS_12AM = 12;
+
+  // DHL Express 9 AM shipping service.
+  DHL_EXPRESS_9AM = 13;
+
+  // GEODIS Express shipping service.
+  GEODIS_EXPRESS = 14;
+
+  // GEODIS Pack 30 shipping service.
+  GEODIS_PACK_30 = 15;
+
+  // GEODIS Same Day shipping service.
+  GEODIS_SAME_DAY = 16;
+
+  // GEODIS Top 24 shipping service.
+  GEODIS_TOP_24 = 17;
+
+  // TNT Essentiel 24H shipping service.
+  TNT_ESSENTIEL_24H = 18;
+
+  // TNT Essentiel Flexibilite shipping service.
+  TNT_ESSENTIEL_FLEXIBILITE = 19;
+
+  // FedEx Ground shipping service.
+  FEDEX_GROUND = 20;
+
+  // FedEx Home Delivery shipping service.
+  FEDEX_HOME_DELIVERY = 21;
+
+  // FedEx Express Saver shipping service.
+  FEDEX_EXPRESS_SAVER = 22;
+
+  // FedEx First Overnight shipping service.
+  FEDEX_FIRST_OVERNIGHT = 23;
+
+  // FedEx Priority Overnight shipping service.
+  FEDEX_PRIORITY_OVERNIGHT = 24;
+
+  // FedEx Standard Overnight shipping service.
+  FEDEX_STANDARD_OVERNIGHT = 25;
+
+  // FedEx 2Day shipping service.
+  FEDEX_2DAY = 26;
+
+  // UPS 2nd Day Air shipping service.
+  UPS_2ND_DAY_AIR = 27;
+
+  // UPS 2nd Day AM shipping service.
+  UPS_2ND_DAY_AM = 28;
+
+  // UPS 3 Day Select shipping service.
+  UPS_3_DAY_SELECT = 29;
+
+  // UPS Ground shipping service.
+  UPS_GROUND = 30;
+
+  // UPS Next Day Air shipping service.
+  UPS_NEXT_DAY_AIR = 31;
+
+  // UPS Next Day Air Early AM shipping service.
+  UPS_NEXT_DAY_AIR_EARLY_AM = 32;
+
+  // UPS Next Day Air Saver shipping service.
+  UPS_NEXT_DAY_AIR_SAVER = 33;
+
+  // USPS Priority Mail Express shipping service.
+  USPS_PRIORITY_MAIL_EXPRESS = 34;
+
+  // USPS Media Mail shipping service.
+  USPS_MEDIA_MAIL = 35;
+
+  // USPS Ground Advantage Retail shipping service.
+  USPS_GROUND_ADVANTAGE_RETAIL = 36;
+
+  // USPS Priority Mail shipping service.
+  USPS_PRIORITY_MAIL = 37;
+
+  // USPS Ground Advantage Commercial shipping service.
+  USPS_GROUND_ADVANTAGE_COMMERCIAL = 38;
+
+  // USPS First Class Mail shipping service.
+  USPS_FIRST_CLASS_MAIL = 39;
+}
+
 // Product attributes.
 message ProductAttributes {
+  // The business days during which orders are on their path to fulfillment.
+  // If not provided, Monday to Friday business days will be assumed.
+  message ShippingBusinessDaysConfig {
+    // The [CLDR territory
+    // code](http://www.unicode.org/repos/cldr/tags/latest/common/main/en.xml)
+    // of the country to which an item will ship.
+    optional string country = 1;
+
+    // Effective days of the week considered for the delivery time calculation.
+    // May not be empty. The more business days included the faster the
+    // delivery. Can be set through individual days (e.g. `MTWRF`), or day
+    // ranges (e.g. `Mon-Fri`). For more information about accepted formats,
+    // see [Shipping handling business
+    // days](https://support.google.com/merchants/answer/16072859).
+    optional string business_days = 2;
+  }
+
+  // Carrier-based shipping configuration. Allows for setting shipping speed or
+  // shipping cost based on a carrier's provided info.
+  message CarrierShipping {
+    // The [CLDR territory
+    // code](http://www.unicode.org/repos/cldr/tags/latest/common/main/en.xml)
+    // of the country to which an item will ship.
+    optional string country = 1;
+
+    // The geographic region to which a shipping rate applies.
+    // See [region](https://support.google.com/merchants/answer/6324484) for
+    // more information.
+    optional string region = 2;
+
+    // The postal code range that the shipping rate applies to, represented by
+    // a postal code (eg. `94043`), a postal code prefix followed by a *
+    // wildcard (eg. `94*`), a range between two postal codes (eg.
+    // `94043-98033`) or two postal code prefixes of equal length (eg.
+    // `94*-98*`).
+    optional string postal_code = 3;
+
+    // The source location postal code from which this offer ships. Represented
+    // only by a full-length postal code.
+    optional string origin_postal_code = 4;
+
+    // Fixed shipping price, represented as a number with currency. Cannot be
+    // set together with
+    // [carrierPrice][google.shopping.merchant.products.v1.ProductAttributes.CarrierShipping.carrier_price]
+    // or its adjustments
+    // ([carrierPriceFlatAdjustment][google.shopping.merchant.products.v1.ProductAttributes.CarrierShipping.carrier_price_flat_adjustment],
+    // [carrierPricePercentageAdjustment][google.shopping.merchant.products.v1.ProductAttributes.CarrierShipping.carrier_price_percentage_adjustment]).
+    optional google.shopping.type.Price flat_price = 5;
+
+    // Selected carrier to calculate the shipping price from. Select a carrier
+    // from the [available carriers
+    // list](https://support.google.com/merchants/answer/15449142#Supported),
+    // for example `AUSTRALIA_POST_REGULAR`. Price will be calculated by this
+    // selected carrier, the location expressed in
+    // [originPostalCode][google.shopping.merchant.products.v1.ProductAttributes.CarrierShipping.origin_postal_code],
+    // along with the user location to determine the accurate shipping price.
+    // Carrier is represented by a carrier service name or a carrier service ID.
+    // Cannot be set together with
+    // [flatPrice][google.shopping.merchant.products.v1.ProductAttributes.CarrierShipping.flat_price].
+    optional CarrierPriceOption carrier_price = 6;
+
+    // A flat adjustment on the carrier price. Can be either positive or
+    // negative. Cannot be zero. Requires `carrier_price` to be present. Cannot
+    // be set together with
+    // [flatPrice][google.shopping.merchant.products.v1.ProductAttributes.CarrierShipping.flat_price]
+    // and
+    // [carrierPricePercentageAdjustment][google.shopping.merchant.products.v1.ProductAttributes.CarrierShipping.carrier_price_percentage_adjustment].
+    optional google.shopping.type.Price carrier_price_flat_adjustment = 7;
+
+    // A percentual adjustment on the carrier price. Can be either positive or
+    // negative. Cannot be zero. Requires `carrier_price` to be present. Cannot
+    // be set together with
+    // [flatPrice][google.shopping.merchant.products.v1.ProductAttributes.CarrierShipping.flat_price]
+    // and
+    // [carrierPriceFlatAdjustment][google.shopping.merchant.products.v1.ProductAttributes.CarrierShipping.carrier_price_flat_adjustment].
+    optional double carrier_price_percentage_adjustment = 8;
+
+    // Minimum handling time (inclusive) between when the order is received and
+    // shipped in business days. 0 means that the order is shipped on the same
+    // day as it is received if it happens before the cut-off time.
+    // [minHandlingTime][google.shopping.merchant.products.v1.ProductAttributes.CarrierShipping.min_handling_time]
+    // can only be set if
+    // [maxHandlingTime][google.shopping.merchant.products.v1.ProductAttributes.CarrierShipping.max_handling_time]
+    // is also set.
+    optional int64 min_handling_time = 9;
+
+    // Maximum handling time (inclusive) between when the order is received and
+    // shipped in business days. 0 means that the order is shipped on the same
+    // day as it is received if it happens before the cut-off time. Both
+    // [maxHandlingTime][google.shopping.merchant.products.v1.ProductAttributes.CarrierShipping.max_handling_time]
+    // and
+    // [fixedMaxTransitTime][google.shopping.merchant.products.v1.ProductAttributes.CarrierShipping.fixed_max_transit_time]
+    // or
+    // [carrierTransitTime][google.shopping.merchant.products.v1.ProductAttributes.CarrierShipping.carrier_transit_time]
+    // are required if providing shipping speeds.
+    optional int64 max_handling_time = 10;
+
+    // Minimum transit time (inclusive) between when the order has shipped and
+    // when it is delivered in business days. 0 means that the order is
+    // delivered on the same day as it ships.
+    // [fixedMinTransitTime][google.shopping.merchant.products.v1.ProductAttributes.CarrierShipping.fixed_min_transit_time]
+    // can only be set if
+    // [fixedMaxTransitTime][google.shopping.merchant.products.v1.ProductAttributes.CarrierShipping.fixed_max_transit_time]
+    // is set. Cannot be set if
+    // [carrierTransitTime][google.shopping.merchant.products.v1.ProductAttributes.CarrierShipping.carrier_transit_time]
+    // is present.
+    optional int64 fixed_min_transit_time = 11;
+
+    // Maximum transit time (inclusive) between when the order has shipped and
+    // when it is delivered in business days. 0 means that the order is
+    // delivered on the same day as it ships. Needs to be provided together with
+    // [maxHandlingTime][google.shopping.merchant.products.v1.ProductAttributes.CarrierShipping.max_handling_time].
+    // Cannot be set if
+    // [carrierTransitTime][google.shopping.merchant.products.v1.ProductAttributes.CarrierShipping.carrier_transit_time]
+    // is present.
+    optional int64 fixed_max_transit_time = 12;
+
+    // Selected carrier to calculate the shipping speed from. Select a carrier
+    // from the [available carriers
+    // list](https://support.google.com/merchants/answer/15449142#Supported),
+    // for example `AUSTRALIA_POST_REGULAR`. Speed will be calculated by this
+    // selected carrier, the location expressed in
+    // [originPostalCode][google.shopping.merchant.products.v1.ProductAttributes.CarrierShipping.origin_postal_code],
+    // along with the user location to determine the accurate delivery speed.
+    // Carrier is represented by a carrier service name or a carrier service ID.
+    // Cannot be set together with
+    // [fixedMaxTransitTime][google.shopping.merchant.products.v1.ProductAttributes.CarrierShipping.fixed_max_transit_time]
+    // or
+    // [fixedMinTransitTime][google.shopping.merchant.products.v1.ProductAttributes.CarrierShipping.fixed_min_transit_time].
+    optional CarrierTransitTimeOption carrier_transit_time = 13;
+  }
+
+  // The mileage of the vehicle.
+  message Mileage {
+    // The unit of the mileage.
+    enum Unit {
+      // Unspecified unit.
+      UNIT_UNSPECIFIED = 0;
+
+      // Miles.
+      MILES = 1;
+
+      // Kilometers.
+      KM = 2;
+    }
+
+    // The distance value.
+    optional int64 value = 1;
+
+    // The unit of the mileage.
+    Unit unit = 2;
+  }
+
+  // The fuel consumption of the vehicle.
+  message FuelConsumption {
+    // The unit of the fuel consumption.
+    enum Unit {
+      // Unspecified unit.
+      UNIT_UNSPECIFIED = 0;
+
+      // Liter per 100 kilometers.
+      LPER100KM = 1;
+
+      // Kilograms per 100 kilometers.
+      KGPER100KM = 2;
+    }
+
+    // The fuel consumption value.
+    optional double value = 1;
+
+    // The unit of the fuel consumption.
+    Unit unit = 2;
+  }
+
+  // The energy consumption of the vehicle.
+  message EnergyConsumption {
+    // The unit of the energy consumption.
+    enum Unit {
+      // Unspecified unit.
+      UNIT_UNSPECIFIED = 0;
+
+      // Kilowatt hours per 100 kilometers.
+      KWHPER100KM = 1;
+    }
+
+    // The energy consumption value.
+    optional double value = 1;
+
+    // The unit of the energy consumption.
+    Unit unit = 2;
+  }
+
+  // The co2 emission of the vehicle.
+  message Co2Emissions {
+    // The unit of the co2 emission.
+    enum Unit {
+      // Unspecified unit.
+      UNIT_UNSPECIFIED = 0;
+
+      // Grams per kilometer.
+      GPERKM = 1;
+    }
+
+    // The co2 emission value.
+    optional int64 value = 1;
+
+    // The unit of the co2 emission.
+    Unit unit = 2;
+  }
+
+  // The warranty of the vehicle.
+  message Warranty {
+    // The warranty duration unit of the product.
+    enum WarrantyDurationUnit {
+      // Indicates that the warranty duration unit is unspecified.
+      WARRANTY_DURATION_UNIT_UNSPECIFIED = 0;
+
+      // Indicates that the warranty duration unit is month.
+      MONTH = 1;
+
+      // Indicates that the warranty duration unit is year.
+      YEAR = 2;
+    }
+
+    // The warranty duration in units. Default is in months, can be overridden
+    // by the `duration_unit` field.
+    int64 duration = 1;
+
+    // The warranty mileage (only applies to vehicles).
+    Mileage mileage = 2;
+
+    // The unit for the warranty duration. Assumed to be `MONTH` if
+    // equal to `WARRANTY_DURATION_UNIT_UNSPECIFIED`.
+    WarrantyDurationUnit duration_unit = 3;
+  }
+
+  // The product fee attribute containing type and amount.
+  message ProductFee {
+    // The type of product fee.
+    enum FeeType {
+      // Unspecified fee type.
+      FEE_TYPE_UNSPECIFIED = 0;
+
+      // Admin fee.
+      ADMIN_FEE = 1;
+
+      // Application fee.
+      APPLICATION_FEE = 2;
+
+      // Security deposit.
+      SECURITY_DEPOSIT = 3;
+    }
+
+    // The type of product fee.
+    FeeType type = 1;
+
+    // The amount of product fee.
+    google.shopping.type.Price amount = 2;
+  }
+
+  // The display address of the property.
+  message DisplayAddress {
+    // The street number.
+    string street_number = 1;
+
+    // The street name.
+    string street_name = 2;
+
+    // The city such as Seattle, New York, etc.
+    string city = 3;
+
+    // The region(state), such as WA, OH, etc.
+    string region = 4;
+
+    // The postal code, such as 94043.
+    string postal_code = 5;
+  }
+
+  // The unit area of the property.
+  message UnitArea {
+    // The unit of area.
+    enum Unit {
+      // Unspecified unit.
+      UNIT_UNSPECIFIED = 0;
+
+      // Square meters.
+      SQM = 1;
+
+      // Square feet.
+      SQFT = 2;
+    }
+
+    // The area value.
+    optional double value = 1;
+
+    // The unit of area.
+    Unit unit = 2;
+  }
+
+  // The pet policy of the property.
+  message PetPolicy {
+    // The pet types.
+    enum PetType {
+      // Unspecified pet type.
+      PET_TYPE_UNSPECIFIED = 0;
+
+      // Cats.
+      CATS = 1;
+
+      // Large dogs.
+      LARGE_DOGS = 2;
+
+      // Small dogs.
+      SMALL_DOGS = 3;
+    }
+
+    // Whether pets are allowed.
+    bool pets_allowed = 1;
+
+    // The pet types allowed.
+    repeated PetType pet_types = 2;
+  }
+
+  // The lease term of the property.
+  message LeaseTerm {
+    // The type of lease term.
+    enum LeaseTermType {
+      // Unspecified lease term type.
+      LEASE_TERM_TYPE_UNSPECIFIED = 0;
+
+      // Fixed term.
+      FIXED_TERM = 1;
+    }
+
+    // The unit of duration.
+    enum DurationUnit {
+      // Unspecified duration unit.
+      DURATION_UNIT_UNSPECIFIED = 0;
+
+      // Month.
+      MONTHS = 1;
+
+      // Week.
+      WEEKS = 2;
+    }
+
+    // The type of lease term.
+    LeaseTermType type = 1;
+
+    // The duration value of the lease term.
+    optional int64 duration_value = 2;
+
+    // The duration unit of the lease term.
+    DurationUnit duration_unit = 3;
+  }
+
+  // The returns of the product.
+  message Returns {
+    // Type of return window for the return policy.
+    enum ReturnWindowType {
+      // The return window type is unspecified.
+      RETURN_WINDOW_TYPE_UNSPECIFIED = 0;
+
+      // Window with a fixed number of days. If this is set, the `window_days`
+      // field must be set.
+      FINITE_RETURN_WINDOW = 1;
+
+      // No returns accepted.
+      NO_RETURNS = 2;
+
+      // Lifetime returns accepted.
+      LIFETIME = 3;
+    }
+
+    // The physical method by which the item can be returned.
+    enum ReturnMethod {
+      // The return method is unspecified.
+      RETURN_METHOD_UNSPECIFIED = 0;
+
+      // Customer returns the item by mail.
+      BY_MAIL = 1;
+
+      // Customer returns the item in a store.
+      IN_STORE = 2;
+
+      // Customer drops off the item at a kiosk.
+      AT_A_KIOSK = 3;
+
+      // Customer drops off the item at a 3rd party partner location.
+      DROP_OFF_LOCATION = 4;
+    }
+
+    // The acceptable item condition for a return.
+    enum ItemCondition {
+      // The item condition is unspecified.
+      ITEM_CONDITION_UNSPECIFIED = 0;
+
+      // New condition.
+      NEW = 1;
+
+      // Like new condition.
+      LIKE_NEW = 2;
+
+      // Used condition.
+      USED = 3;
+
+      // Only defective items are accepted.
+      DEFECTIVE_ONLY = 4;
+    }
+
+    // The financial outcome of a return.
+    enum ReturnOutcome {
+      // The return outcome is unspecified.
+      RETURN_OUTCOME_UNSPECIFIED = 0;
+
+      // Customer receives a refund.
+      REFUND = 1;
+
+      // Customer receives an exchange.
+      EXCHANGE = 2;
+
+      // Customer receives store credit.
+      STORE_CREDIT = 3;
+    }
+
+    // The type of the return shipping fee.
+    enum ReturnShippingFeeType {
+      // The return shipping fee type is unspecified.
+      RETURN_SHIPPING_FEE_TYPE_UNSPECIFIED = 0;
+
+      // The customer is responsible for shipping costs.
+      CUSTOMER_RESPONSIBILITY = 1;
+
+      // The shipping cost is deducted from the refund.
+      DEDUCTED_FROM_REFUND = 2;
+    }
+
+    // The restocking fee charged to the customer.
+    oneof restocking_fee_oneof {
+      // A flat restocking fee penalty.
+      google.shopping.type.Price restocking_fee = 9;
+
+      // A percentage restocking fee penalty.
+      double restocking_percentage_fee = 10;
+    }
+
+    // The [CLDR territory
+    // code](http://www.unicode.org/repos/cldr/tags/latest/common/main/en.xml)
+    // of the countries to which an item can be returned.
+    repeated string countries = 1;
+
+    // The duration of the return window in days.
+    optional int64 window_days = 2;
+
+    // Special return window behavior.
+    optional ReturnWindowType window_type = 3;
+
+    // The condition the item must be in to be accepted.
+    repeated ItemCondition item_conditions = 4;
+
+    // The physical methods by which the item can be returned.
+    repeated ReturnMethod methods = 5;
+
+    // The financial outcomes available for a return.
+    repeated ReturnOutcome outcomes = 6;
+
+    // The fixed cost out-of-pocket for a customer to return an item.
+    optional google.shopping.type.Price shipping_fee = 7;
+
+    // The type of return shipping fee.
+    optional ReturnShippingFeeType shipping_fee_type = 8;
+
+    // The URL of the return policy.
+    optional string policy_url = 11;
+  }
+
+  // The question and answer for the product.
+  message QuestionAndAnswer {
+    // Required. The question text.
+    string question = 1 [(google.api.field_behavior) = REQUIRED];
+
+    // Required. The answer text.
+    string answer = 2 [(google.api.field_behavior) = REQUIRED];
+  }
+
+  // Additional product variants for the product.
+  message VariantOption {
+    // Required. The name of the variant. For example, "Color", "Memory",
+    // "Size", "Length"
+    string name = 1 [(google.api.field_behavior) = REQUIRED];
+
+    // Required. The value of the variant. For example, "Red", "128GB", "XL",
+    // "100cm"
+    string value = 2 [(google.api.field_behavior) = REQUIRED];
+  }
+
+  // Specifies how other products are related to this product.
+  message RelatedProduct {
+    // The various types of the relationships between this product and the
+    // related product.
+    enum RelationshipType {
+      // The relationship type is unspecified.
+      RELATIONSHIP_TYPE_UNSPECIFIED = 0;
+
+      // Part of a set of products that are often purchased together.
+      PART_OF_SET = 1;
+
+      // Part that is necessary for the product to function, for example a
+      // battery for a battery-operated lamp.
+      REQUIRED_PART = 2;
+
+      // A product that this product is often purchased together with, for
+      // example a phone case with a phone.
+      OFTEN_BOUGHT_WITH = 3;
+
+      // Product that this product can be substituted for. For example a printer
+      // comparable in function to another printer.
+      SUBSTITUTE = 4;
+
+      // An identical product sold under a different brand, for example a
+      // cheaper house brand.
+      DIFFERENT_BRAND = 5;
+
+      // An accessory to this product, for example a side table that matches the
+      // style of a couch.
+      ACCESSORY = 6;
+    }
+
+    // The type of the identifier of the related product.
+    enum IdType {
+      // The identifier type is unspecified.
+      ID_TYPE_UNSPECIFIED = 0;
+
+      // The identifier is a GTIN.
+      GTIN = 1;
+
+      // The identifier is a product ID in the feed.
+      ID = 2;
+    }
+
+    // Required. The type of the relationship between this product and the
+    // related product.
+    RelationshipType relationship_type = 1
+        [(google.api.field_behavior) = REQUIRED];
+
+    // Required. The type of the identifier of the related product.
+    // For example, [GTIN](https://support.google.com/merchants/answer/6219078)
+    // or [product ID](https://support.google.com/merchants/answer/6324405).
+    IdType id_type = 2 [(google.api.field_behavior) = REQUIRED];
+
+    // Required. The identifier of the related product.
+    string id = 3 [(google.api.field_behavior) = REQUIRED];
+  }
+
+  // Possible carrier where price is coming from.
+  enum CarrierPriceOption {
+    // Carrier price option is unspecified.
+    CARRIER_PRICE_OPTION_UNSPECIFIED = 0;
+
+    // Australia Post Regular shipping service.
+    AUSTRALIA_POST_REGULAR = 1;
+
+    // Australia Post Express shipping service.
+    AUSTRALIA_POST_EXPRESS = 2;
+
+    // Australia Post Regular Small shipping service.
+    AUSTRALIA_POST_REGULAR_S = 3;
+
+    // Australia Post Regular Medium shipping service.
+    AUSTRALIA_POST_REGULAR_M = 4;
+
+    // Australia Post Regular Large shipping service.
+    AUSTRALIA_POST_REGULAR_L = 5;
+
+    // Australia Post Regular XL shipping service.
+    AUSTRALIA_POST_REGULAR_XL = 6;
+
+    // Australia Post Express Small shipping service.
+    AUSTRALIA_POST_EXPRESS_S = 7;
+
+    // Australia Post Express Medium shipping service.
+    AUSTRALIA_POST_EXPRESS_M = 8;
+
+    // Australia Post Express Large shipping service.
+    AUSTRALIA_POST_EXPRESS_L = 9;
+
+    // Australia Post Express XL shipping service.
+    AUSTRALIA_POST_EXPRESS_XL = 10;
+
+    // TNT Road Express shipping service.
+    TNT_ROAD_EXPRESS = 11;
+
+    // TNT Overnight Express shipping service.
+    TNT_OVERNIGHT_EXPRESS = 12;
+
+    // Toll Road Delivery shipping service.
+    TOLL_ROAD_DELIVERY = 13;
+
+    // Toll Overnight Priority shipping service.
+    TOLL_OVERNIGHT_PRIORITY = 14;
+
+    // DHL Paket shipping service.
+    DHL_PAKET = 15;
+
+    // DHL Packchen shipping service.
+    DHL_PACKCHEN = 16;
+
+    // DPD Express 12 shipping service.
+    DPD_EXPRESS_12 = 17;
+
+    // DPD Express shipping service.
+    DPD_EXPRESS = 18;
+
+    // DPD Classic Parcel shipping service.
+    DPD_CLASSIC_PARCEL = 19;
+
+    // Hermes Packchen shipping service.
+    HERMES_PACKCHEN = 20;
+
+    // Hermes Paketklasse S shipping service.
+    HERMES_PAKETKLASSE_S = 21;
+
+    // Hermes Paketklasse M shipping service.
+    HERMES_PAKETKLASSE_M = 22;
+
+    // Hermes Paketklasse L shipping service.
+    HERMES_PAKETKLASSE_L = 23;
+
+    // UPS Express shipping service.
+    UPS_EXPRESS = 24;
+
+    // UPS Express Saver shipping service.
+    UPS_EXPRESS_SAVER = 25;
+
+    // UPS Express Standard shipping service.
+    UPS_EXPRESS_STANDARD = 26;
+
+    // DHL Express shipping service.
+    DHL_EXPRESS = 27;
+
+    // DHL Express 12 shipping service.
+    DHL_EXPRESS_12 = 28;
+
+    // DPD Next Day shipping service.
+    DPD_NEXT_DAY = 29;
+
+    // DPD Standard Next Day shipping service.
+    DPD_STANDARD_NEXT_DAY = 30;
+
+    // DPD Standard Two Day shipping service.
+    DPD_STANDARD_TWO_DAY = 31;
+
+    // RMG 1st Class Small shipping service.
+    RMG_1ST_CLASS_SMALL = 32;
+
+    // RMG 1st Class Medium shipping service.
+    RMG_1ST_CLASS_MEDIUM = 33;
+
+    // RMG 2nd Class Small shipping service.
+    RMG_2ND_CLASS_SMALL = 34;
+
+    // RMG 2nd Class Medium shipping service.
+    RMG_2ND_CLASS_MEDIUM = 35;
+
+    // TNT Express shipping service.
+    TNT_EXPRESS = 36;
+
+    // TNT Express 10 shipping service.
+    TNT_EXPRESS_10 = 37;
+
+    // TNT Express 12 shipping service.
+    TNT_EXPRESS_12 = 38;
+
+    // Yodel B2C 48HR shipping service.
+    YODEL_B2C_48HR = 39;
+
+    // Yodel B2C 72HR shipping service.
+    YODEL_B2C_72HR = 40;
+
+    // Yodel B2C Packet shipping service.
+    YODEL_B2C_PACKET = 41;
+
+    // FedEx Ground shipping service.
+    FEDEX_GROUND = 42;
+
+    // FedEx Home Delivery shipping service.
+    FEDEX_HOME_DELIVERY = 43;
+
+    // FedEx Express Saver shipping service.
+    FEDEX_EXPRESS_SAVER = 44;
+
+    // FedEx First Overnight shipping service.
+    FEDEX_FIRST_OVERNIGHT = 45;
+
+    // FedEx Priority Overnight shipping service.
+    FEDEX_PRIORITY_OVERNIGHT = 46;
+
+    // FedEx Standard Overnight shipping service.
+    FEDEX_STANDARD_OVERNIGHT = 47;
+
+    // FedEx 2Day shipping service.
+    FEDEX_2DAY = 48;
+
+    // UPS Standard shipping service.
+    UPS_STANDARD = 49;
+
+    // UPS 2nd Day Air shipping service.
+    UPS_2ND_DAY_AIR = 50;
+
+    // UPS 2nd Day AM shipping service.
+    UPS_2ND_DAY_AM = 51;
+
+    // UPS 3 Day Select shipping service.
+    UPS_3_DAY_SELECT = 52;
+
+    // UPS Ground shipping service.
+    UPS_GROUND = 53;
+
+    // UPS Next Day Air shipping service.
+    UPS_NEXT_DAY_AIR = 54;
+
+    // UPS Next Day Air Early AM shipping service.
+    UPS_NEXT_DAY_AIR_EARLY_AM = 55;
+
+    // UPS Next Day Air Saver shipping service.
+    UPS_NEXT_DAY_AIR_SAVER = 56;
+
+    // USPS Priority Mail Express shipping service.
+    USPS_PRIORITY_MAIL_EXPRESS = 57;
+
+    // USPS Media Mail shipping service.
+    USPS_MEDIA_MAIL = 58;
+
+    // USPS Ground Advantage Retail shipping service.
+    USPS_GROUND_ADVANTAGE_RETAIL = 59;
+
+    // USPS Priority Mail shipping service.
+    USPS_PRIORITY_MAIL = 60;
+
+    // USPS Ground Advantage Commercial shipping service.
+    USPS_GROUND_ADVANTAGE_COMMERCIAL = 61;
+  }
+
+  // The vehicle body style. See the [Body
+  // style](https://support.google.com/google-ads/answer/14157085) for more
+  // information.
+  enum VehicleBodyStyle {
+    // Unspecified vehicle body style.
+    VEHICLE_BODY_STYLE_UNSPECIFIED = 0;
+
+    // ATV Sport.
+    ATV_SPORT = 1;
+
+    // ATV Touring.
+    ATV_TOURING = 2;
+
+    // ATV Utility.
+    ATV_UTILITY = 3;
+
+    // ATV Youth.
+    ATV_YOUTH = 4;
+
+    // City car.
+    CITY_CAR = 5;
+
+    // Class A motorhome.
+    CLASS_A_MOTORHOME = 6;
+
+    // Class B motorhome.
+    CLASS_B_MOTORHOME = 7;
+
+    // Class C motorhome.
+    CLASS_C_MOTORHOME = 8;
+
+    // Compact SUV.
+    COMPACT_SUV = 9;
+
+    // Convertible.
+    CONVERTIBLE = 10;
+
+    // Coupe.
+    COUPE = 11;
+
+    // Crossover.
+    CROSSOVER = 12;
+
+    // Fifth wheel.
+    FIFTH_WHEEL = 13;
+
+    // Full size van.
+    FULL_SIZE_VAN = 14;
+
+    // Hatchback.
+    HATCHBACK = 15;
+
+    // Limousine.
+    LIMOUSINE = 16;
+
+    // Minivan.
+    MINIVAN = 17;
+
+    // Notchback.
+    NOTCHBACK = 18;
+
+    // Pop up camper.
+    POP_UP_CAMPER = 19;
+
+    // Sedan.
+    SEDAN = 20;
+
+    // Side by side.
+    SIDE_BY_SIDE = 21;
+
+    // Station wagon.
+    STATION_WAGON = 22;
+
+    // SUV.
+    SUV = 23;
+
+    // Travel trailer.
+    TRAVEL_TRAILER = 24;
+
+    // Truck.
+    TRUCK = 25;
+
+    // Truck camper.
+    TRUCK_CAMPER = 26;
+
+    // Ute.
+    UTE = 27;
+
+    // UTV Recreational utility.
+    UTV_RECREATIONAL_UTILITY = 28;
+
+    // UTV Sport.
+    UTV_SPORT = 29;
+
+    // UTV Utility.
+    UTV_UTILITY = 30;
+
+    // UTV Youth.
+    UTV_YOUTH = 31;
+  }
+
+  // The engine type of the vehicle.
+  enum EngineType {
+    // Unspecified engine type.
+    ENGINE_TYPE_UNSPECIFIED = 0;
+
+    // Gasoline.
+    GASOLINE = 1;
+
+    // Diesel.
+    DIESEL = 2;
+
+    // Electric.
+    ELECTRIC = 3;
+
+    // Hybrid.
+    HYBRID = 4;
+
+    // Plug-in hybrid.
+    PLUG_IN_HYBRID = 5;
+
+    // Natural gas.
+    NATURAL_GAS = 6;
+
+    // LPG.
+    LPG = 7;
+
+    // Methane.
+    METHANE = 8;
+
+    // Other.
+    OTHER = 9;
+  }
+
+  // The emission standard of the vehicle.
+  enum EmissionsStandard {
+    // Unspecified emission standard.
+    EMISSIONS_STANDARD_UNSPECIFIED = 0;
+
+    // Zero emissions.
+    ZERO_EMISSIONS = 1;
+
+    // Euro 1.
+    EURO1 = 2;
+
+    // Euro 2.
+    EURO2 = 3;
+
+    // Euro 3.
+    EURO3 = 4;
+
+    // Euro 4.
+    EURO4 = 5;
+
+    // Euro 5.
+    EURO5 = 6;
+
+    // Euro 5b.
+    EURO5B = 7;
+
+    // Euro 6.
+    EURO6 = 8;
+
+    // Euro 6c.
+    EURO6C = 9;
+
+    // Euro 6d.
+    EURO6D = 10;
+
+    // Euro 6d-TEMP.
+    EURO6D_TEMP = 11;
+
+    // Euro 6e.
+    EURO6E = 12;
+  }
+
+  // The vehicle price type.
+  enum VehiclePriceType {
+    // Unspecified vehicle price type.
+    VEHICLE_PRICE_TYPE_UNSPECIFIED = 0;
+
+    // All in price.
+    ALL_IN_PRICE = 1;
+
+    // Drive away price.
+    DRIVE_AWAY_PRICE = 2;
+
+    // Estimated drive away price.
+    ESTIMATED_DRIVE_AWAY_PRICE = 3;
+
+    // Excluding government charges price.
+    EXCLUDING_GOVERNMENT_CHARGES_PRICE = 4;
+
+    // Vehicle base price.
+    VEHICLE_BASE_PRICE = 5;
+  }
+
+  // The property type.
+  enum PropertyType {
+    // Unspecified property type.
+    PROPERTY_TYPE_UNSPECIFIED = 0;
+
+    // Apartment.
+    APARTMENT = 1;
+
+    // Condo.
+    CONDO = 2;
+
+    // Loft.
+    LOFT = 3;
+
+    // Multi-family home.
+    MULTI_FAMILY_HOME = 4;
+
+    // Penthouse.
+    PENTHOUSE = 5;
+
+    // Room.
+    ROOM = 6;
+
+    // Single-family home.
+    SINGLE_FAMILY_HOME = 7;
+
+    // Studio.
+    STUDIO = 8;
+
+    // Townhouse.
+    TOWNHOUSE = 9;
+  }
+
+  // The amenity features for the property.
+  enum AmenityFeature {
+    // Unspecified amenity feature.
+    AMENITY_FEATURE_UNSPECIFIED = 0;
+
+    // Balcony.
+    BALCONY = 1;
+
+    // Basement.
+    BASEMENT = 2;
+
+    // Basketball court.
+    BASKETBALL_COURT = 3;
+
+    // Bike storage.
+    BIKE_STORAGE = 4;
+
+    // Central air conditioning.
+    CENTRAL_AC = 5;
+
+    // Dishwasher.
+    DISHWASHER = 6;
+
+    // Dog park.
+    DOG_PARK = 7;
+
+    // Elevator.
+    ELEVATOR = 8;
+
+    // EV charging.
+    EV_CHARGING = 9;
+
+    // Fenced lot.
+    FENCED_LOT = 10;
+
+    // Fireplace.
+    FIREPLACE = 11;
+
+    // Fitness center.
+    FITNESS_CENTER = 12;
+
+    // Forced air heating.
+    FORCED_AIR_HEATING = 13;
+
+    // Fully furnished.
+    FULLY_FURNISHED = 14;
+
+    // Garage.
+    GARAGE = 15;
+
+    // Gated community.
+    GATED_COMMUNITY = 16;
+
+    // Hardwood floors.
+    HARDWOOD_FLOORS = 17;
+
+    // High speed internet.
+    HIGH_SPEED_INTERNET = 18;
+
+    // Intercom.
+    INTERCOM = 19;
+
+    // In-unit washer and dryer.
+    IN_UNIT_WASHER_DRYER = 20;
+
+    // Kitchen.
+    KITCHEN = 21;
+
+    // Large closets.
+    LARGE_CLOSETS = 22;
+
+    // Multisport court.
+    MULTISPORT_COURT = 23;
+
+    // Onsite laundry.
+    ONSITE_LAUNDRY = 24;
+
+    // Outdoor lounge.
+    OUTDOOR_LOUNGE = 25;
+
+    // Parking.
+    PARKING = 26;
+
+    // Patio.
+    PATIO = 27;
+
+    // Pickleball court.
+    PICKLEBALL_COURT = 28;
+
+    // Pool.
+    POOL = 29;
+
+    // Refrigerator.
+    REFRIGERATOR = 30;
+
+    // Soccer field.
+    SOCCER_FIELD = 31;
+
+    // Tennis court.
+    TENNIS_COURT = 32;
+
+    // Walk-in closets.
+    WALK_IN_CLOSETS = 33;
+
+    // Wheelchair accessibility.
+    WHEELCHAIR_ACCESS = 34;
+  }
+
+  // The utilities included for the property.
+  enum UtilitiesIncluded {
+    // Unspecified utilities included.
+    UTILITIES_INCLUDED_UNSPECIFIED = 0;
+
+    // Electricity.
+    ELECTRICITY = 1;
+
+    // Gas.
+    GAS = 2;
+
+    // Internet.
+    INTERNET = 3;
+
+    // Trash.
+    TRASH = 4;
+
+    // Water.
+    WATER = 5;
+  }
+
+  // The specialty housing type for the property.
+  enum SpecialtyHousingType {
+    // Unspecified specialty housing type.
+    SPECIALTY_HOUSING_TYPE_UNSPECIFIED = 0;
+
+    // Corporate housing.
+    CORPORATE = 1;
+
+    // Low income housing.
+    LOW_INCOME = 2;
+
+    // Military housing.
+    MILITARY = 3;
+
+    // Senior housing.
+    SENIOR = 4;
+
+    // Short term housing.
+    SHORT_TERM = 5;
+
+    // Student housing.
+    STUDENT = 6;
+  }
+
   // Set this value to false when the item does not have unique product
   // identifiers appropriate to its category, such as GTIN, MPN, and brand.
   // Defaults to true, if not provided.
@@ -455,7 +1707,7 @@ message ProductAttributes {
   optional string google_product_category = 25;
 
   // Global Trade Item Numbers
-  // ([GTIN](https://support.google.com/merchants/answer/188494#gtin)) of the
+  // ([GTIN](https://support.google.com/merchants/answer/6324461)) of the
   // item.
   // You can provide up to 10 GTINs.
   repeated string gtins = 140;
@@ -468,7 +1720,7 @@ message ProductAttributes {
   optional string material = 28;
 
   // Manufacturer Part Number
-  // ([MPN](https://support.google.com/merchants/answer/188494#mpn)) of the
+  // ([MPN](https://support.google.com/merchants/answer/6324482)) of the
   // item.
   optional string mpn = 29;
 
@@ -485,7 +1737,7 @@ message ProductAttributes {
   // Number and amount of installments to pay for an item.
   ProductInstallment installment = 32;
 
-  // Number of periods (months or years) and amount of payment per period
+  // Number of periods (weeks, months or years) and amount of payment per period
   // for an item with an associated subscription contract.
   SubscriptionCost subscription_cost = 33;
 
@@ -532,6 +1784,9 @@ message ProductAttributes {
   // Shipping rules.
   repeated Shipping shipping = 39;
 
+  // Rules for carrier-based shipping.
+  repeated CarrierShipping carrier_shipping = 142;
+
   // Conditions to be met for a product to have free shipping.
   repeated FreeShippingThreshold free_shipping_threshold = 135;
 
@@ -553,9 +1808,26 @@ message ProductAttributes {
   // Minimal product handling time (in business days).
   optional int64 min_handling_time = 45;
 
-  // The shipping label of the product, used to group product in account-level
-  // shipping rules.
+  // The business days during which orders can be handled. If not provided,
+  // Monday to Friday business days will be assumed.
+  repeated ShippingBusinessDaysConfig shipping_handling_business_days = 143;
+
+  // The business days during which orders are in transit.
+  // If not provided, Monday to Friday business days will be assumed.
+  repeated ShippingBusinessDaysConfig shipping_transit_business_days = 144;
+
+  // The handling cutoff times for shipping.
+  repeated HandlingCutoffTime handling_cutoff_times = 141;
+
+  // The shipping label of the product, used to group products in account-level
+  // shipping rules. Max. 100 characters. For more information, see
+  // [Shipping label](https://support.google.com/merchants/answer/6324504).
   optional string shipping_label = 46;
+
+  // The return label of the product, used to group products in account-level
+  // return policies. Max. 100 characters. For more information, see
+  // [Return policy label](https://support.google.com/merchants/answer/9445425).
+  optional string return_policy_label = 170;
 
   // The transit time label of the product, used to group product in
   // account-level transit time tables.
@@ -655,6 +1927,12 @@ message ProductAttributes {
   // [Pickup SLA](https://support.google.com/merchants/answer/14635400).
   optional PickupSla pickup_sla = 81;
 
+  // Optional. The [pickup
+  // cost](https://support.google.com/merchants/answer/16988704) for an item
+  // when a customer buys it online and picks it up at a store.
+  optional PickupCost pickup_cost = 172
+      [(google.api.field_behavior) = OPTIONAL];
+
   // [Link template](https://support.google.com/merchants/answer/13871172) for
   // business hosted local storefront.
   optional string link_template = 82;
@@ -741,9 +2019,8 @@ message ProductAttributes {
 
   // Product Certifications, for example for energy efficiency labeling of
   // products recorded in the [EU EPREL](https://eprel.ec.europa.eu/screen/home)
-  // database. See the [Help
-  // Center](https://support.google.com/merchants/answer/13528839)
-  // article for more information.
+  // database. For more information, see
+  // [Certification](https://support.google.com/merchants/answer/13528839).
   repeated ProductCertification certifications = 123;
 
   // Structured title, for algorithmically (AI)-generated titles.
@@ -762,6 +2039,227 @@ message ProductAttributes {
 
   // The list of sustainability incentive programs.
   repeated ProductSustainabilityIncentive sustainability_incentives = 138;
+
+  // Optional. A list of video URLs for the item. Use this attribute to provide
+  // more visuals for your product beyond your image attributes. See the [Help
+  // Center article](https://support.google.com/merchants/answer/15216925) for
+  // more information.
+  repeated string video_links = 169 [(google.api.field_behavior) = OPTIONAL];
+
+  // The [minimum value](https://support.google.com/merchants/answer/16989009)
+  // in the cart before a customer can initiate checkout. Supports multiple
+  // minimum order values. Different minimum order values can be specified per
+  // country, service and surface. Maximum entries: 100.
+  repeated ProductMinimumOrderValue minimum_order_values = 146;
+
+  // The [warranty](https://support.google.com/merchants/answer/15957626) of
+  // the product.
+  Warranty warranty = 168;
+
+  // The [Vehicle Identification Number
+  // (VIN)](https://support.google.com/google-ads/answer/14154510) of the
+  // vehicle.
+  string vin = 147;
+
+  // The [Model](https://support.google.com/google-ads/answer/14154511) of the
+  // vehicle, such as `LX`, `EX`, and others.
+  string model = 148;
+
+  // The [Trim](https://support.google.com/google-ads/answer/14154176) of the
+  // vehicle model, such as `S`, `SV`, `SL` and others.
+  string trim = 149;
+
+  // The [body style](https://support.google.com/google-ads/answer/14157085) of
+  // the vehicle.
+  VehicleBodyStyle body_style = 150;
+
+  // The [Year](https://support.google.com/google-ads/answer/14152816) of the
+  // vehicle model.
+  int64 year = 151;
+
+  // The number of miles/kms on the vehicle. See the
+  // [Mileage](https://support.google.com/google-ads/answer/14156166) for more
+  // information.
+  Mileage mileage = 152;
+
+  // The [electric range](https://support.google.com/google-ads/answer/15162232)
+  // of the vehicle in miles/kms.
+  Mileage electric_range = 153;
+
+  // The [fuel
+  // consumption](https://support.google.com/google-ads/answer/14543580) of the
+  // vehicle.
+  FuelConsumption fuel_consumption = 154;
+
+  // The fuel consumption of the vehicle when the hybrid battery is discharged.
+  // See the [Help Center
+  // article](https://support.google.com/google-ads/answer/15162033) for more
+  // information.
+  FuelConsumption fuel_consumption_discharged_battery = 155;
+
+  // The [energy
+  // consumption](https://support.google.com/google-ads/answer/14546149) of the
+  // vehicle.
+  EnergyConsumption energy_consumption = 156;
+
+  // The [co2 emission](https://support.google.com/google-ads/answer/14546146)
+  // of the vehicle.
+  Co2Emissions co2_emissions = 157;
+
+  // The date the vehicle was first registered. Format: `YYYY-MM`. See the
+  // [Date first
+  // registered](https://support.google.com/google-ads/answer/14546138) for more
+  // information.
+  string date_first_registered = 158;
+
+  // The [engine](https://support.google.com/google-ads/answer/14156068) type of
+  // the vehicle.
+  EngineType engine = 159;
+
+  // The [emission
+  // standard](https://support.google.com/google-ads/answer/14869021) of the
+  // vehicle.
+  EmissionsStandard emissions_standard = 160;
+
+  // Whether the vehicle is OEM [certified
+  // pre-owned](https://support.google.com/google-ads/answer/14156475).
+  bool certified_pre_owned = 161;
+
+  // The MSRP (Manufacturer Suggested Retail Price) for the vehicle in its
+  // current configuration. See the [Vehicle
+  // MSRP](https://support.google.com/google-ads/answer/14154171) for more
+  // information.
+  google.shopping.type.Price vehicle_msrp = 162;
+
+  // The all-in advertised price for a vehicle, which includes costs for the
+  // following – any accessories attached to the vehicle, environmental levies,
+  // extra warranty, fuel, freight, pre-delivery inspection (PDI), dealer fees
+  // for handling licensing, provincial regulatory fees, miscellaneous dealer
+  // charges for security etching and nitrogen tire fill, and
+  // factory-to-customer or dealer-to-customer discounts or incentives. See the
+  // [Vehicle all-in
+  // price](https://support.google.com/google-ads/answer/14156981) for more
+  // information.
+  google.shopping.type.Price vehicle_all_in_price = 163;
+
+  // The [price type](https://support.google.com/google-ads/answer/14592783) of
+  // the vehicle.
+  VehiclePriceType vehicle_price_type = 164;
+
+  // Whether the vehicle is sold with mandatory inspection and maintenance
+  // performed before delivery. See the [Vehicle mandatory inspection
+  // included](https://support.google.com/google-ads/answer/15956630) for more
+  // information.`
+  bool vehicle_mandatory_inspection_included = 166;
+
+  // The miscellaneous expenses like insurance and registration fees of the
+  // vehicle. See the [Vehicle
+  // expenses](https://support.google.com/google-ads/answer/15957154) for more
+  // information.
+  google.shopping.type.Price vehicle_expenses = 167;
+
+  // Optional. [Return
+  // rules](https://support.google.com/merchants/answer/17081382) for the
+  // product.
+  repeated Returns returns = 171 [(google.api.field_behavior) = OPTIONAL];
+
+  // The display address of the property.
+  DisplayAddress display_address = 179;
+
+  // The latitude of the property. The value must be between -90 (inclusive) and
+  // 90 (inclusive), up to 6 decimal places.
+  optional double latitude = 180;
+
+  // The longitude of the property. The value must be between -180 (inclusive)
+  // and 180 (inclusive), up to 6 decimal places.
+  optional double longitude = 181;
+
+  // The neighborhood (locality) of the property, such as `Wallingford`,
+  // `Greenwood`, etc.
+  string neighborhood = 182;
+
+  // The unit area of the property, such as `1000 sqft`.
+  UnitArea unit_area = 183;
+
+  // The number of units available for a specific floor plan of the property.
+  // The value must be greater than 0.
+  optional int64 number_of_units = 184;
+
+  // The name of the property.
+  string property_name = 185;
+
+  // The number of bedrooms in the property. The value must be greater than or
+  // equal to 0 and a multiple of 1.0.
+  optional double number_of_bedrooms = 186;
+
+  // The number of bathrooms in the property. The value must be greater than 0
+  // and a multiple of 0.5.
+  optional double number_of_bathrooms = 187;
+
+  // The type of property.
+  PropertyType property_type = 188;
+
+  // The amenity features for the property.
+  repeated AmenityFeature amenity_feature = 189;
+
+  // The utilities included for the property.
+  repeated UtilitiesIncluded utilities_included = 190;
+
+  // The pet policy for the property.
+  PetPolicy pet_policy = 191;
+
+  // The specialty housing type for the property.
+  SpecialtyHousingType specialty_housing_type = 192;
+
+  // The product fee for the property.
+  repeated ProductFee product_fee = 193;
+
+  // The short title of the item.
+  optional string short_title = 194;
+
+  // The lease term of the property.
+  LeaseTerm lease_term = 195;
+
+  // Optional. Contains user-, merchant-, and manufacturer-authored [questions
+  // and answers](https://support.google.com/merchants/answer/17085211) about
+  // the product. Max 30 question and answer pairs. Max 10000 characters total.
+  // Each question can have max 1000 characters. Each answer can have max 1000
+  // characters.
+  repeated QuestionAndAnswer questions_and_answers = 173
+      [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. Indicates the
+  // [popularity](https://support.google.com/merchants/answer/17085297) of the
+  // product in a merchant's inventory. Using a scale of 0.0 (lowest) to 100.0
+  // (highest).
+  float popularity_rank = 174 [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. Represents the [title of the product
+  // group](https://support.google.com/merchants/answer/17085146) to which
+  // this variant product belongs. This can be used along with the [item group
+  // id](https://support.google.com/merchants/answer/6324507) attribute.
+  // It lets you perform better grouping of variant products, and helps
+  // identifying common product characteristics more efficiently.
+  string item_group_title = 175 [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. Contains a list of PDF [document
+  // URLs](https://support.google.com/merchants/answer/17084656) for the
+  // product. Examples are training manuals, user guides, assembly instructions,
+  // package inserts, etc. Must start with "http://" or "https://"), ASCII
+  // characters only, and RFC 3986 compliant.
+  repeated string document_links = 176 [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. Contains the [list of all variant-identifying
+  // options](https://support.google.com/merchants/answer/17085214) of this
+  // product.
+  repeated VariantOption variant_options = 177
+      [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. Specifies how other [products are
+  // related](https://support.google.com/merchants/answer/17085213) to this
+  // product.
+  repeated RelatedProduct related_products = 178
+      [(google.api.field_behavior) = OPTIONAL];
 }
 
 // The ShippingWeight of the product.
@@ -808,6 +2306,7 @@ message SubscriptionCost {
   // Supported values are:
   //   * "`month`"
   //   * "`year`"
+  //   * "`week`"
   SubscriptionPeriod period = 1;
 
   // The number of subscription periods the buyer has to pay.
@@ -830,6 +2329,19 @@ message ProductInstallment {
 
   // Type of installment payments.
   optional CreditType credit_type = 4;
+
+  // Optional. Annual percentage rate for `credit_type` finance
+  optional double annual_percentage_rate = 5
+      [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. Total amount the buyer has to pay, including interest.
+  optional google.shopping.type.Price total_amount = 6
+      [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. The mileage allowance for the lease of the vehicle. Only
+  // applicable to vehicle products.
+  optional ProductAttributes.Mileage mileage_allowance = 7
+      [(google.api.field_behavior) = OPTIONAL];
 }
 
 // A message that represents loyalty points.
@@ -848,6 +2360,10 @@ message LoyaltyPoints {
 }
 
 // A message that represents loyalty program.
+//
+// For more information on loyalty programs, see
+// [Overview of loyalty
+// programs](/merchant/api/guides/loyalty/loyalty-programs).
 message LoyaltyProgram {
   // The label of the loyalty program. This is an internal label that uniquely
   // identifies the relationship between a business entity and a loyalty
@@ -961,6 +2477,40 @@ message Shipping {
   // [maxTransitTime][google.shopping.merchant.products.v1.Shipping.max_transit_time]
   // is present.
   optional int64 max_transit_time = 11;
+
+  // The handling cutoff time until which an order has to be placed to be
+  // processed in the same day. This is a string in format of HHMM (e.g.
+  // `1530`) for 3:30 PM. If not configured, the cutoff time will be defaulted
+  // to 8AM PST and `handling_cutoff_timezone` will be ignored.
+  optional string handling_cutoff_time = 12;
+
+  // [Timezone
+  // identifier](https://developers.google.com/adwords/api/docs/appendix/codes-formats#timezone-ids)
+  // For example `Europe/Zurich`. This field only applies if
+  // `handling_cutoff_time` is set. If `handling_cutoff_time` is set but this
+  // field is not set, the shipping destination timezone will be used. If both
+  // fields are not set, the handling cutoff time will default to 8AM PST.
+  optional string handling_cutoff_timezone = 13;
+
+  // Optional. The label of the [loyalty
+  // program](https://support.google.com/merchants/answer/6324484).
+  // Must match one of the program labels set in
+  // [loyalty_programs][google.shopping.merchant.products.v1.LoyaltyProgram].
+  // When set (in combination with
+  // [loyalty_tier_label](https://support.google.com/merchants/answer/6324484)),
+  // this shipping option is only applicable to loyalty program members of the
+  // specified tier.
+  string loyalty_program_label = 14 [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. The label of the [loyalty
+  // tier](https://support.google.com/merchants/answer/6324484) within the
+  // loyalty program. Must match one of the tiers set in the
+  // [loyalty_programs][google.shopping.merchant.products.v1.LoyaltyProgram].
+  // When set (in combination with
+  // [loyalty_program_label](https://support.google.com/merchants/answer/6324484)),
+  // this shipping option is only applicable to loyalty program members of the
+  // specified tier.
+  string loyalty_tier_label = 15 [(google.api.field_behavior) = OPTIONAL];
 }
 
 // Conditions to be met for a product to have free shipping.
@@ -1005,6 +2555,22 @@ message ProductCertification {
   // The certification value (also known as class, level or grade), for
   // example "A+", "C", "gold". Maximum length is 2000 characters.
   optional string certification_value = 4;
+
+  // Optional. URL to the certification document (eg.
+  // `https://www.example.com/document`), for example, the product data sheet or
+  // fiche required by UK's DESNZ or EU's EPREL. Maximum length is 2000
+  // characters. For more information, see
+  // [Certification](https://support.google.com/merchants/answer/13528839).
+  optional string certification_document_link = 5
+      [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. URL to the certification label (eg.
+  // `https://www.example.com/label`), for example, the energy efficiency label
+  // required by UK's DESNZ or EU's EPREL. Maximum length is 2000 characters.
+  // For more information, see
+  // [Certification](https://support.google.com/merchants/answer/13528839).
+  optional string certification_label_link = 6
+      [(google.api.field_behavior) = OPTIONAL];
 }
 
 // Structured title, for algorithmically (AI)-generated titles.
@@ -1061,6 +2627,10 @@ message ProductWeight {
 // a product computed asynchronously.
 message ProductStatus {
   // The destination status of the product status.
+  //
+  // Equivalent to
+  // [`StatusPerReportingContext`][google.shopping.merchant.reports.v1.ProductView.StatusPerReportingContext]
+  // in Reports API.
   message DestinationStatus {
     // The name of the reporting context.
     google.shopping.type.ReportingContext.ReportingContextEnum
@@ -1237,4 +2807,78 @@ message AutomatedDiscounts {
   // Automated Discounts (GAD). Absent if the information about the GAD_price of
   // the product is not available.
   google.shopping.type.Price gad_price = 3;
+}
+
+// The pickup cost of the item.
+message PickupCost {
+  // Required. The flat rate pickup cost of the item.
+  optional google.shopping.type.Price flat_rate = 1
+      [(google.api.field_behavior) = REQUIRED];
+
+  // Optional. The price threshold above which pickup is free of charge.
+  optional google.shopping.type.Price free_threshold = 2
+      [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Configuration for offer or offer-country level shipping handling cutoff time.
+message HandlingCutoffTime {
+  // The [CLDR territory
+  // code](http://www.unicode.org/repos/cldr/tags/latest/common/main/en.xml)
+  // of the country to which the handling cutoff time applies.
+  optional string country = 1;
+
+  // The handling cutoff time until which an order has to be placed to be
+  // processed in the same day. This is a string in format of HHMM (e.g. `1530`)
+  // for 3:30 PM.
+  // If not configured, the cutoff time will be defaulted to 8AM PST.
+  optional string cutoff_time = 2;
+
+  // [Timezone
+  // identifier](https://developers.google.com/adwords/api/docs/appendix/codes-formats#timezone-ids)
+  // For example 'Europe/Zurich'. If not set, the shipping destination
+  // timezone will be used.
+  optional string cutoff_timezone = 3;
+
+  // This field only applies to same-day delivery. If true, prevents next-day
+  // delivery from being shown for this offer after the cutoff time. This field
+  // only applies to same-day delivery offers, for merchants who want to
+  // explicitly disable it.
+  optional bool disable_delivery_after_cutoff = 4;
+}
+
+// The minimum order value in the cart before the checkout is permitted.
+message ProductMinimumOrderValue {
+  // The surface values to which the minimum order value applies.
+  enum Surface {
+    // Surface is unspecified.
+    SURFACE_UNSPECIFIED = 0;
+
+    // Surface value to indicate online purchases.
+    ONLINE = 1;
+
+    // Surface value to indicate local purchases.
+    LOCAL = 2;
+
+    // Surface value to indicate online and local purchases.
+    ONLINE_LOCAL = 3;
+  }
+
+  // Required. The [CLDR territory
+  // code](http://www.unicode.org/repos/cldr/tags/latest/common/main/en.xml)
+  // of the country to which an item will ship.
+  optional string country = 1 [(google.api.field_behavior) = REQUIRED];
+
+  // A free-form description of the service class or delivery speed.
+  // This should match the service value set for the Shipping attribute.
+  // See [service][google.shopping.merchant.products.v1.Shipping.service].
+  optional string service = 2;
+
+  // The surface to which the minimum order value applies.
+  // Defaults to `ONLINE_LOCAL` if not configured.
+  optional Surface surface = 3;
+
+  // Required. The minimum cart or basket value before the checkout is
+  // permitted.
+  optional google.shopping.type.Price price = 4
+      [(google.api.field_behavior) = REQUIRED];
 }

@@ -7,7 +7,7 @@ apis:
 - name: google.cloud.dataplex.v1.BusinessGlossaryService
 - name: google.cloud.dataplex.v1.CatalogService
 - name: google.cloud.dataplex.v1.CmekService
-- name: google.cloud.dataplex.v1.ContentService
+- name: google.cloud.dataplex.v1.DataProductService
 - name: google.cloud.dataplex.v1.DataScanService
 - name: google.cloud.dataplex.v1.DataTaxonomyService
 - name: google.cloud.dataplex.v1.DataplexService
@@ -35,7 +35,23 @@ documentation:
     description: Gets information about a location.
 
   - selector: google.cloud.location.Locations.ListLocations
-    description: Lists information about the supported locations for this service.
+    description: |-
+      Lists information about the supported locations for this service.
+
+      This method lists locations based on the resource scope provided in
+      the [ListLocationsRequest.name][google.cloud.location.ListLocationsRequest.name] field: *
+      **Global locations**: If `name` is empty, the method lists the
+      public locations available to all projects. * **Project-specific
+      locations**: If `name` follows the format
+      `projects/{project}`, the method lists locations visible to that
+      specific project. This includes public, private, or other
+      project-specific locations enabled for the project.
+
+      For gRPC and client library implementations, the resource name is
+      passed as the `name` field. For direct service calls, the resource
+      name is
+      incorporated into the request path based on the specific service
+      implementation and version.
 
   - selector: google.iam.v1.IAMPolicy.GetIamPolicy
     description: |-
@@ -72,7 +88,6 @@ http:
     - get: '/v1/{resource=projects/*/locations/*/lakes/*/zones/*}:getIamPolicy'
     - get: '/v1/{resource=projects/*/locations/*/lakes/*/zones/*/assets/*}:getIamPolicy'
     - get: '/v1/{resource=projects/*/locations/*/lakes/*/tasks/*}:getIamPolicy'
-    - get: '/v1/{resource=projects/*/locations/*/lakes/*/environments/*}:getIamPolicy'
     - get: '/v1/{resource=projects/*/locations/*/dataScans/*}:getIamPolicy'
     - get: '/v1/{resource=projects/*/locations/*/dataTaxonomies/*}:getIamPolicy'
     - get: '/v1/{resource=projects/*/locations/*/dataTaxonomies/*/attributes/*}:getIamPolicy'
@@ -85,7 +100,10 @@ http:
     - get: '/v1/{resource=projects/*/locations/*/glossaries/*}:getIamPolicy'
     - get: '/v1/{resource=projects/*/locations/*/glossaries/*/categories/*}:getIamPolicy'
     - get: '/v1/{resource=projects/*/locations/*/glossaries/*/terms/*}:getIamPolicy'
+    - get: '/v1/{resource=projects/*/locations/*/changeRequests/*}:getIamPolicy'
+    - get: '/v1/{resource=projects/*/locations/*/dataProducts/*}:getIamPolicy'
     - get: '/v1/{resource=organizations/*/locations/*/encryptionConfigs/*}:getIamPolicy'
+    - get: '/v1/{resource=projects/*/locations/*/dataDomains/*}:getIamPolicy'
   - selector: google.iam.v1.IAMPolicy.SetIamPolicy
     post: '/v1/{resource=projects/*/locations/*/lakes/*}:setIamPolicy'
     body: '*'
@@ -95,8 +113,6 @@ http:
     - post: '/v1/{resource=projects/*/locations/*/lakes/*/zones/*/assets/*}:setIamPolicy'
       body: '*'
     - post: '/v1/{resource=projects/*/locations/*/lakes/*/tasks/*}:setIamPolicy'
-      body: '*'
-    - post: '/v1/{resource=projects/*/locations/*/lakes/*/environments/*}:setIamPolicy'
       body: '*'
     - post: '/v1/{resource=projects/*/locations/*/dataScans/*}:setIamPolicy'
       body: '*'
@@ -122,11 +138,13 @@ http:
       body: '*'
     - post: '/v1/{resource=projects/*/locations/*/glossaries/*/terms/*}:setIamPolicy'
       body: '*'
+    - post: '/v1/{resource=projects/*/locations/*/changeRequests/*}:setIamPolicy'
+      body: '*'
     - post: '/v1/{resource=organizations/*/locations/*/encryptionConfigs/*}:setIamPolicy'
       body: '*'
     - post: '/v1/{resource=projects/*/locations/*/dataProducts/*}:setIamPolicy'
       body: '*'
-    - post: '/v1/{resource=projects/*/locations/*/dataProducts/*/dataAssets/*}:setIamPolicy'
+    - post: '/v1/{resource=projects/*/locations/*/dataDomains/*}:setIamPolicy'
       body: '*'
   - selector: google.iam.v1.IAMPolicy.TestIamPermissions
     post: '/v1/{resource=projects/*/locations/*/lakes/*}:testIamPermissions'
@@ -137,8 +155,6 @@ http:
     - post: '/v1/{resource=projects/*/locations/*/lakes/*/zones/*/assets/*}:testIamPermissions'
       body: '*'
     - post: '/v1/{resource=projects/*/locations/*/lakes/*/tasks/*}:testIamPermissions'
-      body: '*'
-    - post: '/v1/{resource=projects/*/locations/*/lakes/*/environments/*}:testIamPermissions'
       body: '*'
     - post: '/v1/{resource=projects/*/locations/*/dataScans/*}:testIamPermissions'
       body: '*'
@@ -164,11 +180,13 @@ http:
       body: '*'
     - post: '/v1/{resource=projects/*/locations/*/glossaries/*/terms/*}:testIamPermissions'
       body: '*'
+    - post: '/v1/{resource=projects/*/locations/*/changeRequests/*}:testIamPermissions'
+      body: '*'
     - post: '/v1/{resource=organizations/*/locations/*/encryptionConfigs/*}:testIamPermissions'
       body: '*'
     - post: '/v1/{resource=projects/*/locations/*/dataProducts/*}:testIamPermissions'
       body: '*'
-    - post: '/v1/{resource=projects/*/locations/*/dataProducts/*/dataAssets/*}:testIamPermissions'
+    - post: '/v1/{resource=projects/*/locations/*/dataDomains/*}:testIamPermissions'
       body: '*'
   - selector: google.longrunning.Operations.CancelOperation
     post: '/v1/{name=projects/*/locations/*/operations/*}:cancel'
@@ -194,51 +212,329 @@ authentication:
   - selector: 'google.cloud.dataplex.v1.BusinessGlossaryService.*'
     oauth:
       canonical_scopes: |-
-        https://www.googleapis.com/auth/cloud-platform
+        https://www.googleapis.com/auth/cloud-platform,
+        https://www.googleapis.com/auth/dataplex.read-write
+  - selector: google.cloud.dataplex.v1.BusinessGlossaryService.GetGlossary
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/cloud-platform,
+        https://www.googleapis.com/auth/cloud-platform.read-only,
+        https://www.googleapis.com/auth/dataplex.read-write,
+        https://www.googleapis.com/auth/dataplex.readonly
+  - selector: google.cloud.dataplex.v1.BusinessGlossaryService.GetGlossaryCategory
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/cloud-platform,
+        https://www.googleapis.com/auth/cloud-platform.read-only,
+        https://www.googleapis.com/auth/dataplex.read-write,
+        https://www.googleapis.com/auth/dataplex.readonly
+  - selector: google.cloud.dataplex.v1.BusinessGlossaryService.GetGlossaryTerm
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/cloud-platform,
+        https://www.googleapis.com/auth/cloud-platform.read-only,
+        https://www.googleapis.com/auth/dataplex.read-write,
+        https://www.googleapis.com/auth/dataplex.readonly
+  - selector: google.cloud.dataplex.v1.BusinessGlossaryService.ListGlossaries
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/cloud-platform,
+        https://www.googleapis.com/auth/cloud-platform.read-only,
+        https://www.googleapis.com/auth/dataplex.read-write,
+        https://www.googleapis.com/auth/dataplex.readonly
+  - selector: google.cloud.dataplex.v1.BusinessGlossaryService.ListGlossaryCategories
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/cloud-platform,
+        https://www.googleapis.com/auth/cloud-platform.read-only,
+        https://www.googleapis.com/auth/dataplex.read-write,
+        https://www.googleapis.com/auth/dataplex.readonly
+  - selector: google.cloud.dataplex.v1.BusinessGlossaryService.ListGlossaryTerms
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/cloud-platform,
+        https://www.googleapis.com/auth/cloud-platform.read-only,
+        https://www.googleapis.com/auth/dataplex.read-write,
+        https://www.googleapis.com/auth/dataplex.readonly
   - selector: 'google.cloud.dataplex.v1.CatalogService.*'
     oauth:
       canonical_scopes: |-
-        https://www.googleapis.com/auth/cloud-platform
+        https://www.googleapis.com/auth/cloud-platform,
+        https://www.googleapis.com/auth/dataplex.read-write
+  - selector: google.cloud.dataplex.v1.CatalogService.GetAspectType
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/cloud-platform,
+        https://www.googleapis.com/auth/cloud-platform.read-only,
+        https://www.googleapis.com/auth/dataplex.read-write,
+        https://www.googleapis.com/auth/dataplex.readonly
+  - selector: google.cloud.dataplex.v1.CatalogService.GetEntry
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/cloud-platform,
+        https://www.googleapis.com/auth/cloud-platform.read-only,
+        https://www.googleapis.com/auth/dataplex.read-write,
+        https://www.googleapis.com/auth/dataplex.readonly
+  - selector: google.cloud.dataplex.v1.CatalogService.GetEntryGroup
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/cloud-platform,
+        https://www.googleapis.com/auth/cloud-platform.read-only,
+        https://www.googleapis.com/auth/dataplex.read-write,
+        https://www.googleapis.com/auth/dataplex.readonly
+  - selector: google.cloud.dataplex.v1.CatalogService.GetEntryType
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/cloud-platform,
+        https://www.googleapis.com/auth/cloud-platform.read-only,
+        https://www.googleapis.com/auth/dataplex.read-write,
+        https://www.googleapis.com/auth/dataplex.readonly
+  - selector: google.cloud.dataplex.v1.CatalogService.ListAspectTypes
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/cloud-platform,
+        https://www.googleapis.com/auth/cloud-platform.read-only,
+        https://www.googleapis.com/auth/dataplex.read-write,
+        https://www.googleapis.com/auth/dataplex.readonly
+  - selector: google.cloud.dataplex.v1.CatalogService.ListEntries
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/cloud-platform,
+        https://www.googleapis.com/auth/cloud-platform.read-only,
+        https://www.googleapis.com/auth/dataplex.read-write,
+        https://www.googleapis.com/auth/dataplex.readonly
+  - selector: google.cloud.dataplex.v1.CatalogService.ListEntryGroups
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/cloud-platform,
+        https://www.googleapis.com/auth/cloud-platform.read-only,
+        https://www.googleapis.com/auth/dataplex.read-write,
+        https://www.googleapis.com/auth/dataplex.readonly
+  - selector: google.cloud.dataplex.v1.CatalogService.ListEntryTypes
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/cloud-platform,
+        https://www.googleapis.com/auth/cloud-platform.read-only,
+        https://www.googleapis.com/auth/dataplex.read-write,
+        https://www.googleapis.com/auth/dataplex.readonly
+  - selector: google.cloud.dataplex.v1.CatalogService.LookupContext
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/cloud-platform,
+        https://www.googleapis.com/auth/cloud-platform.read-only,
+        https://www.googleapis.com/auth/dataplex.read-write,
+        https://www.googleapis.com/auth/dataplex.readonly
+  - selector: google.cloud.dataplex.v1.CatalogService.LookupEntry
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/cloud-platform,
+        https://www.googleapis.com/auth/cloud-platform.read-only,
+        https://www.googleapis.com/auth/dataplex.read-write,
+        https://www.googleapis.com/auth/dataplex.readonly
+  - selector: google.cloud.dataplex.v1.CatalogService.SearchEntries
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/cloud-platform,
+        https://www.googleapis.com/auth/cloud-platform.read-only,
+        https://www.googleapis.com/auth/dataplex.read-write,
+        https://www.googleapis.com/auth/dataplex.readonly
   - selector: 'google.cloud.dataplex.v1.CmekService.*'
     oauth:
       canonical_scopes: |-
-        https://www.googleapis.com/auth/cloud-platform
-  - selector: 'google.cloud.dataplex.v1.ContentService.*'
+        https://www.googleapis.com/auth/cloud-platform,
+        https://www.googleapis.com/auth/dataplex.read-write
+  - selector: 'google.cloud.dataplex.v1.DataProductService.*'
     oauth:
       canonical_scopes: |-
-        https://www.googleapis.com/auth/cloud-platform
+        https://www.googleapis.com/auth/cloud-platform,
+        https://www.googleapis.com/auth/dataplex.read-write
+  - selector: google.cloud.dataplex.v1.DataProductService.GetDataAsset
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/cloud-platform,
+        https://www.googleapis.com/auth/cloud-platform.read-only,
+        https://www.googleapis.com/auth/dataplex.read-write,
+        https://www.googleapis.com/auth/dataplex.readonly
+  - selector: google.cloud.dataplex.v1.DataProductService.GetDataProduct
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/cloud-platform,
+        https://www.googleapis.com/auth/cloud-platform.read-only,
+        https://www.googleapis.com/auth/dataplex.read-write,
+        https://www.googleapis.com/auth/dataplex.readonly
+  - selector: google.cloud.dataplex.v1.DataProductService.ListDataAssets
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/cloud-platform,
+        https://www.googleapis.com/auth/cloud-platform.read-only,
+        https://www.googleapis.com/auth/dataplex.read-write,
+        https://www.googleapis.com/auth/dataplex.readonly
+  - selector: google.cloud.dataplex.v1.DataProductService.ListDataProducts
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/cloud-platform,
+        https://www.googleapis.com/auth/cloud-platform.read-only,
+        https://www.googleapis.com/auth/dataplex.read-write,
+        https://www.googleapis.com/auth/dataplex.readonly
   - selector: 'google.cloud.dataplex.v1.DataScanService.*'
     oauth:
       canonical_scopes: |-
-        https://www.googleapis.com/auth/cloud-platform
+        https://www.googleapis.com/auth/cloud-platform,
+        https://www.googleapis.com/auth/dataplex.read-write
+  - selector: google.cloud.dataplex.v1.DataScanService.GetDataScan
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/cloud-platform,
+        https://www.googleapis.com/auth/cloud-platform.read-only,
+        https://www.googleapis.com/auth/dataplex.read-write,
+        https://www.googleapis.com/auth/dataplex.readonly
+  - selector: google.cloud.dataplex.v1.DataScanService.GetDataScanJob
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/cloud-platform,
+        https://www.googleapis.com/auth/cloud-platform.read-only,
+        https://www.googleapis.com/auth/dataplex.read-write,
+        https://www.googleapis.com/auth/dataplex.readonly
+  - selector: google.cloud.dataplex.v1.DataScanService.ListDataScanJobs
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/cloud-platform,
+        https://www.googleapis.com/auth/cloud-platform.read-only,
+        https://www.googleapis.com/auth/dataplex.read-write,
+        https://www.googleapis.com/auth/dataplex.readonly
+  - selector: google.cloud.dataplex.v1.DataScanService.ListDataScans
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/cloud-platform,
+        https://www.googleapis.com/auth/cloud-platform.read-only,
+        https://www.googleapis.com/auth/dataplex.read-write,
+        https://www.googleapis.com/auth/dataplex.readonly
   - selector: 'google.cloud.dataplex.v1.DataTaxonomyService.*'
     oauth:
       canonical_scopes: |-
-        https://www.googleapis.com/auth/cloud-platform
+        https://www.googleapis.com/auth/cloud-platform,
+        https://www.googleapis.com/auth/dataplex.read-write
   - selector: 'google.cloud.dataplex.v1.DataplexService.*'
     oauth:
       canonical_scopes: |-
-        https://www.googleapis.com/auth/cloud-platform
+        https://www.googleapis.com/auth/cloud-platform,
+        https://www.googleapis.com/auth/dataplex.read-write
+  - selector: google.cloud.dataplex.v1.DataplexService.GetAsset
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/cloud-platform,
+        https://www.googleapis.com/auth/cloud-platform.read-only,
+        https://www.googleapis.com/auth/dataplex.read-write,
+        https://www.googleapis.com/auth/dataplex.readonly
+  - selector: google.cloud.dataplex.v1.DataplexService.GetJob
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/cloud-platform,
+        https://www.googleapis.com/auth/cloud-platform.read-only,
+        https://www.googleapis.com/auth/dataplex.read-write,
+        https://www.googleapis.com/auth/dataplex.readonly
+  - selector: google.cloud.dataplex.v1.DataplexService.GetLake
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/cloud-platform,
+        https://www.googleapis.com/auth/cloud-platform.read-only,
+        https://www.googleapis.com/auth/dataplex.read-write,
+        https://www.googleapis.com/auth/dataplex.readonly
+  - selector: google.cloud.dataplex.v1.DataplexService.GetTask
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/cloud-platform,
+        https://www.googleapis.com/auth/cloud-platform.read-only,
+        https://www.googleapis.com/auth/dataplex.read-write,
+        https://www.googleapis.com/auth/dataplex.readonly
+  - selector: google.cloud.dataplex.v1.DataplexService.GetZone
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/cloud-platform,
+        https://www.googleapis.com/auth/cloud-platform.read-only,
+        https://www.googleapis.com/auth/dataplex.read-write,
+        https://www.googleapis.com/auth/dataplex.readonly
+  - selector: google.cloud.dataplex.v1.DataplexService.ListAssetActions
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/cloud-platform,
+        https://www.googleapis.com/auth/cloud-platform.read-only,
+        https://www.googleapis.com/auth/dataplex.read-write,
+        https://www.googleapis.com/auth/dataplex.readonly
+  - selector: google.cloud.dataplex.v1.DataplexService.ListAssets
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/cloud-platform,
+        https://www.googleapis.com/auth/cloud-platform.read-only,
+        https://www.googleapis.com/auth/dataplex.read-write,
+        https://www.googleapis.com/auth/dataplex.readonly
+  - selector: google.cloud.dataplex.v1.DataplexService.ListJobs
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/cloud-platform,
+        https://www.googleapis.com/auth/cloud-platform.read-only,
+        https://www.googleapis.com/auth/dataplex.read-write,
+        https://www.googleapis.com/auth/dataplex.readonly
+  - selector: google.cloud.dataplex.v1.DataplexService.ListLakeActions
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/cloud-platform,
+        https://www.googleapis.com/auth/cloud-platform.read-only,
+        https://www.googleapis.com/auth/dataplex.read-write,
+        https://www.googleapis.com/auth/dataplex.readonly
+  - selector: google.cloud.dataplex.v1.DataplexService.ListLakes
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/cloud-platform,
+        https://www.googleapis.com/auth/cloud-platform.read-only,
+        https://www.googleapis.com/auth/dataplex.read-write,
+        https://www.googleapis.com/auth/dataplex.readonly
+  - selector: google.cloud.dataplex.v1.DataplexService.ListTasks
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/cloud-platform,
+        https://www.googleapis.com/auth/cloud-platform.read-only,
+        https://www.googleapis.com/auth/dataplex.read-write,
+        https://www.googleapis.com/auth/dataplex.readonly
+  - selector: google.cloud.dataplex.v1.DataplexService.ListZoneActions
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/cloud-platform,
+        https://www.googleapis.com/auth/cloud-platform.read-only,
+        https://www.googleapis.com/auth/dataplex.read-write,
+        https://www.googleapis.com/auth/dataplex.readonly
+  - selector: google.cloud.dataplex.v1.DataplexService.ListZones
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/cloud-platform,
+        https://www.googleapis.com/auth/cloud-platform.read-only,
+        https://www.googleapis.com/auth/dataplex.read-write,
+        https://www.googleapis.com/auth/dataplex.readonly
   - selector: 'google.cloud.dataplex.v1.MetadataService.*'
     oauth:
       canonical_scopes: |-
-        https://www.googleapis.com/auth/cloud-platform
+        https://www.googleapis.com/auth/cloud-platform,
+        https://www.googleapis.com/auth/dataplex.read-write
   - selector: google.cloud.location.Locations.GetLocation
     oauth:
       canonical_scopes: |-
-        https://www.googleapis.com/auth/cloud-platform
+        https://www.googleapis.com/auth/cloud-platform,
+        https://www.googleapis.com/auth/dataplex.read-write
   - selector: google.cloud.location.Locations.ListLocations
     oauth:
       canonical_scopes: |-
-        https://www.googleapis.com/auth/cloud-platform
+        https://www.googleapis.com/auth/cloud-platform,
+        https://www.googleapis.com/auth/dataplex.read-write
   - selector: 'google.iam.v1.IAMPolicy.*'
     oauth:
       canonical_scopes: |-
-        https://www.googleapis.com/auth/cloud-platform
+        https://www.googleapis.com/auth/cloud-platform,
+        https://www.googleapis.com/auth/dataplex.read-write
   - selector: 'google.longrunning.Operations.*'
     oauth:
       canonical_scopes: |-
-        https://www.googleapis.com/auth/cloud-platform
+        https://www.googleapis.com/auth/cloud-platform,
+        https://www.googleapis.com/auth/dataplex.read-write
 
 publishing:
   new_issue_uri: https://issuetracker.google.com/issues/new?component=1155079&template=1656695
@@ -249,7 +545,7 @@ publishing:
   organization: CLOUD
   library_settings:
   - version: google.cloud.dataplex.v1
-    launch_stage: ALPHA
+    launch_stage: GA
     java_settings:
       common:
         destinations:

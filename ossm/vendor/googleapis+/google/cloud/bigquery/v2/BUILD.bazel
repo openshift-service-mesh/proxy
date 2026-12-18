@@ -24,6 +24,7 @@ load("@rules_proto//proto:defs.bzl", "proto_library")
 proto_library(
     name = "bigquery_proto",
     srcs = [
+        "arrow.proto",
         "biglake_config.proto",
         "clustering.proto",
         "data_format_options.proto",
@@ -37,6 +38,7 @@ proto_library(
         "external_data_config.proto",
         "external_dataset_reference.proto",
         "file_set_specification_type.proto",
+        "gen_ai_stats.proto",
         "hive_partitioning.proto",
         "job.proto",
         "job_config.proto",
@@ -53,6 +55,7 @@ proto_library(
         "partitioning_definition.proto",
         "privacy_policy.proto",
         "project.proto",
+        "property_graph_reference.proto",
         "query_parameter.proto",
         "range_partitioning.proto",
         "restriction_config.proto",
@@ -118,12 +121,11 @@ load(
     "@com_google_googleapis_imports//:imports.bzl",
     "go_gapic_assembly_pkg",
     "go_gapic_library",
-    "go_proto_library",
+    "go_grpc_library",
 )
 
-go_proto_library(
+go_grpc_library(
     name = "bigquery_go_proto",
-    compilers = ["@io_bazel_rules_go//proto:go_grpc"],
     importpath = "cloud.google.com/go/bigquery/v2/apiv2/bigquerypb",
     protos = [":bigquery_proto"],
     deps = [

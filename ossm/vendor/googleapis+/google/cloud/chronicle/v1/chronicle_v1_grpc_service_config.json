@@ -8,14 +8,38 @@
       { "service": "google.cloud.chronicle.v1.DataAccessControlService", "method": "ListDataAccessScopes" },
       { "service": "google.cloud.chronicle.v1.ReferenceListService", "method": "GetReferenceList" },
       { "service": "google.cloud.chronicle.v1.ReferenceListService", "method": "ListReferenceLists" },
+      { "service": "google.cloud.chronicle.v1.ReferenceListService", "method": "VerifyReferenceList" },
+      { "service": "google.cloud.chronicle.v1.NativeDashboardService", "method": "GetNativeDashboard" },
+      { "service": "google.cloud.chronicle.v1.NativeDashboardService", "method": "ListNativeDashboards" },
+      { "service": "google.cloud.chronicle.v1.DashboardChartService", "method": "GetDashboardChart" },
+      { "service": "google.cloud.chronicle.v1.DashboardChartService", "method": "BatchGetDashboardCharts" },
+      { "service": "google.cloud.chronicle.v1.DashboardQueryService", "method": "GetDashboardQuery" },
+      { "service": "google.cloud.chronicle.v1.NativeDashboardService", "method": "ExportNativeDashboards" },
+      { "service": "google.cloud.chronicle.v1.FeaturedContentNativeDashboardService", "method": "GetFeaturedContentNativeDashboard" },
+      { "service": "google.cloud.chronicle.v1.FeaturedContentNativeDashboardService", "method": "ListFeaturedContentNativeDashboards" },
       { "service": "google.cloud.chronicle.v1.RuleService", "method" : "GetRule" },
       { "service": "google.cloud.chronicle.v1.RuleService", "method" : "GetRetrohunt" },
-      { "service": "google.cloud.chronicle.v1.RuleService", "method" : "ListRetrohunts" }
+      { "service": "google.cloud.chronicle.v1.RuleService", "method" : "ListRetrohunts" },
+      { "service": "google.cloud.chronicle.v1.RuleService", "method": "VerifyRuleText" }
     ],
     "timeout": "60s",
     "retryPolicy": {
       "initialBackoff": "1s",
       "maxBackoff": "60s",
+      "backoffMultiplier": 1.3,
+      "retryableStatusCodes": ["UNAVAILABLE"]
+    }
+  },
+  {
+    "name": [
+      { "service": "google.cloud.chronicle.v1.BigQueryExportService", "method": "GetBigQueryExport" },
+      { "service": "google.cloud.chronicle.v1.BigQueryExportService", "method": "UpdateBigQueryExport" },
+      { "service": "google.cloud.chronicle.v1.BigQueryExportService", "method": "ProvisionBigQueryExport" }
+    ],
+    "timeout": "120s",
+    "retryPolicy": {
+      "initialBackoff": "1s",
+      "maxBackoff": "120s",
       "backoffMultiplier": 1.3,
       "retryableStatusCodes": ["UNAVAILABLE"]
     }
@@ -35,10 +59,17 @@
   },
   {
     "name": [
+      { "service": "google.cloud.chronicle.v1.DashboardQueryService", "method": "ExecuteDashboardQuery" }
+    ],
+    "timeout": "1800s"
+  },
+  {
+    "name": [
       { "service": "google.cloud.chronicle.v1.RuleService", "method" : "ListRules" },
       { "service": "google.cloud.chronicle.v1.RuleService", "method": "ListRuleRevisions" },
       { "service": "google.cloud.chronicle.v1.RuleService", "method" : "GetRuleDeployment" },
-      { "service": "google.cloud.chronicle.v1.RuleService", "method" : "ListRuleDeployments" }
+      { "service": "google.cloud.chronicle.v1.RuleService", "method" : "ListRuleDeployments" },
+      { "service": "google.cloud.chronicle.v1.RuleExecutionErrorService", "method": "ListRuleExecutionErrors" }
     ],
     "timeout": "600s",
     "retryPolicy": {
@@ -59,7 +90,17 @@
       { "service": "google.cloud.chronicle.v1.ReferenceListService", "method": "CreateReferenceList" },
       { "service": "google.cloud.chronicle.v1.ReferenceListService", "method": "UpdateReferenceList" },
       { "service": "google.cloud.chronicle.v1.RuleService", "method": "CreateRule" },
-      { "service": "google.cloud.chronicle.v1.RuleService", "method": "DeleteRule" }
+      { "service": "google.cloud.chronicle.v1.RuleService", "method": "DeleteRule" },
+      { "service": "google.cloud.chronicle.v1.NativeDashboardService", "method": "CreateNativeDashboard" },
+      { "service": "google.cloud.chronicle.v1.NativeDashboardService", "method": "UpdateNativeDashboard" },
+      { "service": "google.cloud.chronicle.v1.NativeDashboardService", "method": "DeleteNativeDashboard" },
+      { "service": "google.cloud.chronicle.v1.NativeDashboardService", "method": "DuplicateNativeDashboard" },
+      { "service": "google.cloud.chronicle.v1.NativeDashboardService", "method": "ImportNativeDashboards" },
+      { "service": "google.cloud.chronicle.v1.NativeDashboardService", "method": "AddChart" },
+      { "service": "google.cloud.chronicle.v1.NativeDashboardService", "method": "RemoveChart" },
+      { "service": "google.cloud.chronicle.v1.NativeDashboardService", "method": "EditChart" },
+      { "service": "google.cloud.chronicle.v1.NativeDashboardService", "method": "DuplicateChart" },
+      { "service": "google.cloud.chronicle.v1.FeaturedContentNativeDashboardService", "method": "InstallFeaturedContentNativeDashboards" }
     ],
     "timeout": "60s"
   },
@@ -78,5 +119,175 @@
       { "service": "google.cloud.chronicle.v1.EntityService", "method": "DeleteWatchlist" }
     ],
     "timeout": "90s"
-  }]
+  },
+  {
+    "name": [
+      { "service": "google.cloud.chronicle.v1.DataTableService", "method": "ListDataTables" },
+      { "service": "google.cloud.chronicle.v1.DataTableService", "method": "GetDataTable" },
+      { "service": "google.cloud.chronicle.v1.DataTableService", "method": "ListDataTableRows" },
+      { "service": "google.cloud.chronicle.v1.DataTableService", "method": "GetDataTableRow" },
+      { "service": "google.cloud.chronicle.v1.DataTableService", "method": "BulkGetDataTableRows" },
+      { "service": "google.cloud.chronicle.v1.DataTableService", "method": "GetDataTableOperationErrors" }
+    ],
+    "timeout": "600s",
+    "retryPolicy": {
+    "initialBackoff": "1s",
+    "maxBackoff": "60s",
+    "backoffMultiplier": 1.3,
+    "retryableStatusCodes": ["UNAVAILABLE"]
+    }
+  },
+  {
+    "name": [
+      { "service": "google.cloud.chronicle.v1.DataTableService", "method": "CreateDataTable" },
+      { "service": "google.cloud.chronicle.v1.DataTableService", "method": "UpdateDataTable" },
+      { "service": "google.cloud.chronicle.v1.DataTableService", "method": "DeleteDataTable" },
+      { "service": "google.cloud.chronicle.v1.DataTableService", "method": "CreateDataTableRow" },
+      { "service": "google.cloud.chronicle.v1.DataTableService", "method": "UpdateDataTableRow" },
+      { "service": "google.cloud.chronicle.v1.DataTableService", "method": "DeleteDataTableRow" },
+      { "service": "google.cloud.chronicle.v1.DataTableService", "method": "BulkCreateDataTableRows" },
+      { "service": "google.cloud.chronicle.v1.DataTableService", "method": "BulkReplaceDataTableRows" },
+      { "service": "google.cloud.chronicle.v1.DataTableService", "method": "BulkUpdateDataTableRows" }
+    ],
+    "timeout": "600s"
+  },
+  {
+    "name": [
+      { "service": "google.cloud.chronicle.v1.FindingsRefinementService", "method": "GetFindingsRefinement" },
+      { "service": "google.cloud.chronicle.v1.FindingsRefinementService", "method": "ListFindingsRefinements" }
+    ],
+    "timeout": "60s",
+    "retryPolicy": {
+      "initialBackoff": "1s",
+      "maxBackoff": "60s",
+      "backoffMultiplier": 1.3,
+      "retryableStatusCodes": ["UNAVAILABLE"]
+    }
+  },
+  {
+    "name": [
+      { "service": "google.cloud.chronicle.v1.FindingsRefinementService", "method": "GetFindingsRefinementDeployment" },
+      { "service": "google.cloud.chronicle.v1.FindingsRefinementService", "method": "ListAllFindingsRefinementDeployments" }
+    ],
+    "timeout": "120s",
+    "retryPolicy": {
+      "initialBackoff": "1s",
+      "maxBackoff": "120s",
+      "backoffMultiplier": 1.3,
+      "retryableStatusCodes": ["UNAVAILABLE"]
+    }
+  },
+  {
+    "name": [
+      { "service": "google.cloud.chronicle.v1.FindingsRefinementService", "method": "ComputeFindingsRefinementActivity" },
+      { "service": "google.cloud.chronicle.v1.FindingsRefinementService", "method": "ComputeAllFindingsRefinementActivities" }
+    ],
+    "timeout": "600s",
+    "retryPolicy": {
+      "initialBackoff": "1s",
+      "maxBackoff": "600s",
+      "backoffMultiplier": 1.3,
+      "retryableStatusCodes": ["UNAVAILABLE"]
+    }
+  },
+  {
+    "name": [
+      { "service": "google.cloud.chronicle.v1.FindingsRefinementService", "method": "CreateFindingsRefinement" },
+      { "service": "google.cloud.chronicle.v1.FindingsRefinementService", "method": "UpdateFindingsRefinement" }
+    ],
+    "timeout": "60s",
+    "retryPolicy": {
+      "initialBackoff": "1s",
+      "maxBackoff": "60s",
+      "backoffMultiplier": 1.3,
+      "retryableStatusCodes": ["UNAVAILABLE"]
+    }
+  },
+  {
+    "name": [
+      { "service": "google.cloud.chronicle.v1.FindingsRefinementService", "method": "UpdateFindingsRefinementDeployment" }
+    ],
+    "timeout": "120s"
+  },
+  {
+    "name": [
+      { "service": "google.cloud.chronicle.v1.FeedsService", "method": "GetFeed" },
+      { "service": "google.cloud.chronicle.v1.FeedsService", "method": "GetFeedPack" }
+    ],
+    "timeout": "30s",
+    "retryPolicy": {
+      "initialBackoff": "1s",
+      "maxBackoff": "30s",
+      "backoffMultiplier": 1.3,
+      "retryableStatusCodes": ["UNAVAILABLE"]
+    }
+  },
+  {
+    "name": [
+      { "service": "google.cloud.chronicle.v1.FeedsService", "method": "ListFeedPacks" },
+      { "service": "google.cloud.chronicle.v1.FeedsService", "method": "ListFeedSourceTypeSchemas" },
+      { "service": "google.cloud.chronicle.v1.FeedsService", "method": "ListLogTypeSchemas" },
+      { "service": "google.cloud.chronicle.v1.FeedsService", "method": "FetchServiceAccountForCustomer" }
+    ],
+    "timeout": "60s",
+    "retryPolicy": {
+      "initialBackoff": "1s",
+      "maxBackoff": "60s",
+      "backoffMultiplier": 1.3,
+      "retryableStatusCodes": ["UNAVAILABLE"]
+    }
+  },
+  {
+    "name": [
+      { "service": "google.cloud.chronicle.v1.FeedsService", "method": "ListFeeds" }
+    ],
+    "timeout": "300s",
+    "retryPolicy": {
+      "initialBackoff": "1s",
+      "maxBackoff": "300s",
+      "backoffMultiplier": 1.3,
+      "retryableStatusCodes": ["UNAVAILABLE"]
+    }
+  },
+  {
+    "name": [
+      { "service": "google.cloud.chronicle.v1.FeedsService", "method": "CreateFeed" },
+      { "service": "google.cloud.chronicle.v1.FeedsService", "method": "DeleteFeed" },
+      { "service": "google.cloud.chronicle.v1.FeedsService", "method": "UpdateFeed" },
+      { "service": "google.cloud.chronicle.v1.FeedsService", "method": "EnableFeed" },
+      { "service": "google.cloud.chronicle.v1.FeedsService", "method": "DisableFeed" }
+    ],
+    "timeout": "300s"
+  },
+  {
+    "name": [
+      { "service": "google.cloud.chronicle.v1.FeedsService", "method": "ImportPushLogs" }
+    ],
+    "timeout": "120s"
+  },
+  {
+    "name": [
+      { "service": "google.cloud.chronicle.v1.FeedsService", "method": "GenerateSecret" }
+    ],
+    "timeout": "60s"
+  },
+  {
+    "name": [
+      { "service": "google.cloud.chronicle.v1.SearchService", "method": "Search" }
+    ],
+    "timeout": "60s"
+  },
+  {
+    "name": [
+      { "service": "google.cloud.chronicle.v1.SearchService", "method": "ListSearchedResults" }
+    ],
+    "timeout": "600s",
+    "retryPolicy": {
+      "initialBackoff": "1s",
+      "maxBackoff": "600s",
+      "backoffMultiplier": 1.3,
+      "retryableStatusCodes": ["UNAVAILABLE"]
+    }
+  }
+]
 }

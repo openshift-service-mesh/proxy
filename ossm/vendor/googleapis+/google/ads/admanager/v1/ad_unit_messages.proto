@@ -1,4 +1,4 @@
-// Copyright 2025 Google LLC
+// Copyright 2026 Google LLC
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -47,8 +47,9 @@ message AdUnit {
   // Format: `networks/{network_code}/adUnits/{ad_unit_id}`
   string name = 1 [(google.api.field_behavior) = IDENTIFIER];
 
-  // Output only. AdUnit ID.
-  int64 ad_unit_id = 15 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Deprecated: AdUnit ID.
+  int64 ad_unit_id = 15
+      [deprecated = true, (google.api.field_behavior) = OUTPUT_ONLY];
 
   // Required. Immutable. The AdUnit's parent. Every ad unit has a parent except
   // for the root ad unit, which is created by Google. Format:
@@ -186,20 +187,27 @@ message AdUnit {
   // unit has set appliedAdsenseEnabled, the attribute is defaulted to true.
   optional bool effective_adsense_enabled = 27
       [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // Optional. Non-empty default. Defines the type of refresh rate control for
+  // this ad unit. This field defaults to `DISABLED`.
+  optional RefreshRateTypeEnum.RefreshRateType refresh_rate_type = 78 [
+    (google.api.field_behavior) = OPTIONAL,
+    (google.api.field_behavior) = NON_EMPTY_DEFAULT
+  ];
 }
 
 // Represents the size, environment, and companions of an ad in an ad unit.
 message AdUnitSize {
   // Required. The Size of the AdUnit.
-  Size size = 1 [(google.api.field_behavior) = REQUIRED];
+  optional Size size = 1 [(google.api.field_behavior) = REQUIRED];
 
   // Required. The EnvironmentType of the AdUnit
-  EnvironmentTypeEnum.EnvironmentType environment_type = 2
+  optional EnvironmentTypeEnum.EnvironmentType environment_type = 2
       [(google.api.field_behavior) = REQUIRED];
 
   // The companions for this ad unit size. Companions are only valid if the
   // environment is
-  // [VIDEO_PLAYER][google.ads.admanager.v1.EnvironmentTypeEnum.EnvironmentType].
+  // [VIDEO_PLAYER][google.ads.admanager.v1.EnvironmentTypeEnum.EnvironmentType.VIDEO_PLAYER].
   repeated Size companions = 3;
 }
 
@@ -207,7 +215,7 @@ message AdUnitSize {
 message AdUnitParent {
   // Output only. The parent of the current AdUnit
   // Format: `networks/{network_code}/adUnits/{ad_unit_id}`
-  string parent_ad_unit = 1 [
+  optional string parent_ad_unit = 1 [
     (google.api.field_behavior) = OUTPUT_ONLY,
     (google.api.resource_reference) = {
       type: "admanager.googleapis.com/AdUnit"
@@ -215,22 +223,22 @@ message AdUnitParent {
   ];
 
   // Output only. The display name of the parent AdUnit.
-  string display_name = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  optional string display_name = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
 
   // Output only. A string used to uniquely identify the ad unit for the
   // purposes of serving the ad.
-  string ad_unit_code = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  optional string ad_unit_code = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 // Frequency cap using a label.
 message LabelFrequencyCap {
   // Required. The label to used for frequency capping.
   // Format: "networks/{network_code}/labels/{label_id}"
-  string label = 1 [
+  optional string label = 1 [
     (google.api.field_behavior) = REQUIRED,
     (google.api.resource_reference) = { type: "admanager.googleapis.com/Label" }
   ];
 
   // The frequency cap.
-  FrequencyCap frequency_cap = 2;
+  optional FrequencyCap frequency_cap = 2;
 }

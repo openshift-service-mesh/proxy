@@ -121,7 +121,6 @@ def _build_common_variables(
         unsupported_features = unsupported_features,
         alwayslink = alwayslink,
         use_pch = use_pch,
-        objc_config = ctx.fragments.objc,
         objc_provider = objc_provider,
     )
 
@@ -162,7 +161,6 @@ def _compile(
 
     user_compile_flags = []
     user_compile_flags.extend(_get_compile_rule_copts(common_variables))
-    user_compile_flags.extend(common_variables.objc_config.copts_for_current_compilation_mode)
     user_compile_flags.extend(extra_compile_args)
     user_compile_flags.extend(
         _paths_to_include_args(objc_compilation_context.strict_dependency_includes),
@@ -326,29 +324,35 @@ def _cc_compile_and_link(
         generate_module_map,
     )
 
-    purpose = "{}_non_objc_arc".format(_get_purpose(common_variables))
-    non_arc_primary_module_map_fc = _build_feature_configuration(
-        common_variables,
-        support_parse_headers = False,
-    )
+    # Still needed below for create_linking_context_from_compilation_outputs even when non_arc_srcs is empty.
     non_arc_extensions = _build_variable_extensions(ctx, arc_enabled = False)
-    (non_arc_compilation_context, non_arc_compilation_outputs) = _compile(
-        common_variables,
-        non_arc_primary_module_map_fc,
-        non_arc_extensions,
-        extra_compile_args,
-        priority_headers,
-        non_arc_srcs,
-        private_hdrs,
-        public_hdrs,
-        pch_header,
-        module_map,
-        purpose,
-        generate_module_map = False,
-    )
+    compilation_contexts = [arc_compilation_context]
+    non_arc_compilation_context = None
+    non_arc_compilation_outputs = None
+    if non_arc_srcs:
+        purpose = "{}_non_objc_arc".format(_get_purpose(common_variables))
+        non_arc_primary_module_map_fc = _build_feature_configuration(
+            common_variables,
+            support_parse_headers = False,
+        )
+        (non_arc_compilation_context, non_arc_compilation_outputs) = _compile(
+            common_variables,
+            non_arc_primary_module_map_fc,
+            non_arc_extensions,
+            extra_compile_args,
+            priority_headers,
+            non_arc_srcs,
+            private_hdrs,
+            public_hdrs,
+            pch_header,
+            module_map,
+            purpose,
+            generate_module_map = False,
+        )
+        compilation_contexts.append(non_arc_compilation_context)
 
     compilation_context = cc_common.merge_compilation_contexts(
-        compilation_contexts = [arc_compilation_context, non_arc_compilation_context],
+        compilation_contexts = compilation_contexts,
     )
 
     precompiled_compilation_outputs = cc_common.create_compilation_outputs(
@@ -356,12 +360,15 @@ def _cc_compile_and_link(
         objects = depset(objects),
     )
 
+    all_compilation_outputs = [
+        precompiled_compilation_outputs,
+        arc_compilation_outputs,
+    ]
+    if non_arc_srcs:
+        all_compilation_outputs.append(non_arc_compilation_outputs)
+
     compilation_outputs = cc_common.merge_compilation_outputs(
-        compilation_outputs = [
-            precompiled_compilation_outputs,
-            arc_compilation_outputs,
-            non_arc_compilation_outputs,
-        ],
+        compilation_outputs = all_compilation_outputs,
     )
 
     objc_linking_context = common_variables.objc_linking_context
@@ -400,19 +407,22 @@ def _cc_compile_and_link(
         ctx,
         generate_hidden_top_level_group = True,
     )
-    non_arc_output_groups = cc_helper.build_output_groups_for_emitting_compile_providers(
-        non_arc_compilation_outputs,
-        non_arc_compilation_context,
-        ctx.fragments.cpp,
-        common_variables.toolchain,
-        feature_configuration,
-        ctx,
-        generate_hidden_top_level_group = True,
-    )
+    if non_arc_srcs:
+        non_arc_output_groups = cc_helper.build_output_groups_for_emitting_compile_providers(
+            non_arc_compilation_outputs,
+            non_arc_compilation_context,
+            ctx.fragments.cpp,
+            common_variables.toolchain,
+            feature_configuration,
+            ctx,
+            generate_hidden_top_level_group = True,
+        )
 
-    merged_output_groups = cc_helper.merge_output_groups(
-        [arc_output_groups, non_arc_output_groups],
-    )
+        merged_output_groups = cc_helper.merge_output_groups(
+            [arc_output_groups, non_arc_output_groups],
+        )
+    else:
+        merged_output_groups = arc_output_groups
 
     return (compilation_context, linking_context, compilation_outputs, merged_output_groups)
 
@@ -446,8 +456,7 @@ def _get_pch_file(common_variables):
 
 def _get_purpose(common_variables):
     suffix = common_variables.intermediate_artifacts.archive_file_name_suffix
-    config = common_variables.ctx.bin_dir.path.split("/")[1]
-    return "Objc_build_arch_" + config + "_with_suffix_" + suffix
+    return "Objc_build_arch_with_suffix_" + suffix
 
 compilation_support = struct(
     register_compile_and_archive_actions = _register_compile_and_archive_actions,

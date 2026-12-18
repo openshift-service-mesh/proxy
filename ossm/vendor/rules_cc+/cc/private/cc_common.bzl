@@ -190,22 +190,19 @@ def _create_library_to_link(
         dynamic_library_symlink_path = "",
         interface_library_symlink_path = "",
         must_keep_debug = _UNBOUND):
-    if lto_compilation_context != _UNBOUND:
+    if lto_compilation_context != _UNBOUND or \
+       pic_lto_compilation_context != _UNBOUND or \
+       must_keep_debug != _UNBOUND or \
+       objects != _UNBOUND or \
+       pic_objects != _UNBOUND:
         _cc_internal.check_private_api(allowlist = _PRIVATE_STARLARKIFICATION_ALLOWLIST)
-    else:  # lto_compilation_context == _UNBOUND
+
+    if lto_compilation_context == _UNBOUND:
         lto_compilation_context = None
-    if pic_lto_compilation_context != _UNBOUND:
-        _cc_internal.check_private_api(allowlist = _PRIVATE_STARLARKIFICATION_ALLOWLIST)
-    else:  # pic_lto_compilation_context == _UNBOUND
+    if pic_lto_compilation_context == _UNBOUND:
         pic_lto_compilation_context = None
-    if must_keep_debug != _UNBOUND:
-        _cc_internal.check_private_api(allowlist = _PRIVATE_STARLARKIFICATION_ALLOWLIST)
-    else:
+    if must_keep_debug == _UNBOUND:
         must_keep_debug = False
-    if objects != _UNBOUND:
-        _cc_internal.check_private_api(allowlist = _PRIVATE_STARLARKIFICATION_ALLOWLIST)
-    if pic_objects != _UNBOUND:
-        _cc_internal.check_private_api(allowlist = _PRIVATE_STARLARKIFICATION_ALLOWLIST)
 
     # We cannot check if experimental_starlark_cc_import is set or not here,
     # since there is not ctx. So for a native code to perform the check
@@ -402,10 +399,6 @@ def _check_experimental_cc_shared_library():
 def _incompatible_disable_objc_library_transition():
     _cc_internal.check_private_api(allowlist = _PRIVATE_STARLARKIFICATION_ALLOWLIST)
     return _cc_common_internal.incompatible_disable_objc_library_transition()
-
-def _add_go_exec_groups_to_binary_rules():
-    _cc_internal.check_private_api(allowlist = _PRIVATE_STARLARKIFICATION_ALLOWLIST)
-    return _cc_common_internal.add_go_exec_groups_to_binary_rules()
 
 def _get_tool_requirement_for_action(*, feature_configuration, action_name):
     _cc_internal.check_private_api(allowlist = _PRIVATE_STARLARKIFICATION_ALLOWLIST)
@@ -627,6 +620,27 @@ def _ld_tool_path(*, ctx, cc_toolchain):
     _cc_internal.check_private_api(allowlist = _OLD_STARLARK_API_ALLOWLISTED_PACKAGES)
     return cc_toolchain._tool_paths.get("ld", None)
 
+def _per_file_copts(*, cc_toolchain, source_file, label = None):
+    """Returns the `--per_file_copt`s that apply to compiling `source_file`.
+
+    `compile` adds these flags to the `user_compile_flags` of the compile actions it creates.
+    Callers of `create_compile_action` build their compile variables themselves, so they need to
+    add them to `user_compile_flags` as well, so that their action gets the same flags as the
+    compilation of the same sources.
+
+    Args:
+      cc_toolchain: The `CcToolchainInfo` of the toolchain used for the action.
+      source_file: The `File` compiled by the action; `--per_file_copt` regexes are matched
+        against its path.
+      label: The `Label` the action belongs to, or `None`; `--per_file_copt` regexes are also
+        matched against it.
+
+    Returns:
+      A list of strings.
+    """
+    _cc_internal.check_private_api(allowlist = _CREATE_COMPILE_ACTION_API_ALLOWLISTED_PACKAGES)
+    return _cc_internal.per_file_copts(cc_toolchain._cpp_configuration, source_file, label)
+
 def _create_compile_action(
         *,
         actions,
@@ -757,7 +771,6 @@ cc_common = struct(
     merge_compilation_contexts = merge_compilation_contexts,
     legacy_cc_flags_make_variable_do_not_use = _legacy_cc_flags_make_variable_do_not_use,
     incompatible_disable_objc_library_transition = _incompatible_disable_objc_library_transition,
-    add_go_exec_groups_to_binary_rules = _add_go_exec_groups_to_binary_rules,
     is_cc_toolchain_resolution_enabled_do_not_use = _is_cc_toolchain_resolution_enabled_do_not_use,
     create_cc_toolchain_config_info = create_cc_toolchain_config_info,
     create_linking_context_from_compilation_outputs = _create_linking_context_from_compilation_outputs,
@@ -779,6 +792,7 @@ cc_common = struct(
     objcopy_tool_path = _objcopy_tool_path,
     ld_tool_path = _ld_tool_path,
     create_compile_action = _create_compile_action,
+    per_file_copts = _per_file_copts,
     implementation_deps_allowed_by_allowlist = _implementation_deps_allowed_by_allowlist,
     CcSharedLibraryHintInfo = CcSharedLibraryHintInfo,
     build_extra_link_time_libraries = build_libraries,

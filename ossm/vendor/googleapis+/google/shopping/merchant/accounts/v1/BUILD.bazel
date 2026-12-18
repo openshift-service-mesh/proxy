@@ -50,6 +50,7 @@ proto_library(
         "termsofserviceagreementstate.proto",
         "termsofservicekind.proto",
         "user.proto",
+        "verificationmailsettings.proto",
     ],
     deps = [
         "//google/api:annotations_proto",
@@ -59,6 +60,7 @@ proto_library(
         "//google/shopping/type:type_proto",  # fixed manually
         "//google/type:date_proto",
         "//google/type:datetime_proto",
+        "//google/type:latlng_proto",
         "//google/type:phone_number_proto",
         "//google/type:postal_address_proto",
         "@com_google_protobuf//:empty_proto",
@@ -191,12 +193,11 @@ load(
     "@com_google_googleapis_imports//:imports.bzl",
     "go_gapic_assembly_pkg",
     "go_gapic_library",
-    "go_proto_library",
+    "go_grpc_library",
 )
 
-go_proto_library(
+go_grpc_library(
     name = "accounts_go_proto",
-    compilers = ["@io_bazel_rules_go//proto:go_grpc"],
     importpath = "cloud.google.com/go/shopping/merchant/accounts/apiv1/accountspb",
     protos = [":accounts_proto"],
     deps = [
@@ -204,6 +205,7 @@ go_proto_library(
         "//google/shopping/type:type_go_proto",  # manually fixed
         "//google/type:date_go_proto",
         "//google/type:datetime_go_proto",
+        "//google/type:latlng_go_proto",
         "//google/type:phone_number_go_proto",
         "//google/type:postaladdress_go_proto",
     ],
@@ -423,7 +425,6 @@ load(
 
 csharp_proto_library(
     name = "accounts_csharp_proto",
-    extra_opts = [],
     deps = [":accounts_proto"],
 )
 

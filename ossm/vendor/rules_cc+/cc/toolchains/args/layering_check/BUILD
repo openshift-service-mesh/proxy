@@ -15,6 +15,7 @@
 # module_map = ":builtin_module_map",
 #
 
+load("//cc/toolchains:actions.bzl", "cc_action_type_set")
 load("//cc/toolchains:args.bzl", "cc_args")
 load("//cc/toolchains:feature.bzl", "cc_feature")
 
@@ -45,9 +46,21 @@ cc_feature(
     implies = [":use_module_maps"],
 )
 
+# Source compiles, except C++20 module compiles: there `-fmodule-name` would
+# rename the module, so the dependency scan checks their includes instead.
+# `source_compile_actions` already leaves out `lto_backend`, whose input is LLVM
+# IR, so these flags would only make backend actions that Bazel shares between
+# targets conflict, and `cpp_module_codegen`, which doesn't preprocess.
+cc_action_type_set(
+    name = "layering_check_actions",
+    actions = ["//cc/toolchains/actions:source_compile_actions"],
+    excludes = ["//cc/toolchains/actions:cpp20_module_compile"],
+    visibility = ["//visibility:private"],
+)
+
 cc_args(
     name = "layering_check_args",
-    actions = ["@rules_cc//cc/toolchains/actions:compile_actions"],
+    actions = [":layering_check_actions"],
     args = [
         "-fmodules-strict-decluse",
         "-Wprivate-header",
@@ -56,33 +69,33 @@ cc_args(
 
 cc_args(
     name = "module_name_args",
-    actions = ["@rules_cc//cc/toolchains/actions:compile_actions"],
+    actions = [":layering_check_actions"],
     args = select({
         "//cc/settings:apple_constraint": ["-Xclang"],
         "//conditions:default": [],
     }) + ["-fmodule-name={module_name}"],
     format = {
-        "module_name": "@rules_cc//cc/toolchains/variables:module_name",
+        "module_name": "//cc/toolchains/variables:module_name",
     },
-    requires_not_none = "@rules_cc//cc/toolchains/variables:module_name",
+    requires_not_none = "//cc/toolchains/variables:module_name",
 )
 
 cc_args(
     name = "module_map_file_args",
-    actions = ["@rules_cc//cc/toolchains/actions:compile_actions"],
+    actions = [":layering_check_actions"],
     args = select({
         "//cc/settings:apple_constraint": ["-Xclang"],
         "//conditions:default": [],
     }) + ["-fmodule-map-file={module_map_file}"],
     format = {
-        "module_map_file": "@rules_cc//cc/toolchains/variables:module_map_file",
+        "module_map_file": "//cc/toolchains/variables:module_map_file",
     },
-    requires_not_none = "@rules_cc//cc/toolchains/variables:module_map_file",
+    requires_not_none = "//cc/toolchains/variables:module_map_file",
 )
 
 cc_args(
     name = "dependent_module_map_files_args",
-    actions = ["@rules_cc//cc/toolchains/actions:compile_actions"],
+    actions = [":layering_check_actions"],
     args = select({
         "//cc/settings:apple_constraint": ["-Xclang"],
         "//conditions:default": [],
@@ -90,10 +103,10 @@ cc_args(
         "-fmodule-map-file={dependent_module_map_files}",
     ],
     format = {
-        "dependent_module_map_files": "@rules_cc//cc/toolchains/variables:dependent_module_map_files",
+        "dependent_module_map_files": "//cc/toolchains/variables:dependent_module_map_files",
     },
-    iterate_over = "@rules_cc//cc/toolchains/variables:dependent_module_map_files",
-    requires_not_none = "@rules_cc//cc/toolchains/variables:dependent_module_map_files",
+    iterate_over = "//cc/toolchains/variables:dependent_module_map_files",
+    requires_not_none = "//cc/toolchains/variables:dependent_module_map_files",
 )
 
 filegroup(

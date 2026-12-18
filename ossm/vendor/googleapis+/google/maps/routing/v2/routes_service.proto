@@ -1,4 +1,4 @@
-// Copyright 2025 Google LLC
+// Copyright 2026 Google LLC
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -162,6 +162,7 @@ message ComputeRoutesRequest {
   }
 
   // Extra computations to perform while completing the request.
+  // Additional values may be added in the future.
   enum ExtraComputation {
     // Not used. Requests containing this value will fail.
     EXTRA_COMPUTATION_UNSPECIFIED = 0;
@@ -175,7 +176,7 @@ message ComputeRoutesRequest {
     // Traffic aware polylines for the route(s).
     TRAFFIC_ON_POLYLINE = 3;
 
-    // [`NavigationInstructions`](google.maps.routing.v2.NavigationInstructions.instructions)
+    // [`NavigationInstruction`][google.maps.routing.v2.NavigationInstruction]
     // presented as a formatted HTML text string. This content
     // is meant to be read as-is. This content is for display only.
     // Do not programmatically parse it.
@@ -183,17 +184,32 @@ message ComputeRoutesRequest {
 
     // Flyover information for the route(s). The
     // `routes.polyline_details.flyover_info` fieldmask must be specified to
-    // return this information. This data will only currently be populated for
+    // return this information. This data will currently only be populated for
     // certain metros in India. This feature is experimental, and the
     // SKU/charge is subject to change.
     FLYOVER_INFO_ON_POLYLINE = 7;
 
     // Narrow road information for the route(s). The
     // `routes.polyline_details.narrow_road_info` fieldmask must be specified
-    // to return this information. This data will only currently be populated
+    // to return this information. This data will currently only be populated
     // for certain metros in India. This feature is experimental, and the
     // SKU/charge is subject to change.
     NARROW_ROAD_INFO_ON_POLYLINE = 8;
+
+    // Tunnel information for the route(s). The
+    // `routes.polyline_details.tunnel_info` fieldmask must be specified to
+    // return this information.
+    TUNNEL_INFO_ON_POLYLINE = 9;
+
+    // Bridge information for the route(s). The
+    // `routes.polyline_details.bridge_info` fieldmask must be specified to
+    // return this information.
+    BRIDGE_INFO_ON_POLYLINE = 10;
+
+    // Skyway information for the route(s). The
+    // `routes.polyline_details.skyway_info` fieldmask must be specified to
+    // return this information.
+    SKYWAY_INFO_ON_POLYLINE = 11;
   }
 
   // Required. Origin waypoint.
@@ -235,8 +251,8 @@ message ComputeRoutesRequest {
       [(google.api.field_behavior) = OPTIONAL];
 
   // Optional. The arrival time.
-  // NOTE: Can only be set when
-  // [RouteTravelMode][google.maps.routing.v2.RouteTravelMode] is set to
+  // NOTE: This field is ignored when requests specify a
+  // [RouteTravelMode][google.maps.routing.v2.RouteTravelMode] other than
   // `TRANSIT`. You can specify either `departure_time` or `arrival_time`, but
   // not both. Transit trips are available for up to 7 days in the past or 100
   // days in the future.
@@ -277,9 +293,9 @@ message ComputeRoutesRequest {
   // Optional. If set to true, the service attempts to minimize the overall cost
   // of the route by re-ordering the specified intermediate waypoints. The
   // request fails if any of the intermediate waypoints is a `via` waypoint. Use
-  // `ComputeRoutesResponse.Routes.optimized_intermediate_waypoint_index` to
+  // `ComputeRoutesResponse.routes.optimized_intermediate_waypoint_index` to
   // find the new ordering.
-  // If `ComputeRoutesResponseroutes.optimized_intermediate_waypoint_index` is
+  // If `ComputeRoutesResponse.routes.optimized_intermediate_waypoint_index` is
   // not requested in the `X-Goog-FieldMask` header, the request fails.
   // If `optimize_waypoint_order` is set to false,
   // `ComputeRoutesResponse.optimized_intermediate_waypoint_index` will be
@@ -431,6 +447,7 @@ message ComputeRouteMatrixRequest {
   // traffic. This setting affects the value returned in the duration field in
   // the [RouteMatrixElement][google.maps.routing.v2.RouteMatrixElement] which
   // contains the predicted time in traffic based on historical averages.
+  // `TrafficModel` is only available for requests that have set
   // [RoutingPreference][google.maps.routing.v2.RoutingPreference] to
   // `TRAFFIC_AWARE_OPTIMAL` and
   // [RouteTravelMode][google.maps.routing.v2.RouteTravelMode] to `DRIVE`.

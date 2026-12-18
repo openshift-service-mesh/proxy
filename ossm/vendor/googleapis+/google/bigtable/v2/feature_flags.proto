@@ -1,4 +1,4 @@
-// Copyright 2025 Google LLC
+// Copyright 2026 Google LLC
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -15,6 +15,8 @@
 syntax = "proto3";
 
 package google.bigtable.v2;
+
+import "google/api/field_behavior.proto";
 
 option csharp_namespace = "Google.Cloud.Bigtable.V2";
 option go_package = "cloud.google.com/go/bigtable/apiv2/bigtablepb;bigtablepb";
@@ -67,4 +69,17 @@ message FeatureFlags {
 
   // Notify the server that the client explicitly opted in for Direct Access.
   bool direct_access_requested = 10;
+
+  // If the client can support using BigtablePeerInfo.
+  bool peer_info = 11;
+
+  // Indicates whether the client supports the Bigtable Sessions API.
+  bool sessions_compatible = 12;
+
+  // Internal flag to force sessions for internal projects.
+  bool sessions_required = 13;
+
+  // Optional. Indicates whether the client supports microsecond precision
+  // timestamps.
+  bool microsecond_timestamp = 14 [(google.api.field_behavior) = OPTIONAL];
 }

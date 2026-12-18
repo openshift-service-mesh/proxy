@@ -2458,4 +2458,190 @@ EOF
     > "$TEST_log" || fail "expected build success"
 }
 
+function test_command_line_splitting_dynamic_library_with_ifso() {
+  local pkg="bazel_internal/test_rules/cc/dynamic_ifso_param_file"
+  rm -rf "$pkg"
+  mkdir -p "$pkg"
+
+  cat > "$pkg/cc_toolchain_config.bzl" <<'EOF'
+load("@rules_cc//cc:cc_toolchain_config_lib.bzl", "feature")
+load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
+load("@rules_cc//cc/toolchains:cc_toolchain_config_info.bzl", "CcToolchainConfigInfo")
+
+def _impl(ctx):
+    return cc_common.create_cc_toolchain_config_info(
+        ctx = ctx,
+        toolchain_identifier = "test-unix-ifso-toolchain",
+        host_system_name = "local",
+        target_system_name = "local",
+        target_cpu = "k8",
+        target_libc = "unknown",
+        compiler = "compiler",
+        abi_version = "unknown",
+        abi_libc_version = "unknown",
+        features = [
+            feature(name = "supports_dynamic_linker", enabled = True),
+            feature(name = "supports_interface_shared_libraries", enabled = True),
+        ],
+    )
+
+cc_toolchain_config = rule(
+    implementation = _impl,
+    provides = [CcToolchainConfigInfo],
+    fragments = ["cpp"],
+)
+EOF
+
+  cat > "$pkg/link_rule.bzl" <<'EOF'
+load("@rules_cc//cc:find_cc_toolchain.bzl", "find_cc_toolchain", "use_cc_toolchain")
+load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
+
+def _link_rule_impl(ctx):
+    cc_toolchain = find_cc_toolchain(ctx)
+    feature_configuration = cc_common.configure_features(
+        ctx = ctx,
+        cc_toolchain = cc_toolchain,
+    )
+    cc_common.link(
+        actions = ctx.actions,
+        feature_configuration = feature_configuration,
+        cc_toolchain = cc_toolchain,
+        name = ctx.label.name,
+        output_type = "dynamic_library",
+        emit_interface_shared_library = True,
+    )
+    return []
+
+cc_link_rule = rule(
+    implementation = _link_rule_impl,
+    fragments = ["cpp"],
+    toolchains = use_cc_toolchain(),
+)
+
+def _link_args_aspect_impl(target, ctx):
+    link_actions = [a for a in target.actions if a.mnemonic == "CppLink"]
+    if len(link_actions) != 1:
+        fail("Expected 1 CppLink action, got %d" % len(link_actions))
+    link_action = link_actions[0]
+    output_paths = [f.short_path for f in link_action.outputs.to_list()]
+    if not any([p.endswith(".ifso") for p in output_paths]):
+        fail("Expected an .ifso output in CppLink outputs, got: %s" % output_paths)
+    out = ctx.actions.declare_file(ctx.label.name + "_link_args.txt")
+    ctx.actions.run_shell(
+        outputs = [out],
+        command = 'printf "%s\\n" "$@" > ' + out.path,
+        arguments = [link_action.args[1]],
+    )
+    return [OutputGroupInfo(link_args = depset([out]))]
+
+link_args_aspect = aspect(implementation = _link_args_aspect_impl)
+EOF
+
+  touch "$pkg/foo.cc"
+
+  cat > "$pkg/BUILD" <<'EOF'
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_cc//cc/toolchains:cc_toolchain.bzl", "cc_toolchain")
+load(":cc_toolchain_config.bzl", "cc_toolchain_config")
+load(":link_rule.bzl", "cc_link_rule")
+
+filegroup(name = "empty")
+
+cc_toolchain_config(name = "config")
+
+cc_toolchain(
+    name = "cc_toolchain",
+    all_files = ":empty",
+    ar_files = ":empty",
+    as_files = ":empty",
+    compiler_files = ":empty",
+    dwp_files = ":empty",
+    linker_files = ":empty",
+    objcopy_files = ":empty",
+    strip_files = ":empty",
+    supports_param_files = True,
+    toolchain_config = ":config",
+)
+
+toolchain(
+    name = "toolchain",
+    toolchain = ":cc_toolchain",
+    toolchain_type = "@rules_cc//cc:toolchain_type",
+)
+
+cc_link_rule(name = "dynamic_lib")
+
+cc_library(
+    name = "nodeps_lib",
+    srcs = ["foo.cc"],
+)
+EOF
+
+  bazel build \
+    --extra_toolchains="//$pkg:toolchain" \
+    --aspects="//$pkg:link_rule.bzl%link_args_aspect" \
+    --output_groups=link_args \
+    "//$pkg:dynamic_lib" \
+    "//$pkg:nodeps_lib" \
+    >& "$TEST_log" || fail "Expected build to succeed"
+
+  grep -qE '^@.*\.params$' "bazel-bin/$pkg/dynamic_lib_link_args.txt" \
+    || fail "Expected dynamic library with .ifso to use a parameter file, got: $(cat "bazel-bin/$pkg/dynamic_lib_link_args.txt")"
+  if grep -q '\.params$' "bazel-bin/$pkg/nodeps_lib_link_args.txt"; then
+    fail "Expected nodeps dynamic library with .ifso not to use a parameter file, got: $(cat "bazel-bin/$pkg/nodeps_lib_link_args.txt")"
+  fi
+}
+
+function test_tree_artifact_objects_are_linked_unconditionally() {
+  local -r pkg="${FUNCNAME[0]}"
+  mkdir -p "$pkg"
+  cat > "$pkg/defs.bzl" <<'EOF'
+def _gen_srcs_impl(ctx):
+    out = ctx.actions.declare_directory(ctx.label.name)
+    ctx.actions.run_shell(
+        inputs = ctx.files.srcs,
+        outputs = [out],
+        command = "mkdir -p {out} && cp {srcs} {out}".format(
+            out = out.path,
+            srcs = " ".join([src.path for src in ctx.files.srcs]),
+        ),
+    )
+    return [DefaultInfo(files = depset([out]))]
+
+gen_srcs = rule(
+    implementation = _gen_srcs_impl,
+    attrs = {"srcs": attr.label_list(allow_files = True)},
+)
+EOF
+  cat > "$pkg/BUILD" <<'EOF'
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load(":defs.bzl", "gen_srcs")
+
+gen_srcs(
+    name = "gen",
+    srcs = ["registered.cc"],
+)
+
+cc_binary(
+    name = "main",
+    srcs = [
+        "main.cc",
+        ":gen",
+    ],
+)
+EOF
+  # Nothing references this object file, but it is part of the binary's sources.
+  cat > "$pkg/registered.cc" <<'EOF'
+#include <cstdio>
+
+static int registered = (std::puts("registered"), 0);
+EOF
+  cat > "$pkg/main.cc" <<'EOF'
+int main() { return 0; }
+EOF
+
+  bazel run "//$pkg:main" >& "$TEST_log" || fail "Expected build to succeed"
+  expect_log "registered"
+}
+
 run_suite "cc_integration_test"

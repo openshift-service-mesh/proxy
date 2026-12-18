@@ -153,7 +153,7 @@ def _get_full_xcode_version(developer_dir: Path) -> str:
     env = dict(os.environ)
     env["DEVELOPER_DIR"] = developer_dir.as_posix()
     output = subprocess.check_output(
-        ["xcodebuild", "-version"],
+        ["/usr/bin/xcodebuild", "-version"],
         env=env,
         text=True,
     )
@@ -709,7 +709,7 @@ def _scan(
         )
         cmd = (
             [
-                "xcrun",
+                "/usr/bin/xcrun",
                 "swiftc",
                 "-scan-dependencies",
                 str(stub),
@@ -759,7 +759,7 @@ def _resolve_sdk_path(*, developer_dir: Path, sdk: str) -> Path:
     env["DEVELOPER_DIR"] = developer_dir.as_posix()
     try:
         output = subprocess.check_output(
-            ["xcrun", "--sdk", sdk.lower(), "--show-sdk-path"],
+            ["/usr/bin/xcrun", "--sdk", sdk.lower(), "--show-sdk-path"],
             env=env,
             text=True,
             stderr=subprocess.PIPE,
@@ -789,6 +789,7 @@ def _discover_all_modules(
     sdk_path = _resolve_sdk_path(developer_dir=developer_dir, sdk=sdk)
     framework_search_paths = [
         platform_developer_path / "Library/Frameworks",
+        sdk_path / "Developer/Library/Frameworks",
         sdk_path / "System/Library/Frameworks",
     ]
     swift_search_paths = [
@@ -804,6 +805,9 @@ def _discover_all_modules(
     for directory in set(
         framework_search_paths + library_search_paths + swift_search_paths
     ):
+        if not directory.is_dir():
+            continue
+
         for x in directory.iterdir():
             if x.stem in excluded_modules:
                 continue

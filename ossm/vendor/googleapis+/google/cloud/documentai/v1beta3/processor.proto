@@ -1,4 +1,4 @@
-// Copyright 2025 Google LLC
+// Copyright 2026 Google LLC
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -56,11 +56,11 @@ message ProcessorVersion {
   message GenAiModelInfo {
     // Information for a pretrained Google-managed foundation model.
     message FoundationGenAiModelInfo {
-      // Whether finetuning is allowed for this base processor version.
+      // Whether fine tuning is allowed for this base processor version.
       bool finetuning_allowed = 1;
 
       // The minimum number of labeled documents in the training dataset
-      // required for finetuning.
+      // required for fine tuning.
       int32 min_train_labeled_documents = 2;
     }
 
@@ -148,29 +148,35 @@ message ProcessorVersion {
   // The display name of the processor version.
   string display_name = 2;
 
-  // The schema of the processor version. Describes the output.
-  DocumentSchema document_schema = 12;
+  // Output only. The schema of the processor version. Describes the output.
+  DocumentSchema document_schema = 12
+      [(google.api.field_behavior) = OUTPUT_ONLY];
 
   // Output only. The state of the processor version.
   State state = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
 
-  // The time the processor version was created.
-  google.protobuf.Timestamp create_time = 7;
+  // Output only. The time the processor version was created.
+  google.protobuf.Timestamp create_time = 7
+      [(google.api.field_behavior) = OUTPUT_ONLY];
 
-  // The most recently invoked evaluation for the processor version.
-  EvaluationReference latest_evaluation = 8;
+  // Output only. The most recently invoked evaluation for the processor
+  // version.
+  EvaluationReference latest_evaluation = 8
+      [(google.api.field_behavior) = OUTPUT_ONLY];
 
-  // The KMS key name used for encryption.
-  string kms_key_name = 9;
+  // Output only. The KMS key name used for encryption.
+  string kms_key_name = 9 [(google.api.field_behavior) = OUTPUT_ONLY];
 
-  // The KMS key version with which data is encrypted.
-  string kms_key_version_name = 10;
+  // Output only. The KMS key version with which data is encrypted.
+  string kms_key_version_name = 10 [(google.api.field_behavior) = OUTPUT_ONLY];
 
   // Output only. Denotes that this `ProcessorVersion` is managed by Google.
   bool google_managed = 11 [(google.api.field_behavior) = OUTPUT_ONLY];
 
-  // If set, information about the eventual deprecation of this version.
-  DeprecationInfo deprecation_info = 13;
+  // Output only. If set, information about the eventual deprecation of this
+  // version.
+  DeprecationInfo deprecation_info = 13
+      [(google.api.field_behavior) = OUTPUT_ONLY];
 
   // Output only. The model type of this processor version.
   ModelType model_type = 15 [(google.api.field_behavior) = OUTPUT_ONLY];
@@ -184,6 +190,12 @@ message ProcessorVersion {
   // Output only. Information about Generative AI model-based processor
   // versions.
   GenAiModelInfo gen_ai_model_info = 18
+      [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // Output only. The grounding settings of the processor version. This can only
+  // be set using TrainProcessorVersionRequest to override the default grounding
+  // settings.
+  GroundingSettings grounding_settings = 21
       [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
@@ -275,8 +287,9 @@ message Processor {
     (google.api.field_behavior) = IMMUTABLE
   ];
 
-  // The time the processor was created.
-  google.protobuf.Timestamp create_time = 7;
+  // Output only. The time the processor was created.
+  google.protobuf.Timestamp create_time = 7
+      [(google.api.field_behavior) = OUTPUT_ONLY];
 
   // The [KMS key](https://cloud.google.com/security-key-management) used for
   // encryption and decryption in CMEK scenarios.
@@ -287,4 +300,33 @@ message Processor {
 
   // Output only. Reserved for future use.
   bool satisfies_pzi = 13 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Settings for grounding extractions.
+message GroundingSettings {
+  // Grounding type options.
+  enum GroundingType {
+    // The default value. Behaves like HARD.
+    GROUNDING_TYPE_UNSPECIFIED = 0;
+
+    // Requires exact match with OCR text for extractions.
+    HARD = 1;
+
+    // Allows for minor discrepancies between LLM output and OCR text.
+    OCR_RELAXED = 2;
+
+    // LLM extractions are used without strict OCR matching. Bounding boxes may
+    // be approximated or absent.
+    NO_GROUNDING = 3;
+  }
+
+  // The type of grounding to apply.
+  GroundingType grounding_type = 1;
+}
+
+// Overrides to apply when creating a new processor version.
+message ProcessorVersionOverrides {
+  // Optional. Grounding settings to override the default values.
+  GroundingSettings grounding_settings = 1
+      [(google.api.field_behavior) = OPTIONAL];
 }

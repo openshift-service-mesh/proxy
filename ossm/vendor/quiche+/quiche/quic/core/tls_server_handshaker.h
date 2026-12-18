@@ -39,6 +39,7 @@
 #include "quiche/quic/core/quic_time_accumulator.h"
 #include "quiche/quic/core/quic_types.h"
 #include "quiche/quic/core/tls_handshaker.h"
+#include "quiche/quic/platform/api/quic_flags.h"
 #include "quiche/quic/platform/api/quic_socket_address.h"
 #include "quiche/common/platform/api/quiche_export.h"
 #include "quiche/common/platform/api/quiche_reference_counted.h"
@@ -138,6 +139,18 @@ class QUICHE_EXPORT TlsServerHandshaker : public TlsHandshaker,
   }
 
  protected:
+  // Tracks signature computation status. Stays kNotCompleted until
+  // PrivateKeyComplete() finishes with
+  // quic_record_compute_signature_failure_details enabled.
+  enum class ComputeSignatureStatus : uint8_t {
+    kNotCompleted = 0,
+    kSucceeded,
+    kFailed,
+    // OnComputeSignatureDone received ok=true, but PrivateKeyComplete rejected
+    // the signature (empty or larger than max_out).
+    kInvalidSignature,
+  };
+
   // Override for tracing.
   void InfoCallback(int type, int value) override;
 
@@ -213,6 +226,18 @@ class QUICHE_EXPORT TlsServerHandshaker : public TlsHandshaker,
   // that.
   bool HasValidSignature(size_t max_signature_size) const;
 
+  bool record_compute_signature_failure_details() const {
+    return record_compute_signature_failure_details_;
+  }
+
+  ComputeSignatureStatus compute_signature_status() const {
+    return compute_signature_status_;
+  }
+
+  const ProofSourceHandle* absl_nullable proof_source_handle() const {
+    return proof_source_handle_.get();
+  }
+
   // ProofSourceHandleCallback implementation:
   void OnSelectCertificateDone(bool ok, bool is_sync, SSLConfig ssl_config,
                                absl::string_view ticket_encryption_key,
@@ -273,7 +298,7 @@ class QUICHE_EXPORT TlsServerHandshaker : public TlsHandshaker,
     // Close the handle. Cancel the pending signature operation, if any.
     void CloseHandle() override;
 
-    // Delegates to `proof_source_->GetCertChains()`.
+    // Delegates to `proof_source_->GetCertChainsForClientHello()`.
     //
     // Returns `QUIC_SUCCESS` or `QUIC_FAILURE`. Never returns `QUIC_PENDING`.
     QuicAsyncStatus SelectCertificate(
@@ -413,6 +438,11 @@ class QUICHE_EXPORT TlsServerHandshaker : public TlsHandshaker,
 
   std::string cert_verify_sig_;
   std::unique_ptr<ProofSource::Details> proof_source_details_;
+  const bool record_compute_signature_failure_details_ =
+      GetQuicReloadableFlag(quic_record_compute_signature_failure_details);
+  bool compute_signature_callback_ok_ = false;
+  ComputeSignatureStatus compute_signature_status_ =
+      ComputeSignatureStatus::kNotCompleted;
 
   // Count the duration of the current async operation, if any.
   std::optional<QuicTimeAccumulator> async_op_timer_;

@@ -5,6 +5,15 @@ title: Data Manager API
 
 apis:
 - name: google.ads.datamanager.v1.IngestionService
+- name: google.ads.datamanager.v1.MarketingDataInsightsService
+- name: google.ads.datamanager.v1.PartnerLinkService
+- name: google.ads.datamanager.v1.ReportingService
+- name: google.ads.datamanager.v1.UserListDirectLicenseService
+- name: google.ads.datamanager.v1.UserListGlobalLicenseService
+- name: google.ads.datamanager.v1.UserListService
+
+enums:
+- name: google.ads.datamanager.v1.ErrorReason
 
 documentation:
   summary: |-
@@ -17,11 +26,72 @@ authentication:
     oauth:
       canonical_scopes: |-
         https://www.googleapis.com/auth/datamanager
+  - selector: google.ads.datamanager.v1.MarketingDataInsightsService.RetrieveInsights
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/datamanager
+  - selector: 'google.ads.datamanager.v1.PartnerLinkService.*'
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/datamanager,
+        https://www.googleapis.com/auth/datamanager.partnerlink
+  - selector: google.ads.datamanager.v1.ReportingService.RetrievePartnerMatchReport
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/datamanager
+  - selector: 'google.ads.datamanager.v1.UserListDirectLicenseService.*'
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/datamanager
+  - selector: 'google.ads.datamanager.v1.UserListGlobalLicenseService.*'
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/datamanager
+  - selector: 'google.ads.datamanager.v1.UserListService.*'
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/datamanager
 
 publishing:
-  new_issue_uri: https://issuetracker.google.com/issues/new?component=1728488
+  new_issue_uri: https://issuetracker.google.com/issues/new?component=1812065
   documentation_uri: https://developers.google.com/data-manager
   api_short_name: datamanager
   github_label: 'api: datamanager'
   doc_tag_prefix: datamanager
   organization: ADS
+  library_settings:
+  - version: google.ads.datamanager.v1
+    launch_stage: GA
+    java_settings:
+      common:
+        destinations:
+        - PACKAGE_MANAGER
+    cpp_settings:
+      common:
+        destinations:
+        - PACKAGE_MANAGER
+    php_settings:
+      common:
+        destinations:
+        - PACKAGE_MANAGER
+    python_settings:
+      common:
+        destinations:
+        - PACKAGE_MANAGER
+    node_settings:
+      common:
+        destinations:
+        - PACKAGE_MANAGER
+    dotnet_settings:
+      common:
+        destinations:
+        - PACKAGE_MANAGER
+    ruby_settings:
+      common:
+        destinations:
+        - PACKAGE_MANAGER
+    go_settings:
+      common:
+        destinations:
+        - PACKAGE_MANAGER
+  proto_reference_documentation_uri: https://developers.google.com/data-manager/api/reference/rpc

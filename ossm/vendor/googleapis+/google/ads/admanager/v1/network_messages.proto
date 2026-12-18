@@ -1,4 +1,4 @@
-// Copyright 2025 Google LLC
+// Copyright 2026 Google LLC
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -16,6 +16,7 @@ syntax = "proto3";
 
 package google.ads.admanager.v1;
 
+import "google/ads/admanager/v1/third_party_data_declaration.proto";
 import "google/api/field_behavior.proto";
 import "google/api/resource.proto";
 
@@ -41,20 +42,20 @@ message Network {
   string name = 1 [(google.api.field_behavior) = IDENTIFIER];
 
   // Optional. Display name for Network.
-  string display_name = 2 [(google.api.field_behavior) = OPTIONAL];
+  optional string display_name = 2 [(google.api.field_behavior) = OPTIONAL];
 
   // Output only. Network Code.
-  string network_code = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  optional string network_code = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
 
   // Output only. Property code.
-  string property_code = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  optional string property_code = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
 
   // Output only. Time zone associated with the delivery of orders and
   // reporting.
-  string time_zone = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+  optional string time_zone = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
 
   // Output only. Primary currency code, in ISO-4217 format.
-  string currency_code = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+  optional string currency_code = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
 
   // Optional. Currency codes that can be used as an alternative to the primary
   // currency code for trafficking Line Items.
@@ -64,7 +65,7 @@ message Network {
   // Output only. Top most [Ad Unit](google.ads.admanager.v1.AdUnit) to which
   // descendant Ad Units can be added.
   // Format: networks/{network_code}/adUnits/{ad_unit}
-  string effective_root_ad_unit = 8 [
+  optional string effective_root_ad_unit = 8 [
     (google.api.field_behavior) = OUTPUT_ONLY,
     (google.api.resource_reference) = {
       type: "admanager.googleapis.com/AdUnit"
@@ -72,8 +73,29 @@ message Network {
   ];
 
   // Output only. Whether this is a test network.
-  bool test_network = 10 [(google.api.field_behavior) = OUTPUT_ONLY];
+  optional bool test_network = 10 [(google.api.field_behavior) = OUTPUT_ONLY];
 
   // Output only. Network ID.
-  int64 network_id = 11 [(google.api.field_behavior) = OUTPUT_ONLY];
+  optional int64 network_id = 11 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// The `DefaultThirdPartyDataDeclaration` singleton resource.
+message DefaultThirdPartyDataDeclaration {
+  option (google.api.resource) = {
+    type: "admanager.googleapis.com/DefaultThirdPartyDataDeclaration"
+    pattern: "networks/{network_code}/defaultThirdPartyDataDeclaration"
+    plural: "defaultThirdPartyDataDeclarations"
+    singular: "defaultThirdPartyDataDeclaration"
+  };
+
+  // Identifier. The resource name of the `DefaultThirdPartyDataDeclaration`.
+  // Format: `networks/{network_code}/defaultThirdPartyDataDeclaration`
+  string name = 1 [(google.api.field_behavior) = IDENTIFIER];
+
+  // Optional. Returns the default
+  // [ThirdPartyDataDeclaration][google.ads.admanager.v1.ThirdPartyDataDeclaration]
+  // for this network. If this setting has never been updated on your network,
+  // then this API response will be unset.
+  optional ThirdPartyDataDeclaration third_party_data_declaration = 2
+      [(google.api.field_behavior) = OPTIONAL];
 }

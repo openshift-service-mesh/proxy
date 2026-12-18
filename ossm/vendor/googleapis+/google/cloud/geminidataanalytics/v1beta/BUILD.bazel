@@ -24,6 +24,7 @@ load("@rules_proto//proto:defs.bzl", "proto_library")
 proto_library(
     name = "geminidataanalytics_proto",
     srcs = [
+        "agent_context.proto",
         "context.proto",
         "conversation.proto",
         "credentials.proto",
@@ -32,6 +33,7 @@ proto_library(
         "data_analytics_agent.proto",
         "data_chat_service.proto",
         "datasource.proto",
+        "usage.proto",
     ],
     deps = [
         "//google/api:annotations_proto",
@@ -46,6 +48,7 @@ proto_library(
         "@com_google_protobuf//:field_mask_proto",
         "@com_google_protobuf//:struct_proto",
         "@com_google_protobuf//:timestamp_proto",
+        "@com_google_protobuf//:wrappers_proto",
     ],
 )
 
@@ -353,6 +356,7 @@ load(
 
 csharp_proto_library(
     name = "geminidataanalytics_csharp_proto",
+    extra_opts = [],
     deps = [":geminidataanalytics_proto"],
 )
 

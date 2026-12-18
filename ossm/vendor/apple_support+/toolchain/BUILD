@@ -43,7 +43,6 @@ MARKER_FEATURES = [
     "parse_headers",
     "parse_headers_as_c",
     "sanitize_pwd",
-    "set_soname",
     "skip_virtual_includes",
 ]
 
@@ -51,10 +50,7 @@ ENABLED_MARKERS = [
     "archive_param_file",
     "module_map_without_extern_module",
     "sanitize_pwd",
-    "set_soname",
-] + (
-    ["gcc_quoting_for_param_files"] if bazel_features.cc.fixed_dsym_path_quoting else []
-)
+]
 
 cc_feature_set(
     name = "_empty_feature_set",
@@ -104,7 +100,9 @@ cc_feature_set(
 
 cc_feature_set(
     name = "_enabled_markers",
-    all_of = ENABLED_MARKERS + select({
+    all_of = ENABLED_MARKERS + (
+        ["gcc_quoting_for_param_files"] if bazel_features.cc.fixed_dsym_path_quoting else []
+    ) + select({
         "//configs:apple": [],
         "//conditions:default": [":supports_pic"],
     }),
@@ -431,6 +429,21 @@ enableable_feature(
     name = "suppress_warnings",
     actions = _LIMITED_COMPILE_ACTIONS,
     args = ["-w"],
+)
+
+# --save_temps actions receive compile-only flags such as -c.
+cc_args(
+    name = "save_temps_assembly_flags",
+    actions = _LIMITED_COMPILE_ACTIONS,
+    args = ["-Qunused-arguments"],
+    requires_not_none = "@rules_cc//cc/toolchains/variables:output_assembly_file",
+)
+
+cc_args(
+    name = "save_temps_preprocess_flags",
+    actions = _LIMITED_COMPILE_ACTIONS,
+    args = ["-Qunused-arguments"],
+    requires_not_none = "@rules_cc//cc/toolchains/variables:output_preprocess_file",
 )
 
 cc_args(

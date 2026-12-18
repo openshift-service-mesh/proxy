@@ -10,6 +10,8 @@ apis:
 
 types:
 - name: google.devtools.artifactregistry.v1.BatchDeleteVersionsMetadata
+- name: google.devtools.artifactregistry.v1.ExportArtifactMetadata
+- name: google.devtools.artifactregistry.v1.ExportArtifactResponse
 - name: google.devtools.artifactregistry.v1.GenericArtifact
 - name: google.devtools.artifactregistry.v1.GoModule
 - name: google.devtools.artifactregistry.v1.ImportAptArtifactsMetadata
@@ -40,7 +42,15 @@ documentation:
     description: Gets information about a location.
 
   - selector: google.cloud.location.Locations.ListLocations
-    description: Lists information about the supported locations for this service.
+    description: |-
+      Lists information about the supported locations for this service.
+      This method can be called in two ways:
+
+      *   **List all public locations:** Use the path `GET /v1/locations`.
+      *   **List project-visible locations:** Use the path
+      `GET /v1/projects/{project_id}/locations`. This may include public
+      locations as well as private or other locations specifically visible
+      to the project.
 
 http:
   rules:
@@ -113,6 +123,10 @@ authentication:
       canonical_scopes: |-
         https://www.googleapis.com/auth/cloud-platform
   - selector: google.devtools.artifactregistry.v1.ArtifactRegistry.DeleteVersion
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/cloud-platform
+  - selector: google.devtools.artifactregistry.v1.ArtifactRegistry.ExportArtifact
     oauth:
       canonical_scopes: |-
         https://www.googleapis.com/auth/cloud-platform

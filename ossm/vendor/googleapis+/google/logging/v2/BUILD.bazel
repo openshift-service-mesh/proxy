@@ -124,12 +124,11 @@ load(
     "@com_google_googleapis_imports//:imports.bzl",
     "go_gapic_assembly_pkg",
     "go_gapic_library",
-    "go_proto_library",
+    "go_grpc_library",
 )
 
-go_proto_library(
+go_grpc_library(
     name = "logging_go_proto",
-    compilers = ["@io_bazel_rules_go//proto:go_grpc"],
     importpath = "cloud.google.com/go/logging/apiv2/loggingpb",
     protos = [":logging_proto"],
     deps = [
@@ -241,7 +240,7 @@ php_gapic_library(
     srcs = [":logging_proto_with_info"],
     gapic_yaml = "logging_gapic.yaml",
     grpc_service_config = "logging_grpc_service_config.json",
-    migration_mode = "MIGRATING",
+    migration_mode = "NEW_SURFACE_ONLY",
     rest_numeric_enums = True,
     service_yaml = "logging_v2.yaml",
     transport = "grpc+rest",
