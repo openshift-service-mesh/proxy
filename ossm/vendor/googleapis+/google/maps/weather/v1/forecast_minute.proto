@@ -1,0 +1,95 @@
+// Copyright 2026 Google LLC
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+syntax = "proto3";
+
+package google.maps.weather.v1;
+
+import "google/maps/weather/v1/precipitation.proto";
+import "google/type/interval.proto";
+
+option csharp_namespace = "Google.Geo.Weather.V1";
+option go_package = "cloud.google.com/go/maps/weather/apiv1/weatherpb;weatherpb";
+option java_multiple_files = true;
+option java_outer_classname = "ForecastMinuteProto";
+option java_package = "com.google.maps.weather.v1";
+option objc_class_prefix = "GMWV1";
+option php_namespace = "Google\\Geo\\Weather\\V1";
+
+// Represents a segment of precipitation forecast data.
+message PrecipitationSegment {
+  // The type of precipitation.
+  enum DominantPrecipitationType {
+    // Unspecified precipitation type.
+    DOMINANT_PRECIPITATION_TYPE_UNSPECIFIED = 0;
+
+    // No precipitation.
+    NONE = 1;
+
+    // Rain.
+    RAIN = 2;
+
+    // Snow.
+    SNOW = 3;
+
+    // Hail.
+    HAIL = 4;
+  }
+
+  // Precipitation intensity of the segment.
+  enum PrecipitationIntensity {
+    // Unknown precipitation intensity.
+    PRECIPITATION_INTENSITY_UNSPECIFIED = 0;
+
+    // No precipitation intensity.
+    NO_INTENSITY = 1;
+
+    // Light precipitation intensity.
+    LIGHT = 2;
+
+    // Moderate precipitation intensity.
+    MODERATE = 3;
+
+    // Heavy precipitation intensity.
+    HEAVY = 4;
+
+    // Mid-light precipitation intensity.
+    MID_LIGHT = 5;
+
+    // Mid-moderate precipitation intensity.
+    MID_MODERATE = 6;
+
+    // Mid-heavy precipitation intensity.
+    MID_HEAVY = 7;
+  }
+
+  // The timeframe relevant to the segment.
+  google.type.Interval time_frame = 1;
+
+  // The type of precipitation.
+  DominantPrecipitationType type = 2;
+
+  // The chance of precipitation.
+  // Values are in percentages ranging from 0 to 100.
+  int32 probability = 3;
+
+  // Quantitative precipitation forecast
+  QuantitativePrecipitationForecast qpf = 4;
+
+  // Snow quantitative precipitation forecast
+  QuantitativePrecipitationForecast snowfall_amount = 5;
+
+  // Precipitation intensity of the segment.
+  PrecipitationIntensity intensity = 6;
+}

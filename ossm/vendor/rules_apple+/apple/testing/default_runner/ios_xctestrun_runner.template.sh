@@ -118,16 +118,24 @@ function escape() {
   echo "$escaped"
 }
 
+xctest_launch_args=()
+if [[ "%(disable_aggressive_symbolication)s" == true ]]; then
+  xctest_launch_args+=(-XCTDisableAggressiveSymbolication YES)
+fi
+
 # Gather command line arguments for `CommandLineArguments` in the xctestrun file
 xctestrun_cmd_line_args_section=""
-if [[ -n "${command_line_args:-}" ]]; then
+if [[ -n "${command_line_args:-}" || ${#xctest_launch_args[@]} -gt 0 ]]; then
   xctestrun_cmd_line_args_section="\n"
   saved_IFS=$IFS
   IFS=","
-  for cmd_line_arg in ${command_line_args[@]}; do
+  for cmd_line_arg in ${command_line_args[@]+${command_line_args[@]}}; do
     xctestrun_cmd_line_args_section+="      <string>$cmd_line_arg</string>\n"
   done
   IFS=$saved_IFS
+  for launch_arg in ${xctest_launch_args[@]+"${xctest_launch_args[@]}"}; do
+    xctestrun_cmd_line_args_section+="      <string>$launch_arg</string>\n"
+  done
   xctestrun_cmd_line_args_section="    <key>CommandLineArguments</key>\n    <array>$xctestrun_cmd_line_args_section    </array>"
 fi
 
@@ -270,7 +278,7 @@ if [[ -n "$test_host_path" ]]; then
       # bundle, the XCTRunner which hosts the test bundle will fail to be
       # launched. So removing the arm64e arch from XCTRunner can resolve this
       # case.
-      /usr/bin/lipo "$test_tmp_dir/$runner_app/XCTRunner" -remove arm64e -output "$test_tmp_dir/$runner_app/XCTRunner"
+      lipo "$test_tmp_dir/$runner_app/XCTRunner" -remove arm64e -output "$test_tmp_dir/$runner_app/XCTRunner"
     fi
     test_host_mobileprovision_path="$test_tmp_dir/$test_host_name.app/embedded.mobileprovision"
     # Only engage signing workflow if the test host is signed
@@ -309,7 +317,7 @@ else
 fi
 
 sanitizer_dyld_env=""
-readonly sanitizer_root="$test_tmp_dir/$test_bundle_name.xctest/Frameworks"
+readonly sanitizer_root="$(dirname "$test_bundle_binary")/Frameworks"
 for sanitizer in "$sanitizer_root"/libclang_rt.*.dylib; do
   [[ -e "$sanitizer" ]] || continue
 
@@ -320,7 +328,7 @@ for sanitizer in "$sanitizer_root"/libclang_rt.*.dylib; do
 done
 
 main_thread_checker_dyld_env=""
-readonly main_thread_checker_root="$test_tmp_dir/$test_bundle_name.xctest/Frameworks"
+readonly main_thread_checker_root="$(dirname "$test_bundle_binary")/Frameworks"
 main_thread_checker="$main_thread_checker_root/libMainThreadChecker.dylib"
 if [[ -e "$main_thread_checker" ]]; then
     main_thread_checker_dyld_env="$main_thread_checker"
@@ -538,7 +546,7 @@ if [[ "$create_xcresult_bundle" == true ]]; then
   echo "note: Using 'xcodebuild' because XCResult bundle was requested"
   should_use_xcodebuild=true
 fi
-if [[ -n "$xctestrun_cmd_line_args_section" ]]; then
+if [[ -n "${command_line_args:-}" ]]; then
   echo "note: Using 'xcodebuild' because '--command_line_args' was provided"
   should_use_xcodebuild=true
 fi
@@ -676,6 +684,7 @@ else
     spawn \
     "$simulator_id" \
     "$xctest_binary" \
+    ${xctest_launch_args[@]+"${xctest_launch_args[@]}"} \
     -XCTest All \
     "$test_tmp_dir/$test_bundle_name.xctest" \
     2>&1 | tee -i "$testlog" || test_exit_code=$?

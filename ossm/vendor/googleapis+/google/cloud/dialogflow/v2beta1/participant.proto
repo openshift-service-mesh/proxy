@@ -1,4 +1,4 @@
-// Copyright 2025 Google LLC
+// Copyright 2026 Google LLC
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -21,7 +21,9 @@ import "google/api/client.proto";
 import "google/api/field_behavior.proto";
 import "google/api/resource.proto";
 import "google/cloud/dialogflow/v2beta1/audio_config.proto";
+import "google/cloud/dialogflow/v2beta1/companion_agent.proto";
 import "google/cloud/dialogflow/v2beta1/generator.proto";
+import "google/cloud/dialogflow/v2beta1/grounding.proto";
 import "google/cloud/dialogflow/v2beta1/session.proto";
 import "google/protobuf/field_mask.proto";
 import "google/protobuf/struct.proto";
@@ -129,6 +131,16 @@ service Participants {
   // environments](https://cloud.google.com/dialogflow/es/docs/agents-versions).
   rpc StreamingAnalyzeContent(stream StreamingAnalyzeContentRequest)
       returns (stream StreamingAnalyzeContentResponse) {}
+
+  // External streaming API for human-agent queries to the companion bot.
+  rpc StreamingReactiveCompanionSuggestions(
+      stream StreamingReactiveCompanionSuggestionsRequest)
+      returns (stream StreamingReactiveCompanionSuggestionsResponse) {}
+
+  // Bidirectional endless streaming version of
+  // [StreamingAnalyzeContent][google.cloud.dialogflow.v2beta1.Participants.StreamingAnalyzeContent].
+  rpc BidiStreamingAnalyzeContent(stream BidiStreamingAnalyzeContentRequest)
+      returns (stream BidiStreamingAnalyzeContentResponse) {}
 
   // Gets suggested articles for a participant based on specific historical
   // messages.
@@ -272,6 +284,29 @@ message Participant {
     END_USER = 3;
   }
 
+  // Enumeration of the Agent Desktop Source when using prebuilt Agent
+  // Assist integration modules.
+  enum AgentDesktopSource {
+    // Agent Desktop Source is not specified.
+    AGENT_DESKTOP_SOURCE_UNSPECIFIED = 0;
+
+    // Agent Desktop Source is Live Person.
+    LIVE_PERSON = 1;
+
+    // Agent Desktop Source is Genesys Cloud.
+    GENESYS_CLOUD = 2;
+
+    // Agent Desktop Source is Twilio.
+    TWILIO = 3;
+
+    // Agent Desktop Source is Salesforce.
+    SALESFORCE = 4;
+
+    // UI Modules are in use but the desktop is either not currently released or
+    // setting this field to the applicable desktop.
+    OTHER = 8;
+  }
+
   // Optional. The unique identifier of this participant.
   // Format: `projects/<Project ID>/locations/<Location
   // ID>/conversations/<Conversation ID>/participants/<Participant ID>`.
@@ -294,8 +329,8 @@ message Participant {
   //
   // 2. If you set this field in
   //    [AnalyzeContent][google.cloud.dialogflow.v2beta1.AnalyzeContentRequest.obfuscated_external_user_id]
-  //    or
-  //    [StreamingAnalyzeContent][google.cloud.dialogflow.v2beta1.StreamingAnalyzeContentRequest.obfuscated_external_user_id],
+  //    or [StreamingAnalyzeContent]
+  //    [google.cloud.dialogflow.v2beta1.StreamingAnalyzeContentRequest.obfuscated_external_user_id],
   //    Dialogflow will update
   //    [Participant.obfuscated_external_user_id][google.cloud.dialogflow.v2beta1.Participant.obfuscated_external_user_id].
   //
@@ -306,6 +341,11 @@ message Participant {
   // Dialogflow also uses this user id for Agent Assist suggestion
   // personalization. For example, Dialogflow can use it to provide personalized
   // smart reply suggestions for this user.
+  //
+  // Additionally, to link an escalated Virtual Agent conversation
+  // with its corresponding Agent Assist conversation for analytics, this field
+  // in Agent Assist conversations should be populated to indicate the user id
+  // of the `END_USER` participant in the escalated conversation.
   //
   // Note:
   //
@@ -336,6 +376,19 @@ message Participant {
   // ```
   map<string, string> documents_metadata_filters = 8
       [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. For tracking the utilization of prebuilt Agent Assist integration
+  // modules. This field is only inscope for Integration type that include UI
+  // Modules, Backend Modules, and Agent Desktop connector, it is out of scope
+  // for CCaaS and Direct Integration.
+  // For each human agent, prebuilt UI Modules needs to trigger the
+  // UpdateParticipant API to update this field. Both
+  // [CreateParticipantRequest][google.cloud.dialogflow.v2beta1.CreateParticipantRequest.participant]
+  // and
+  // [UpdateParticipantRequest][google.cloud.dialogflow.v2beta1.UpdateParticipantRequest.participant]
+  // will be supported.
+  AgentDesktopSource agent_desktop_source = 10
+      [(google.api.field_behavior) = OPTIONAL];
 }
 
 // Represents a message posted into a conversation.
@@ -351,8 +404,9 @@ message Message {
   // ID>/conversations/<Conversation ID>/messages/<Message ID>`.
   string name = 1 [(google.api.field_behavior) = OPTIONAL];
 
-  // Required. The message content.
-  string content = 2 [(google.api.field_behavior) = REQUIRED];
+  // Optional. The message content.
+  // Only one of `content` and `companion_query` should be set - not both.
+  string content = 2 [(google.api.field_behavior) = OPTIONAL];
 
   // Optional. Automated agent responses.
   repeated ResponseMessage response_messages = 11
@@ -560,47 +614,51 @@ message AutomatedAgentReply {
   bytes call_companion_auth_code = 12;
 }
 
-// Represents the selection of a suggestion.
+// Represents the action to take for a tool call that requires confirmation.
 message SuggestionInput {
-  // Required. The ID of a suggestion selected by the human agent.
-  // The suggestion(s) were generated in a previous call to
-  // request Dialogflow assist.
-  // The format is:
-  // `projects/<Project ID>/locations/<Location ID>/answerRecords/<Answer Record
-  // ID>` where <Answer Record ID> is an alphanumeric string.
+  // Indicate what type of action to take with the tool call.
+  enum Action {
+    // Action not specified.
+    ACTION_UNSPECIFIED = 0;
+
+    // Indicates the user chooses to not make the tool call. It
+    // is only applicable to tool calls that are waiting for user
+    // confirmation.
+    CANCEL = 1;
+
+    // Makes the tool call with provided parameters. This action is intended
+    // for tool calls that only read but not write data.
+    REVISE = 2;
+
+    // Makes the tool call with provided parameters. This action is intended
+    // for tool calls that may write data.
+    CONFIRM = 3;
+  }
+
+  // Required. Format: `projects/<Project ID>/locations/<Location
+  // ID>/answerRecords/<Answer Record ID>`
+  // The answer record associated with the tool call.
   string answer_record = 1;
 
   // Optional. If the customer edited the suggestion before using it, include
   // the revised text here.
   TextInput text_override = 2;
 
-  // In Dialogflow assist for v3, the user can submit a form by sending
-  // a [SuggestionInput][google.cloud.dialogflow.v2beta1.SuggestionInput]. The
-  // form is uniquely determined by the
-  // [answer_record][google.cloud.dialogflow.v2beta1.SuggestionInput.answer_record]
-  // field, which identifies a v3
-  // [QueryResult][google.cloud.dialogflow.v3alpha1.QueryResult] containing the
-  // current [page][google.cloud.dialogflow.v3alpha1.Page]. The form parameters
-  // are specified via the
-  // [parameters][google.cloud.dialogflow.v2beta1.SuggestionInput.parameters]
-  // field.
-  //
-  // Depending on your protocol or client library language, this is a
-  // map, associative array, symbol table, dictionary, or JSON object
-  // composed of a collection of (MapKey, MapValue) pairs:
-  //
-  // * MapKey type: string
-  // * MapKey value: parameter name
-  // * MapValue type: If parameter's entity type is a composite entity then use
-  // map, otherwise, depending on the parameter value type, it could be one of
-  // string, number, boolean, null, list or map.
-  // * MapValue value: If parameter's entity type is a composite entity then use
-  // map from composite entity property names to property values, otherwise,
-  // use parameter value.
+  // Parameters to be used for the tool call.  If not provided, the tool
+  // will be called without any parameters.
   google.protobuf.Struct parameters = 4;
+
+  // Optional. The type of action to take with the tool.
+  Action action = 5 [(google.api.field_behavior) = OPTIONAL];
 
   // The intent to be triggered on V3 agent.
   IntentInput intent_input = 6;
+
+  // Optional. Time when the current suggest input is sent. For tool calls, this
+  // timestamp (along with the answer record) will be included in the
+  // corresponding tool call result so that it can be identified.
+  google.protobuf.Timestamp send_time = 7
+      [(google.api.field_behavior) = OPTIONAL];
 }
 
 // Represents the intent to trigger programmatically rather than as a result of
@@ -931,13 +989,18 @@ message StreamingAnalyzeContentRequest {
 
     // The intent to be triggered on V3 agent.
     // Format: `projects/<Project ID>/locations/<Location ID>/locations/
-    // <Location ID>/agents/<Agent ID>/intents/<Intent ID>`.
+    // <Location ID>/agents/<Agent ID>/intents/<Intent ID>`. This can only be
+    // used to trigger the Welcome intent id if you are using text_config.
     string input_intent = 17;
 
     // The input event name.
     // This can only be sent once and would cancel the ongoing speech
-    // recognition if any.
+    // recognition if any. To trigger the Welcome intent use the event "WELCOME"
     string input_event = 20;
+
+    // Optional. Input for confirming, revising, or canceling a suggestion.
+    SuggestionInput suggestion_input = 27
+        [(google.api.field_behavior) = OPTIONAL];
   }
 
   // Parameters for a Dialogflow virtual-agent query.
@@ -998,6 +1061,11 @@ message StreamingAnalyzeContentRequest {
   bool enable_partial_automated_agent_reply = 12
       [(google.api.field_behavior) = OPTIONAL];
 
+  // Optional. If multiple utterances are detected in the audio stream, process
+  // them individually instead of stitching them together to form a single
+  // utterance.
+  bool output_multiple_utterances = 18 [(google.api.field_behavior) = OPTIONAL];
+
   // if true, `StreamingAnalyzeContentResponse.debugging_info` will get
   // populated.
   bool enable_debugging_info = 19;
@@ -1009,8 +1077,11 @@ message StreamingAnalyzeContentRequest {
 //
 // 1.  If the input was set to streaming audio, the first one or more messages
 //     contain `recognition_result`. Each `recognition_result` represents a more
-//     complete transcript of what the user said. The last `recognition_result`
-//     has `is_final` set to `true`.
+//     complete transcript of what the user said. When a user speaks multiple
+//     sentences, the API will emit multiple messages where `is_final = true`.
+//     Each time the system detects a distinct pause or completed thought, it
+//     locks in that segment, marks it `is_final = true`, and then immediately
+//     starts a new recognition cycle for the next sentence on the same stream.
 //
 // 2.  In virtual agent stage: if `enable_partial_automated_agent_reply` is
 //     true, the following N (currently 1 <= N <= 4) messages
@@ -1256,6 +1327,10 @@ message SuggestionResult {
     // Suggestions generated using generators triggered by customer or agent
     // messages.
     GenerateSuggestionsResponse generate_suggestions_response = 9;
+
+    // Suggestions generated by companion agent.
+    GenerateCompanionSuggestionsResponse
+        generate_companion_suggestions_response = 10;
   }
 }
 
@@ -1464,6 +1539,106 @@ message GenerateSuggestionsResponse {
   string latest_message = 2 [(google.api.resource_reference) = {
     type: "dialogflow.googleapis.com/Message"
   }];
+}
+
+// Structured wrapper that pairs tool execution details with strongly-typed
+// citations.
+message ToolCallSuggestion {
+  // Optional. Tool execution request/response details.
+  GeneratorSuggestion.ToolCallInfo tool_call_info = 1
+      [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. The conversational text update generated by the agent
+  // accompanying this tool call (e.g. "The status of your order 12345 is
+  // currently being retrieved..."). This is a status update emitted alongside
+  // in-flight tool execution and is not accumulated into the final response.
+  string text_update = 2 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Represents events containing tool call execution progress.
+message ToolCallEvents {
+  // Optional. Tool call suggestions associated with these events.
+  repeated ToolCallSuggestion tool_call_suggestions = 1
+      [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Represents a companion suggestion answer.
+message CompanionSuggestion {
+  // Represents guidance for companion suggestion.
+  message Guidance {
+    // Represents a knowledge source for the guidance.
+    message KnowledgeSource {
+      // URL of the knowledge article.
+      string knowledge_article_url = 1;
+
+      // Knowledge article title.
+      string knowledge_article_title = 2;
+
+      // Knowledge snippet.
+      string knowledge_snippet = 3;
+    }
+
+    // Suggested reply for the agent to respond to the customer.
+    string suggested_reply = 1;
+
+    // Suggested action to human agent. For example, "Ask the customer for
+    // their shipping address" or "Create a new case for the customer".
+    string suggested_action = 2;
+
+    // Guidance instruction source.
+    GuidanceInstruction instruction_source = 3;
+
+    // Knowledge sources.
+    repeated KnowledgeSource knowledge_sources = 4;
+
+    // Optional. A brief explanation of why the action is suggested.
+    string explanation = 12 [(google.api.field_behavior) = OPTIONAL];
+
+    // Optional. Grounding metadata for the generated guidance.
+    optional GroundingMetadata grounding_metadata = 6
+        [(google.api.field_behavior) = OPTIONAL];
+
+    // Optional. Rich structured tool calls and their associated citations
+    // delivered directly as suggestions.
+    repeated ToolCallSuggestion tool_calls = 7
+        [(google.api.field_behavior) = OPTIONAL];
+
+    // Optional. The AnswerRecords of the tool calls that triggered this
+    // guidance.
+    // Format: `projects/<Project ID>/locations/<Location
+    // ID>/answerRecords/<Answer Record ID>`.
+    repeated string triggering_tool_call_answer_records = 11 [
+      (google.api.field_behavior) = OPTIONAL,
+      (google.api.resource_reference) = {
+        type: "dialogflow.googleapis.com/AnswerRecord"
+      }
+    ];
+  }
+
+  // List of guidances generated by the Companion Agent.
+  repeated Guidance guidances = 1;
+}
+
+// Represents the response message for GenerateCompanionSuggestions.
+message GenerateCompanionSuggestionsResponse {
+  // Contains the core suggestion generated by the Companion Agent.
+  CompanionSuggestion companion_suggestion = 1;
+
+  // Answer record that uniquely identifies the suggestion.
+  // Format: `projects/<Project ID>/locations/<Location
+  // ID>/answerRecords/<Answer Record ID>`.
+  string answer_record = 2 [(google.api.resource_reference) = {
+    type: "dialogflow.googleapis.com/AnswerRecord"
+  }];
+
+  // The name of the latest conversation message used to compile suggestion for.
+  // Format: `projects/<Project ID>/locations/<Location
+  // ID>/conversations/<Conversation ID>/messages/<Message ID>`.
+  string latest_message = 3;
+
+  // Output only. The 1-based sequential index of the suggestion generated in
+  // this session.
+  int32 suggestion_index = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 // The response message for
@@ -1806,14 +1981,300 @@ message SuggestKnowledgeAssistResponse {
   // [SuggestKnowledgeAssistRequest.context_size][google.cloud.dialogflow.v2beta1.SuggestKnowledgeAssistRequest.context_size]
   // field in the request if there are fewer messages in the conversation.
   int32 context_size = 3;
+
+  // Optional. The list of additional suggested queries based on the context.
+  // This is used for the cases when we want to generate multiple queries
+  // for a single request.
+  repeated KnowledgeAssistAnswer.AdditionalSuggestedQueryResult
+      additional_suggested_query_results = 4
+      [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Debug information related to ingested context reference.
+message IngestedContextReferenceDebugInfo {
+  // Debug information related to ingested parameters from context reference.
+  message IngestedParameterDebugInfo {
+    // Enum representing the various states of parameter ingestion.
+    enum IngestionStatus {
+      // Default value, indicates that the ingestion status is not specified.
+      INGESTION_STATUS_UNSPECIFIED = 0;
+
+      // Indicates that the parameter was successfully ingested.
+      INGESTION_STATUS_SUCCEEDED = 1;
+
+      // Indicates that the parameter was not available for ingestion.
+      INGESTION_STATUS_CONTEXT_NOT_AVAILABLE = 2;
+
+      // Indicates that there was a failure parsing the parameter content.
+      INGESTION_STATUS_PARSE_FAILED = 3;
+
+      // Indicates that the context reference had an unexpected number of
+      // content entries as Context reference should only have one entry.
+      INGESTION_STATUS_INVALID_ENTRY = 4;
+
+      // Indicates that the context reference content was not in the expected
+      // format (e.g., JSON).
+      INGESTION_STATUS_INVALID_FORMAT = 5;
+
+      // Indicates that the context reference language does not match the
+      // conversation language.
+      INGESTION_STATUS_LANGUAGE_MISMATCH = 6;
+    }
+
+    // The name of the parameter in the context reference.
+    string parameter = 1;
+
+    // The ingestion status for this specific parameter.
+    IngestionStatus ingestion_status = 2;
+  }
+
+  // Indicates if the project is allowlisted to use ingested context
+  // reference.
+  bool project_not_allowlisted = 1;
+
+  // The status of context_reference retrieval from database.
+  bool context_reference_retrieved = 2;
+
+  // Parameters ingested from the context reference.
+  repeated IngestedParameterDebugInfo ingested_parameters_debug_info = 3;
+}
+
+// Message to represent the latency of the service.
+message ServiceLatency {
+  // Message to represent the latency of an internal service.
+  message InternalServiceLatency {
+    // The name of the internal service.
+    string step = 1;
+
+    // The latency of the internal service in milliseconds.
+    float latency_ms = 2;
+
+    // The start time of the internal service.
+    google.protobuf.Timestamp start_time = 3;
+
+    // The completion time of the internal service.
+    google.protobuf.Timestamp complete_time = 4;
+  }
+
+  // A list of internal service latencies.
+  repeated InternalServiceLatency internal_service_latencies = 1;
+}
+
+// Debug information related to Knowledge Assist feature.
+message KnowledgeAssistDebugInfo {
+  // Reason for query generation failure.
+  enum QueryGenerationFailureReason {
+    // Default value.
+    QUERY_GENERATION_FAILURE_REASON_UNSPECIFIED = 0;
+
+    // Query generation is blocked due to out of quota.
+    QUERY_GENERATION_OUT_OF_QUOTA = 1;
+
+    // Call to Knowedge Assist query generation model fails.
+    QUERY_GENERATION_FAILED = 2;
+
+    // Query generation model decides that there is no new topic change or
+    // there has been similar queries generated in the previous turns.
+    QUERY_GENERATION_NO_QUERY_GENERATED = 3;
+
+    // Knowedge Assist generated query is blocked by RAI (Responsible AI).
+    QUERY_GENERATION_RAI_FAILED = 4;
+
+    // Query generation is blocked by Knowledge Assist conversation profile
+    // level / agent id level filtering.
+    NOT_IN_ALLOWLIST = 5;
+
+    // The generated query is blocked due to redaction.
+    QUERY_GENERATION_QUERY_REDACTED = 6;
+
+    // Query generation failed due to LLM response parse failure.
+    QUERY_GENERATION_LLM_RESPONSE_PARSE_FAILED = 10;
+
+    // The conversation has no messages.
+    QUERY_GENERATION_EMPTY_CONVERSATION = 11;
+
+    // The last message in the conversation is empty.
+    QUERY_GENERATION_EMPTY_LAST_MESSAGE = 12;
+
+    // The trigger event condition is not met.
+    // This occurs in the following scenarios:
+    // 1. The trigger_event is CUSTOMER_MESSAGE or UNSPECIFIED, but the last
+    //    message is not from the customer.
+    // 2. The trigger_event is AGENT_MESSAGE, but the last message is not from
+    //    the agent.
+    QUERY_GENERATION_TRIGGERING_EVENT_CONDITION_NOT_MET = 13;
+  }
+
+  // Reason for query categorization failure.
+  enum QueryCategorizationFailureReason {
+    // Default value.
+    QUERY_CATEGORIZATION_FAILURE_REASON_UNSPECIFIED = 0;
+
+    // Vertex AI Search config supplied for query categorization is invalid.
+    QUERY_CATEGORIZATION_INVALID_CONFIG = 1;
+
+    // Vertex AI Search result does not contain a query categorization result.
+    QUERY_CATEGORIZATION_RESULT_NOT_FOUND = 2;
+
+    // Vertex AI Search call fails.
+    QUERY_CATEGORIZATION_FAILED = 3;
+  }
+
+  // Configured behaviors for Knowedge Assist.
+  message KnowledgeAssistBehavior {
+    // Whether data store agent rewriter was turned off for the request.
+    bool answer_generation_rewriter_on = 1;
+
+    // Whether end_user_metadata is included in the data store agent call.
+    bool end_user_metadata_included = 2;
+
+    // Whether customers configured to return query only in the
+    // conversation profile.
+    bool return_query_only = 4;
+
+    // Whether customers configured to use pubsub to deliver.
+    bool use_pubsub_delivery = 5;
+
+    // Whether customers configured to disable the synchronous delivery of
+    // Knowedge Assist response.
+    bool disable_sync_delivery = 6;
+
+    // Whether previously suggested queries are included in the query generation
+    // process.
+    bool previous_queries_included = 7;
+
+    // Translated message is included in query generation process.
+    bool use_translated_message = 8;
+
+    // Safety filter is adjusted by user.
+    bool use_custom_safety_filter_level = 9;
+
+    // Conversation transcript has mixed languages.
+    bool conversation_transcript_has_mixed_languages = 10;
+
+    // Whether the agent language from the translation generator mismatches the
+    // end-user language.
+    bool query_generation_agent_language_mismatch = 11;
+
+    // Whether the end-user language from the translation generator mismatches
+    // the end-user language.
+    bool query_generation_end_user_language_mismatch = 12;
+
+    // This field indicates whether third party connectors are enabled for the
+    // project.
+    bool third_party_connector_allowed = 13;
+
+    // Indicates that the query generation model generated multiple queries.
+    bool multiple_queries_generated = 14;
+
+    // Indicates that the generated query contains search context.
+    bool query_contained_search_context = 15;
+
+    // Indicates that invalid items were skipped when parsing the LLM response.
+    bool invalid_items_query_suggestion_skipped = 16;
+
+    // True if the primary suggested query was redacted and replaced by an
+    // additional query.
+    bool primary_query_redacted_and_replaced = 17;
+
+    // The number of search contexts appended to the query.
+    int32 appended_search_context_count = 18;
+  }
+
+  // Debug information and model metadata for query generation.
+  message QueryGenerationDebugInfo {
+    // The total number of tokens in the prompt.
+    int32 prompt_token_count = 1;
+
+    // The total number of tokens in the generated candidates.
+    int32 candidates_token_count = 2;
+
+    // The total number of tokens for the entire request.
+    int32 total_token_count = 3;
+
+    // The thinking level configured for the Gemini model.
+    string thinking_level = 4;
+
+    // The thinking budget (in number of tokens) configured for the Gemini
+    // model.
+    int32 thinking_budget_tokens = 5;
+
+    // The similarity score of the suggested query to the last suggested query.
+    float similarity_to_last_query = 6;
+
+    // The similarity threshold used to filter out queries similar to the last
+    // suggestion.
+    float similarity_to_last_query_threshold = 7;
+  }
+
+  // Reason for query generation.
+  QueryGenerationFailureReason query_generation_failure_reason = 1;
+
+  // Reason for query categorization.
+  QueryCategorizationFailureReason query_categorization_failure_reason = 2;
+
+  // Response reason from datastore which indicates data serving status or
+  // answer quality degradation.
+  DatastoreResponseReason datastore_response_reason = 3;
+
+  // Configured behaviors for Knowedge Assist.
+  KnowledgeAssistBehavior knowledge_assist_behavior = 4;
+
+  // Information about parameters ingested for search knowledge.
+  IngestedContextReferenceDebugInfo ingested_context_reference_debug_info = 5;
+
+  // The latency of the service.
+  ServiceLatency service_latency = 6;
+
+  // Debug information and model metadata for query generation.
+  QueryGenerationDebugInfo query_generation_debug_info = 7;
+
+  // Debug information from CES runtime API.
+  google.protobuf.Struct ces_debug_info = 8;
 }
 
 // Represents a Knowledge Assist answer.
 message KnowledgeAssistAnswer {
   // Represents a suggested query.
   message SuggestedQuery {
+    // Search context is information useful for knowledge search that helps
+    // enrich the query.
+    // Example:
+    // search_context {
+    //   key: "application name"
+    //   value: "DesignApp"
+    // }
+    message SearchContext {
+      // Optional. The key of the search context, e.g. "application name".
+      string key = 1 [(google.api.field_behavior) = OPTIONAL];
+
+      // Optional. The value of the search context, e.g. "DesignApp".
+      string value = 2 [(google.api.field_behavior) = OPTIONAL];
+    }
+
     // Suggested query text.
     string query_text = 1;
+
+    // Optional. The search contexts for the query.
+    repeated SearchContext search_contexts = 4
+        [(google.api.field_behavior) = OPTIONAL];
+  }
+
+  // Represents a single suggested query result.
+  message AdditionalSuggestedQueryResult {
+    // Output only. The suggested query based on the context.
+    SuggestedQuery suggested_query = 1
+        [(google.api.field_behavior) = OUTPUT_ONLY];
+
+    // Output only. The name of the answer record.
+    // Format: `projects/<Project ID>/locations/<Location
+    // ID>/answerRecords/<Answer Record ID>`
+    string answer_record = 5 [
+      (google.api.field_behavior) = OUTPUT_ONLY,
+      (google.api.resource_reference) = {
+        type: "dialogflow.googleapis.com/AnswerRecord"
+      }
+    ];
   }
 
   // Represents an answer from Knowledge. Currently supports FAQ and Generative
@@ -1847,6 +2308,15 @@ message KnowledgeAssistAnswer {
       repeated Snippet snippets = 1;
     }
 
+    // Details about source of Event answer.
+    message EventSource {
+      // Name of the triggered event.
+      string event = 1;
+
+      // Sources used in event fulfillment.
+      GenerativeSource snippets = 2;
+    }
+
     // The piece of text from the `source` that answers this suggested query.
     string answer_text = 1;
 
@@ -1857,6 +2327,12 @@ message KnowledgeAssistAnswer {
 
       // Populated if the prediction was Generative.
       GenerativeSource generative_source = 4;
+
+      // Populated if the prediction was from Playbook.
+      GenerativeSource playbook_source = 7;
+
+      // Populated if the prediction was from an event.
+      EventSource event_source = 8;
     }
   }
 
@@ -1872,4 +2348,305 @@ message KnowledgeAssistAnswer {
   // Format: `projects/<Project ID>/locations/<location ID>/answer
   // Records/<Answer Record ID>`.
   string answer_record = 3;
+
+  // Debug information related to Knowledge Assist feature.
+  KnowledgeAssistDebugInfo knowledge_assist_debug_info = 7;
+}
+
+// The request message for
+// [Participants.BidiStreamingAnalyzeContent][google.cloud.dialogflow.v2beta1.Participants.BidiStreamingAnalyzeContent].
+message BidiStreamingAnalyzeContentRequest {
+  // The config of the session.
+  message Config {
+    // The config about how to process the audio for a voice-based session.
+    message VoiceSessionConfig {
+      // Required. The encoding of input audio.
+      AudioEncoding input_audio_encoding = 1
+          [(google.api.field_behavior) = REQUIRED];
+
+      // Required. The sample rate of input audio.
+      int32 input_audio_sample_rate_hertz = 2
+          [(google.api.field_behavior) = REQUIRED];
+
+      // Required. The encoding of output audio.
+      OutputAudioEncoding output_audio_encoding = 3
+          [(google.api.field_behavior) = REQUIRED];
+
+      // Required. The sample rate of output audio.
+      int32 output_audio_sample_rate_hertz = 4
+          [(google.api.field_behavior) = REQUIRED];
+
+      // Optional. Whether to enable CX proactive processing.
+      bool enable_cx_proactive_processing = 5
+          [(google.api.field_behavior) = OPTIONAL];
+
+      // Optional. If true, Dialogflow will stream the audio bytes from Cloud
+      // TTS for speech synthesis using the StreamingSynthesize api.
+      bool enable_streaming_synthesize = 23
+          [(google.api.field_behavior) = OPTIONAL];
+
+      // Optional. Configuration for using Gemini ASR models served via Vertex
+      // AI.
+      // This field is only used when `use_gemini_asr` is true.
+      SpeechToTextConfig.GeminiAsrConfig gemini_asr_config = 24
+          [(google.api.field_behavior) = OPTIONAL];
+
+      // Optional. If true, Gemini ASR will be used for transcription instead of
+      // Cloud Speech-to-Text. If false, Cloud Speech-to-Text will be used.
+      // If unset, this setting is inherited from the ConversationProfile.
+      optional bool use_gemini_asr = 25
+          [(google.api.field_behavior) = OPTIONAL];
+    }
+
+    // Required. The name of the participant to fetch response for.
+    // Format: `projects/<Project ID>/locations/<Location
+    // ID>/conversations/<Conversation ID>/participants/<Participant ID>`.
+    string participant = 1 [
+      (google.api.field_behavior) = REQUIRED,
+      (google.api.resource_reference) = {
+        type: "dialogflow.googleapis.com/Participant"
+      }
+    ];
+
+    // The config of the session.
+    oneof config {
+      // Configure a voice-based session.
+      VoiceSessionConfig voice_session_config = 2;
+    }
+
+    // Parameters to be passed to the virtual agent at the beginning.
+    google.protobuf.Struct initial_virtual_agent_parameters = 3;
+
+    // Initial parameters for the virtual-agent.
+    QueryParameters initial_virtual_agent_query_params = 4;
+  }
+
+  // Input that forms data for a single turn.
+  message TurnInput {
+    // Content that indicates the end of the turn.
+    oneof main_content {
+      // The UTF-8 encoded natural language text to be processed.
+      string text = 1;
+
+      // The intent to be triggered on V3 agent.
+      // Format: `projects/<Project ID>/locations/<Location ID>/locations/
+      // <Location ID>/agents/<Agent ID>/intents/<Intent ID>`. This can only be
+      // used to trigger the Welcome intent id if the modality is text.
+      string intent = 2 [(google.api.resource_reference) = {
+        type: "dialogflow.googleapis.com/Intent"
+      }];
+
+      // The input event name.
+      // This can only be sent once and would cancel the ongoing speech
+      // recognition if any. To trigger the Welcome intent use the
+      // event "WELCOME"
+      string event = 3;
+
+      // Optional. Input for confirming, revising, or canceling a suggestion.
+      SuggestionInput suggestion_input = 6
+          [(google.api.field_behavior) = OPTIONAL];
+    }
+
+    // Optional. Parameters to be passed to the virtual agent.
+    google.protobuf.Struct virtual_agent_parameters = 4
+        [(google.api.field_behavior) = OPTIONAL];
+  }
+
+  // Input for the conversation.
+  message Input {
+    oneof input {
+      // The content of audio stream to be recognized.
+      bytes audio = 1;
+
+      // The DTMF digits used to invoke intent and fill in parameter value.
+      //
+      // This input is ignored if the previous response indicated that DTMF
+      // input is not accepted.
+      TelephonyDtmfEvents dtmf = 2;
+
+      // Turn input.
+      TurnInput turn = 3;
+    }
+  }
+
+  // Required. Possible request types for BidiStreamingAnalyzeContent.
+  oneof request {
+    // The config message for this conversation.
+    Config config = 1;
+
+    // Text, audio or other multi-modality inputs.
+    // This is the second and following messages sent by the client.
+    Input input = 2;
+  }
+}
+
+// The response message for
+// [Participants.BidiStreamingAnalyzeContent][google.cloud.dialogflow.v2beta1.Participants.BidiStreamingAnalyzeContent].
+message BidiStreamingAnalyzeContentResponse {
+  // Indicate the user barge-in has been detected.
+  message BargeInSignal {}
+
+  // Indicate that the turn is complete.
+  message TurnComplete {}
+
+  // The output response.
+  oneof response {
+    // The result of speech recognition.
+    StreamingRecognitionResult recognition_result = 1;
+
+    //
+    // Indicate the user barge-in has been detected, and client should stop
+    // playing back the audio.
+    BargeInSignal barge_in_signal = 2;
+
+    // The agent response from analyze content.
+    AnalyzeContentResponse analyze_content_response = 3;
+
+    // Indicate that the turn is complete.
+    TurnComplete turn_complete = 4;
+  }
+}
+
+// Response reason from datastore which indicates data serving status or
+// answer quality degradation.
+enum DatastoreResponseReason {
+  // Default value.
+  DATASTORE_RESPONSE_REASON_UNSPECIFIED = 0;
+
+  // No specific response reason from datastore.
+  NONE = 1;
+
+  // Search is blocked due to out of quota.
+  SEARCH_OUT_OF_QUOTA = 2;
+
+  // Search returns empty results.
+  SEARCH_EMPTY_RESULTS = 3;
+
+  // Generative AI is disabled.
+  ANSWER_GENERATION_GEN_AI_DISABLED = 4;
+
+  // Answer generation is blocked due to out of quota.
+  ANSWER_GENERATION_OUT_OF_QUOTA = 5;
+
+  // Answer generation encounters an error.
+  ANSWER_GENERATION_ERROR = 6;
+
+  // Answer generation does not have enough information to generate answer.
+  ANSWER_GENERATION_NOT_ENOUGH_INFO = 7;
+
+  // Answer generation is blocked by RAI (Responsible AI) failure.
+  ANSWER_GENERATION_RAI_FAILED = 8;
+
+  // Answer generation is not grounded on reliable sources.
+  ANSWER_GENERATION_NOT_GROUNDED = 9;
+}
+
+// The request message for
+// [Participants.StreamingReactiveCompanionSuggestions][google.cloud.dialogflow.v2beta1.Participants.StreamingReactiveCompanionSuggestions].
+message StreamingReactiveCompanionSuggestionsRequest {
+  // Required. The human-agent participant name.
+  // Format: `projects/<Project ID>/locations/<Location
+  // ID>/conversations/<Conversation ID>/participants/<Participant ID>`.
+  string participant = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.resource_reference) = {
+      type: "dialogflow.googleapis.com/Participant"
+    }
+  ];
+
+  // Required. The direct query input sent to the companion bot.
+  oneof input {
+    // The natural language text to be processed.
+    string text_input = 2;
+
+    // Signals to cancel the current ongoing reactive query processing.
+    CancelQuery cancel_reactive_query = 3;
+
+    // An input representing the selection of a suggestion.
+    SuggestionInput suggestion_input = 5;
+  }
+}
+
+// Message to signal cancellation of the current query turn.
+// Cancels the currently active interactive query, not any query running in
+// the background.
+message CancelQuery {}
+
+// The response message for
+// [Participants.StreamingReactiveCompanionSuggestions][google.cloud.dialogflow.v2beta1.Participants.StreamingReactiveCompanionSuggestions].
+message StreamingReactiveCompanionSuggestionsResponse {
+  // The complete response generated by the reactive mode capturing the entire
+  // accumulated streaming response, grounding metadata, and tool calls.
+  message ReactiveModeResponse {
+    // Optional. The full reactive suggestion generated by the Companion Agent.
+    // After the last streaming chunk is sent, this is the final response
+    // concatenating all the streaming response chunks together to represent the
+    // full reactive suggestion.
+    string response = 1 [(google.api.field_behavior) = OPTIONAL];
+
+    // Optional. Grounding metadata for the generated response.
+    GroundingMetadata grounding_metadata = 2
+        [(google.api.field_behavior) = OPTIONAL];
+
+    // Optional. Captures all the rich structured tool calls and their
+    // associated citations used by the reactive agent to generate the reactive
+    // suggestion.
+    repeated ToolCallSuggestion tool_calls = 3
+        [(google.api.field_behavior) = OPTIONAL];
+  }
+
+  // Response for the current reactive query.
+  oneof response {
+    // Streamed response text chunks.
+    string response_chunk = 1;
+
+    // Status of the response for the current query. If set and non-ok,
+    // indicates an error occurred during processing of the current query, or
+    // confirms that a requested cancellation has successfully completed (status
+    // code CANCELLED).
+    google.rpc.Status status = 3;
+
+    // Output only. The final response from the reactive mode capturing the
+    // entire accumulated streaming response, grounding metadata, and tool
+    // calls. Only set when `is_final` is `true` and conversational processing
+    // for the query turn completes.
+    ReactiveModeResponse reactive_mode_final_response = 6
+        [(google.api.field_behavior) = OUTPUT_ONLY];
+
+    // Output only. Captures intermediate tool call events that occur during the
+    // execution of the reactive query turn. Note that conversational messages
+    // within tool calls are displayed within the tool cards and hence are not
+    // accumulated within the `reactive_mode_final_response.response` string.
+    ToolCallEvents intermediate_tool_call_events = 7
+        [(google.api.field_behavior) = OUTPUT_ONLY];
+  }
+
+  // Output only. Indicates whether the client/UI can accept a new query for
+  // reactive chat. When `is_final` is `true`, the reactive chat interface is
+  // unblocked and ready to receive new human agent queries. For synchronous
+  // turns, this is set to `true` on the final response chunk. For asynchronous
+  // tool calls running in the background, this is set to `true` on the
+  // intermediate trigger chunk to unblock the UI while the background tool
+  // execution is in progress.
+  bool is_final = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // Output only. Only set when `is_final` is `true` and conversational turn
+  // processing completes. The final answer record representing the completed
+  // suggestion. Only present in the last chunk of the completed response.
+  string answer_record = 5 [
+    (google.api.field_behavior) = OUTPUT_ONLY,
+    (google.api.resource_reference) = {
+      type: "dialogflow.googleapis.com/AnswerRecord"
+    }
+  ];
+
+  // Required. Output only. The unique message identifier corresponding to the
+  // human agent query that generated this response chunk.
+  string text_message_id = 8 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.field_behavior) = OUTPUT_ONLY
+  ];
+
+  // The timestamp when the response chunk was sent by the service.
+  google.protobuf.Timestamp send_time = 9;
 }

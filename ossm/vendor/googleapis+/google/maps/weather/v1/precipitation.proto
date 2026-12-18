@@ -1,4 +1,4 @@
-// Copyright 2025 Google LLC
+// Copyright 2026 Google LLC
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -16,6 +16,8 @@ syntax = "proto3";
 
 package google.maps.weather.v1;
 
+import "google/api/field_behavior.proto";
+
 option csharp_namespace = "Google.Geo.Weather.V1";
 option go_package = "cloud.google.com/go/maps/weather/apiv1/weatherpb;weatherpb";
 option java_multiple_files = true;
@@ -29,26 +31,60 @@ message Precipitation {
   // The probability of precipitation (values from 0 to 100).
   PrecipitationProbability probability = 1;
 
-  // The amount of snow, measured as liquid water equivalent, that has
-  // accumulated over a period of time. Note: QPF is an abbreviation for
-  // Quantitative Precipitation Forecast (please see the
+  // The amount of snow that is predicted to fall over a period of time,
+  // assuming no melting or compaction.
+  // Note: This is the actual snow amount, not its liquid water equivalent. QPF
+  // is an abbreviation for Quantitative Precipitation Forecast (please see the
   // QuantitativePrecipitationForecast definition for more details).
   QuantitativePrecipitationForecast snow_qpf = 3;
 
-  // The amount of rain, measured as liquid water equivalent, that has
-  // accumulated over a period of time. Note: QPF is an abbreviation for
-  // Quantitative Precipitation Forecast (please see the
+  // The total liquid water equivalent of all precipitation (rain, snow, ice,
+  // etc.) that is predicted to fall over a period of time. Note: QPF is an
+  // abbreviation for Quantitative Precipitation Forecast (please see the
   // QuantitativePrecipitationForecast definition for more details).
   QuantitativePrecipitationForecast qpf = 4;
 }
 
 // Represents the probability of precipitation at a given location.
 message PrecipitationProbability {
+  // Represents the type of precipitation at a given location.
+  enum Type {
+    // Unspecified precipitation type.
+    TYPE_UNSPECIFIED = 0;
+
+    // No precipitation.
+    NONE = 8;
+
+    // Snow precipitation.
+    SNOW = 1;
+
+    // Rain precipitation.
+    RAIN = 2;
+
+    // Light rain precipitation.
+    LIGHT_RAIN = 3;
+
+    // Heavy rain precipitation.
+    HEAVY_RAIN = 4;
+
+    // Both rain and snow precipitations.
+    RAIN_AND_SNOW = 5;
+
+    // Sleet precipitation.
+    SLEET = 6;
+
+    // Freezing rain precipitation.
+    FREEZING_RAIN = 7;
+
+    // Hail precipitation.
+    PRECIPITATION_TYPE_HAIL = 9;
+  }
+
   // A percentage from 0 to 100 that indicates the chances of precipitation.
   optional int32 percent = 1;
 
-  // A code that indicates the type of precipitation.
-  PrecipitationType type = 2;
+  // Optional. A code that indicates the type of precipitation.
+  Type type = 2 [(google.api.field_behavior) = OPTIONAL];
 }
 
 // Represents the expected amount of melted precipitation accumulated over a
@@ -76,34 +112,4 @@ message QuantitativePrecipitationForecast {
   // The code of the unit used to measure the amount of accumulated
   // precipitation.
   Unit unit = 2;
-}
-
-// Represents the type of precipitation at a given location.
-enum PrecipitationType {
-  // Unspecified precipitation type.
-  PRECIPITATION_TYPE_UNSPECIFIED = 0;
-
-  // No precipitation.
-  NONE = 8;
-
-  // Snow precipitation.
-  SNOW = 1;
-
-  // Rain precipitation.
-  RAIN = 2;
-
-  // Light rain precipitation.
-  LIGHT_RAIN = 3;
-
-  // Heavy rain precipitation.
-  HEAVY_RAIN = 4;
-
-  // Both rain and snow precipitations.
-  RAIN_AND_SNOW = 5;
-
-  // Sleet precipitation.
-  SLEET = 6;
-
-  // Freezing rain precipitation.
-  FREEZING_RAIN = 7;
 }

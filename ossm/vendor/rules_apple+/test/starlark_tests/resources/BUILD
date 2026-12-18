@@ -21,6 +21,7 @@ load(
     "//test/starlark_tests/rules:dummy_apple_resource_info.bzl",
     "dummy_apple_resource_info",
 )
+load("//test/starlark_tests/rules:swift_source_directory.bzl", "swift_source_directory")
 
 licenses(["notice"])
 
@@ -206,6 +207,16 @@ objc_library(
 )
 
 objc_library(
+    name = "objc_main_lib_with_common_lib_referencing_app_intent",
+    srcs = ["main.m"],
+    tags = common.fixture_tags,
+    deps = [
+        ":hinted_app_intent",
+        ":objc_common_lib",
+    ],
+)
+
+objc_library(
     name = "objc_main_lib_with_structured_images",
     srcs = ["main.m"],
     data = [":structured_image_resources"],
@@ -351,6 +362,15 @@ swift_library(
     name = "watchkit_single_target_app_main_lib",
     srcs = ["WatchKitAppMain.swift"],
     tags = common.fixture_tags,
+)
+
+swift_library(
+    name = "watchkit_single_target_app_main_lib_referencing_app_intent",
+    srcs = ["WatchKitAppMain.swift"],
+    tags = common.fixture_tags,
+    deps = [
+        ":hinted_app_intent",
+    ],
 )
 
 objc_library(
@@ -855,7 +875,7 @@ objc_library(
         ":storyboard_macos.storyboard",
         ":unversioned_datamodel",
         ":versioned_datamodel",
-        # ":view_macos.xib",
+        ":view_macos.xib",
     ],
     tags = common.fixture_tags,
 )
@@ -1025,7 +1045,7 @@ apple_resource_bundle(
         "nonlocalized_resource.txt",
         "sample.png",
         "storyboard_macos.storyboard",
-        # "view_macos.xib",
+        "view_macos.xib",
         ":assets",
         ":basic_bundle",
         ":localized_generic_resources",
@@ -1186,13 +1206,13 @@ swift_library(
         "//test/testdata/resources:localized_generic_resources",
         "//test/testdata/resources:localized_storyboards_macos",
         "//test/testdata/resources:localized_strings",
-        # "//test/testdata/resources:localized_xibs_macos",
+        "//test/testdata/resources:localized_xibs_macos",
         "//test/testdata/resources:nonlocalized.strings",
         "//test/testdata/resources:nonlocalized_resource.txt",
         "//test/testdata/resources:storyboard_macos.storyboard",
         "//test/testdata/resources:unversioned_datamodel",
         "//test/testdata/resources:versioned_datamodel",
-        # "//test/testdata/resources:view_macos.xib",
+        "//test/testdata/resources:view_macos.xib",
     ],
     module_name = "EasyToSearchForModuleName",
     tags = common.fixture_tags,
@@ -1483,12 +1503,164 @@ swift_library(
     tags = common.fixture_tags,
 )
 
+swift_source_directory(
+    name = "app_intent_sources",
+    src = "app_intent.swift",
+    tags = common.fixture_tags,
+)
+
+swift_library(
+    name = "app_intent_from_source_directory",
+    srcs = [":app_intent_sources"],
+    linkopts = ["-Wl,-framework,AppIntents"],
+    tags = common.fixture_tags,
+)
+
+swift_library(
+    name = "swift_uikit_appdelegate_referencing_app_intent",
+    srcs = ["AppDelegate.swift"],
+    tags = common.fixture_tags,
+    deps = [
+        ":hinted_app_intent",
+    ],
+)
+
+swift_library(
+    name = "hinted_app_intent",
+    srcs = ["app_intent.swift"],
+    aspect_hints = ["//apple/hints:app_intents_hint"],
+    linkopts = ["-Wl,-framework,AppIntents"],
+    tags = common.fixture_tags,
+)
+
+swift_library(
+    name = "framework_defined_app_intent",
+    srcs = [
+        "framework_defined_app_intent.swift",
+        "framework_defined_app_intent_package_without_dependencies.swift",
+    ],
+    aspect_hints = ["//apple/hints:app_intents_hint"],
+    linkopts = ["-Wl,-framework,AppIntents"],
+    module_name = "FrameworkDefinedHelloWorldIntents",
+    tags = common.fixture_tags,
+)
+
+swift_library(
+    name = "framework_app_intent_dependent_main",
+    srcs = [
+        "framework_app_intent_dependent_main.swift",
+        "framework_app_intent_dependent_main_package.swift",
+    ],
+    aspect_hints = ["//apple/hints:app_intents_hint"],
+    linkopts = ["-Wl,-framework,AppIntents"],
+    tags = common.fixture_tags,
+    deps = [
+        ":framework_defined_app_intent",
+    ],
+)
+
+swift_library(
+    name = "StaticLibraryAppIntents",
+    srcs = ["StaticLibraryAppIntents.swift"],
+    aspect_hints = ["//apple/hints:shared_library_app_intents_hint"],
+    linkopts = ["-Wl,-framework,AppIntents"],
+    module_name = "StaticLibraryAppIntents",
+    tags = common.fixture_tags,
+)
+
+swift_library(
+    name = "StaticLibraryAppIntentsWithDependency",
+    srcs = ["StaticLibraryAppIntentsWithDependency.swift"],
+    aspect_hints = ["//apple/hints:shared_library_app_intents_hint"],
+    linkopts = ["-Wl,-framework,AppIntents"],
+    module_name = "StaticLibraryAppIntentsWithDependency",
+    tags = common.fixture_tags,
+    deps = [
+        ":StaticLibraryAppIntents",
+    ],
+)
+
+swift_library(
+    name = "framework_defined_app_intent_with_dependency",
+    srcs = [
+        "framework_defined_app_intent.swift",
+        "framework_defined_app_intent_package_with_dependency.swift",
+    ],
+    aspect_hints = ["//apple/hints:app_intents_hint"],
+    linkopts = ["-Wl,-framework,AppIntents"],
+    module_name = "FrameworkDefinedHelloWorldIntents",
+    tags = common.fixture_tags,
+    deps = [
+        ":StaticLibraryAppIntents",
+        ":StaticLibraryAppIntentsWithDependency",
+    ],
+)
+
+swift_library(
+    name = "framework_app_intent_dependent_main_with_dependency",
+    srcs = [
+        "framework_app_intent_dependent_main.swift",
+        "framework_app_intent_dependent_main_package_with_shared_library_dependency.swift",
+    ],
+    aspect_hints = ["//apple/hints:app_intents_hint"],
+    linkopts = ["-Wl,-framework,AppIntents"],
+    tags = common.fixture_tags,
+    deps = [
+        ":StaticLibraryAppIntents",
+        ":StaticLibraryAppIntentsWithDependency",
+        ":framework_defined_app_intent_with_dependency",
+    ],
+)
+
+objc_library(
+    name = "objc_lib_referencing_app_intent",
+    tags = common.fixture_tags,
+    deps = [
+        ":hinted_app_intent",
+        ":swift_uikit_appdelegate_referencing_app_intent",
+    ],
+)
+
 swift_library(
     name = "widget_configuration_intent",
     srcs = ["widget_configuration_intent.swift"],
+    aspect_hints = ["//apple/hints:app_intents_hint"],
     linkopts = ["-Wl,-framework,AppIntents"],
-    module_name = "WidgetConfigurationIntent",
+    module_name = "FavoriteSoup",
     tags = common.fixture_tags,
+)
+
+swift_library(
+    name = "shared_library_widget_configuration_intent",
+    srcs = ["shared_library_widget_configuration_intent.swift"],
+    aspect_hints = ["//apple/hints:shared_library_app_intents_hint"],
+    linkopts = ["-Wl,-framework,AppIntents"],
+    module_name = "FavoriteSoup",
+    tags = common.fixture_tags,
+)
+
+swift_library(
+    name = "StaticLibraryAppIntentsWithWidgetConfigurationDependency",
+    srcs = ["StaticLibraryAppIntentsWithWidgetConfigurationDependency.swift"],
+    aspect_hints = ["//apple/hints:shared_library_app_intents_hint"],
+    linkopts = ["-Wl,-framework,AppIntents"],
+    module_name = "StaticLibraryAppIntentsWithWidgetConfigurationDependency",
+    tags = common.fixture_tags,
+    deps = [
+        ":shared_library_widget_configuration_intent",
+    ],
+)
+
+swift_library(
+    name = "StaticLibraryAppIntentsWithTransitiveWidgetConfigurationDependency",
+    srcs = ["StaticLibraryAppIntentsWithTransitiveWidgetConfigurationDependency.swift"],
+    aspect_hints = ["//apple/hints:app_intents_hint"],
+    linkopts = ["-Wl,-framework,AppIntents"],
+    module_name = "StaticLibraryAppIntentsWithTransitiveWidgetConfigurationDependency",
+    tags = common.fixture_tags,
+    deps = [
+        ":StaticLibraryAppIntentsWithWidgetConfigurationDependency",
+    ],
 )
 
 swift_library(
@@ -1591,4 +1763,24 @@ cc_library(
     deps = [
         ":ccinfo_dylibs_mylib-import-with-data",
     ],
+)
+
+apple_resource_bundle(
+    name = "datamodel_bundle",
+    infoplists = ["Info-template.plist"],
+    resources = [
+        ":unversioned_datamodel",
+        ":versioned_datamodel",
+    ],
+    tags = common.fixture_tags,
+)
+
+apple_resource_bundle(
+    name = "other_datamodel_bundle",
+    infoplists = ["Info-template.plist"],
+    resources = [
+        "//test/testdata/resources:unversioned_datamodel",
+        "//test/testdata/resources:versioned_datamodel",
+    ],
+    tags = common.fixture_tags,
 )

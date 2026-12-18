@@ -23,7 +23,7 @@ load(
     "csharp_proto_library",
     "go_gapic_assembly_pkg",
     "go_gapic_library",
-    "go_proto_library",
+    "go_grpc_library",
     "java_gapic_assembly_gradle_pkg",
     "java_gapic_library",
     "java_gapic_test",
@@ -37,6 +37,7 @@ load(
     "proto_library_with_info",
     "py_gapic_assembly_pkg",
     "py_gapic_library",
+    "py_test",
     "ruby_cloud_gapic_library",
     "ruby_gapic_assembly_pkg",
     "ruby_grpc_library",
@@ -122,9 +123,8 @@ java_gapic_assembly_gradle_pkg(
     ],
 )
 
-go_proto_library(
+go_grpc_library(
     name = "build_go_proto",
-    compilers = ["@io_bazel_rules_go//proto:go_grpc"],
     importpath = "google.golang.org/genproto/googleapis/devtools/build/v1",
     protos = [":build_proto"],
     deps = [

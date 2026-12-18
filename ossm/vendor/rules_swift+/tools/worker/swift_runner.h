@@ -59,6 +59,10 @@ extern bool ArgumentEnablesWMO(const std::string& arg);
 //     execution root, to work around
 //     https://github.com/swiftlang/swift/pull/92879
 //
+// -Xwrapped-swift=-sdk=<path>
+//     Passes the SDK root as an absolute path, resolved against the execution
+//     root, after applying placeholder substitutions.
+//
 // -Xwrapped-swift=-ephemeral-module-cache
 //     When specified, the spawner will create a new temporary directory, pass
 //     that to the Swift compiler using `-module-cache-path`, and then delete
@@ -82,6 +86,12 @@ class SwiftRunner {
   // Run the Swift compiler, redirecting stderr to the specified stream. If
   // stdout_to_stderr is true, then stdout is also redirected to that stream.
   int Run(std::ostream* stderr_stream, bool stdout_to_stderr = false);
+
+  // The following members are only public for testing purposes.
+  const std::vector<std::string>& GetArgs() const { return args_; }
+  const std::map<std::string, std::string>& GetJobEnv() const {
+    return job_env_;
+  }
 
  private:
   // Processes an argument that looks like it might be a response file (i.e., it
@@ -114,18 +124,19 @@ class SwiftRunner {
   //
   // This method has file system side effects, creating temporary files and
   // directories as needed for a particular substitution.
-  template <typename Iterator>
-  bool ProcessArgument(Iterator& itr, const std::string& arg,
+  bool ProcessArgument(std::vector<std::string>::const_iterator& itr,
+                       const std::string& arg,
                        std::function<void(const std::string&)> consumer);
 
-  // Parses arguments to ivars and returns a vector of strings from the
-  // iterator. This method doesn't actually mutate any of the arguments.
-  template <typename Iterator>
-  std::vector<std::string> ParseArguments(Iterator itr);
+  // Collects state before rewriting arguments so later flags can affect
+  // earlier ones, such as -dump-ast disabling whole-module optimization.
+  void ParseArguments(const std::vector<std::string>& args);
 
   // Applies substitutions to the given command line arguments and populates the
   // `tool_args_` and `args_` vectors.
   void ProcessArguments(const std::vector<std::string>& args);
+
+  void AddOriginalDeveloperDirPrefixMaps();
 
   // Spawns the generated header rewriter to perform any desired transformations
   // on the Clang header emitted from a Swift compilation.
@@ -156,6 +167,11 @@ class SwiftRunner {
   // jobs spawned by the worker, such as the generated header rewriter or the
   // emit-imports job).
   std::map<std::string, std::string> job_env_;
+
+  // The un-canonicalized `DEVELOPER_DIR` value from the incoming job
+  // environment, preserved so prefix-map flags can remap both the canonical
+  // path and any symlinked spelling when they differ.
+  std::string original_developer_dir_;
 
   // The path to the index-import binary.
   std::string index_import_path_;

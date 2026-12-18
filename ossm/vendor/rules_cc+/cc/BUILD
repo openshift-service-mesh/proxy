@@ -12,6 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+load("@bazel_features//:features.bzl", "bazel_features")
 load("@bazel_skylib//:bzl_library.bzl", "bzl_library")
 load("@bazel_skylib//rules:common_settings.bzl", "bool_flag")
 load("//cc/toolchains:cc_toolchain_alias.bzl", "cc_toolchain_alias")
@@ -43,10 +44,43 @@ exports_files([
     "objc_library.bzl",
 ])
 
+# Bazel versions that forward the toolchain types in @bazel_tools//tools/cpp to
+# the targets below get the actual types. On all others, these are aliases of
+# the types in @bazel_tools, so that both labels always refer to the same type.
+
 # The toolchain type used to distinguish cc toolchains.
-alias(
+# buildifier: disable=no-effect
+toolchain_type(
+    name = "toolchain_type",
+) if bazel_features.cc._toolchain_type_in_rules_cc else alias(
+    # buildifier: disable=duplicated-name
     name = "toolchain_type",
     actual = "@bazel_tools//tools/cpp:toolchain_type",
+)
+
+# The toolchain type used for cc runtimes.
+#
+# @bazel_tools//tools/cpp:cc_runtimes_toolchain_type only exists as of Bazel 9,
+# so this is a standalone type on older versions. This is safe since only the
+# Starlark implementation of the rules, which older versions don't use,
+# requests toolchains of this type.
+# buildifier: disable=no-effect
+toolchain_type(
+    name = "cc_runtimes_toolchain_type",
+) if bazel_features.cc._toolchain_type_in_rules_cc or not bazel_features.cc.cc_common_is_in_rules_cc else alias(
+    # buildifier: disable=duplicated-name
+    name = "cc_runtimes_toolchain_type",
+    actual = "@bazel_tools//tools/cpp:cc_runtimes_toolchain_type",
+)
+
+# The toolchain type used for cc test runners.
+# buildifier: disable=no-effect
+toolchain_type(
+    name = "test_runner_toolchain_type",
+) if bazel_features.cc._toolchain_type_in_rules_cc else alias(
+    # buildifier: disable=duplicated-name
+    name = "test_runner_toolchain_type",
+    actual = "@bazel_tools//tools/cpp:test_runner_toolchain_type",
 )
 
 filegroup(
@@ -223,6 +257,9 @@ bzl_library(
         ":cc_test",
         ":objc_import",
         ":objc_library",
+        # Preserves transitive *_impl / cc_postmark / cc_debug_helper exports
+        # for legacy internal callers.
+        # "//cc/private/rules_impl:core_rules",  # copybara-comment-this-out-please
     ],
 )
 
@@ -244,6 +281,26 @@ alias(
 # """  # copybara-comment-this-out-please
 
 cc_libc_top_alias(name = "current_libc_top")
+
+filegroup(
+    name = "for_bazel_tests",
+    testonly = 1,
+    srcs = [
+        "BUILD",
+        ":build_settings_bzl",
+        ":core_rules",
+        ":find_cc_toolchain_bzl",
+        # "//devtools/build_cleaner/skylark:bazel_osx_p4deps",  # copybara-comment-this-out-please
+        # "@bazel_features//:test_deps",  # copybara-comment-this-out-please
+        "//:for_bazel_tests",
+        "//cc/common:srcs",
+        # "//cc/google:srcs",  # copybara-comment-this-out-please
+        "//cc/private:srcs",
+        "@bazel_skylib//:test_deps",
+        "@com_google_protobuf//bazel/private:for_bazel_tests",
+    ],
+    visibility = ["//visibility:public"],
+)
 
 # unused target to test that we have the right bzl_library graph
 starlark_doc_extract_helper(
@@ -337,9 +394,8 @@ bzl_library(
     srcs = ["objc_library.bzl"],
     deps = [
         # "//devtools/build_cleaner/skylark:build_defs_lib",  # copybara-comment-this-out-please
-        # "//cc/google:objc_library_no_transition_bzl",  # copybara-comment-this-out-please
-        # "//cc/google:objc_library_transition_allowlist_bzl",  # copybara-comment-this-out-please
         # "//cc/private/rules_impl:objc_library",  # copybara-comment-this-out-please
+        # "//cc/private/rules_impl:objc_semantics",  # copybara-comment-this-out-please
         "@cc_compatibility_proxy//:proxy_bzl",  # copybara-uncomment-this-please
     ],
 )
@@ -383,24 +439,5 @@ bzl_library(
 bzl_library(
     name = "use_cc_toolchain",
     srcs = ["use_cc_toolchain.bzl"],
-)
-
-filegroup(
-    name = "for_bazel_tests",
-    testonly = 1,
-    srcs = [
-        "BUILD",
-        ":build_settings_bzl",
-        ":core_rules",
-        ":find_cc_toolchain_bzl",
-        # "//devtools/build_cleaner/skylark:bazel_osx_p4deps",  # copybara-comment-this-out-please
-        # "@bazel_features//:test_deps",  # copybara-comment-this-out-please
-        "//:for_bazel_tests",
-        "//cc/common:srcs",
-        # "//cc/google:srcs",  # copybara-comment-this-out-please
-        "//cc/private:srcs",
-        "@bazel_skylib//:test_deps",
-        "@com_google_protobuf//bazel/private:for_bazel_tests",
-    ],
-    visibility = ["//visibility:public"],
+    deps = ["//cc/private:toolchain_types"],
 )

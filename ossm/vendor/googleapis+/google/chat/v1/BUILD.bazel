@@ -26,17 +26,27 @@ proto_library(
     srcs = [
         "action_status.proto",
         "annotation.proto",
+        "app_command_metadata.proto",
         "attachment.proto",
+        "audience.proto",
+        "availability.proto",
         "chat_service.proto",
+        "citation.proto",
+        "cited_source.proto",
         "contextual_addon.proto",
         "deletion_metadata.proto",
+        "elements.proto",
+        "elements_common.proto",
         "event_payload.proto",
         "group.proto",
         "history_state.proto",
+        "markup_syntax.proto",
         "matched_url.proto",
         "membership.proto",
         "message.proto",
+        "message_pin.proto",
         "reaction.proto",
+        "section.proto",
         "slash_command.proto",
         "space.proto",
         "space_event.proto",
@@ -55,6 +65,7 @@ proto_library(
         "//google/api:resource_proto",
         "//google/apps/card/v1:card_proto",
         "//google/rpc:code_proto",
+        "@com_google_protobuf//:duration_proto",
         "@com_google_protobuf//:empty_proto",
         "@com_google_protobuf//:field_mask_proto",
         "@com_google_protobuf//:timestamp_proto",
@@ -129,7 +140,7 @@ java_gapic_assembly_gradle_pkg(
         ":chat_java_grpc",
         ":chat_java_proto",
         ":chat_proto",
-        "//google/apps/card/v1:card_java_proto", # Added manually
+        "//google/apps/card/v1:card_java_proto",  # Added manually
     ],
 )
 
@@ -167,6 +178,7 @@ go_gapic_library(
     transport = "grpc+rest",
     deps = [
         ":chat_go_proto",
+        "@io_bazel_rules_go//proto/wkt:duration_go_proto",
     ],
 )
 
@@ -195,7 +207,7 @@ load(
 )
 
 py_import(
-    name="card",
+    name = "card",
     srcs = [
         "//google/apps/card/v1:card_py_gapic",
     ],
@@ -370,6 +382,7 @@ load(
 
 csharp_proto_library(
     name = "chat_csharp_proto",
+    extra_opts = [],
     deps = [":chat_proto"],
 )
 

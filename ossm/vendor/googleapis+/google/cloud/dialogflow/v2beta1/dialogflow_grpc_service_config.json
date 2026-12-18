@@ -18,6 +18,12 @@
           "service": "google.cloud.dialogflow.v2beta1.ConversationalTrainingAssignments"
         },
         {
+          "service": "google.cloud.dialogflow.v2beta1.CompanionAgents"
+        },
+        {
+          "service": "google.cloud.dialogflow.v2beta1.CompanionAgentWorkflows"
+        },
+        {
           "service": "google.cloud.dialogflow.v2beta1.ConversationalTrainingMembers"
         },
         {
@@ -63,6 +69,9 @@
           "service": "google.cloud.dialogflow.v2beta1.Generators"
         },
         {
+          "service": "google.cloud.dialogflow.v2beta1.GeneratorEvaluations"
+        },
+        {
           "service": "google.cloud.dialogflow.v2beta1.HumanAgentAssistants"
         },
         {
@@ -99,6 +108,9 @@
           "service": "google.cloud.dialogflow.v2beta1.SessionEntityTypes"
         },
         {
+          "service": "google.cloud.dialogflow.v2beta1.SupervisorAssignmentService"
+        },
+        {
           "service": "google.cloud.dialogflow.v2beta1.SipTrunks"
         },
         {
@@ -114,9 +126,6 @@
           "service": "google.cloud.dialogflow.v2beta1.IssueModelService"
         },
         {
-          "service": "google.cloud.dialogflow.v2beta1.AogService"
-        },
-        {
           "service": "google.cloud.dialogflow.v2beta1.Tiers"
         },
         {
@@ -128,14 +137,12 @@
         "initialBackoff": "0.100s",
         "maxBackoff": "60s",
         "backoffMultiplier": 1.3,
-        "retryableStatusCodes": [
-          "UNAVAILABLE"
-        ]
+        "retryableStatusCodes": ["UNAVAILABLE"]
       }
     },
     {
       "name": [
-         {
+        {
           "service": "google.cloud.dialogflow.aam.v2beta1.AamAdminTool",
           "method": "ExportIntent"
         },
@@ -149,9 +156,7 @@
         "initialBackoff": "0.100s",
         "maxBackoff": "60s",
         "backoffMultiplier": 1.3,
-        "retryableStatusCodes": [
-          "UNAVAILABLE"
-        ]
+        "retryableStatusCodes": ["UNAVAILABLE"]
       }
     },
     {
@@ -170,9 +175,7 @@
         "initialBackoff": "0.100s",
         "maxBackoff": "60s",
         "backoffMultiplier": 1.3,
-        "retryableStatusCodes": [
-          "UNAVAILABLE"
-        ]
+        "retryableStatusCodes": ["UNAVAILABLE"]
       }
     },
     {
@@ -209,11 +212,33 @@
     {
       "name": [
         {
+          "service": "google.cloud.dialogflow.v2beta1.Conversations",
+          "method": "WebRtcLiveListenCall"
+        },
+        {
+          "service": "google.cloud.dialogflow.v2beta1.Participants",
+          "method": "BidiEndpointInteract"
+        }
+      ],
+      "timeout": "1800s"
+    },
+    {
+      "name": [
+        {
+          "service": "google.cloud.dialogflow.v2beta1.Participants",
+          "method": "StreamingReactiveCompanionSuggestions"
+        }
+      ],
+      "timeout": "5400s"
+    },
+    {
+      "name": [
+        {
           "service": "google.cloud.dialogflow.v2beta1.Participants",
           "method": "BidiStreamingAnalyzeContent"
         }
       ],
-      "timeout": "900s",
+      "timeout": "1800s",
       "retryPolicy": {
         "initialBackoff": "0.100s",
         "maxBackoff": "60s",

@@ -1,4 +1,4 @@
-// Copyright 2025 Google LLC
+// Copyright 2026 Google LLC
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -19,7 +19,7 @@ package google.ads.datamanager.v1;
 import "google/api/field_behavior.proto";
 
 option csharp_namespace = "Google.Ads.DataManager.V1";
-option go_package = "google.golang.org/genproto/googleapis/ads/datamanager/v1;datamanager";
+option go_package = "cloud.google.com/go/datamanager/apiv1/datamanagerpb;datamanagerpb";
 option java_multiple_files = true;
 option java_outer_classname = "UserPropertiesProto";
 option java_package = "com.google.ads.datamanager.v1";
@@ -36,6 +36,24 @@ message UserProperties {
   // Optional. The advertiser-assessed value of the customer.
   CustomerValueBucket customer_value_bucket = 2
       [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. A bucket of any additional [user
+  // properties](https://support.google.com/analytics/answer/9355671)
+  // for the user associated with this event.
+  repeated UserProperty additional_user_properties = 3
+      [(google.api.field_behavior) = OPTIONAL];
+}
+
+// A bucket of any additional [user
+// properties](https://support.google.com/analytics/answer/9355671)
+// for the user associated with this event.
+message UserProperty {
+  // Required. The name of the user property to use.
+  string property_name = 1 [(google.api.field_behavior) = REQUIRED];
+
+  // Required. The string representation of the value of the user property to
+  // use.
+  string value = 2 [(google.api.field_behavior) = REQUIRED];
 }
 
 // Type of the customer associated with the event.

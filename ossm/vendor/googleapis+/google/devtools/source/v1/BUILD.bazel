@@ -9,7 +9,7 @@ load(
     "cc_proto_library",
     "csharp_grpc_library",
     "csharp_proto_library",
-    "go_proto_library",
+    "go_grpc_library",
     "java_gapic_assembly_gradle_pkg",
     "java_grpc_library",
     "java_proto_library",
@@ -21,6 +21,8 @@ load(
     "ruby_grpc_library",
     "ruby_proto_library",
 )
+
+load("@rules_proto//proto:defs.bzl", "proto_library")
 
 # This is an API workspace, having public visibility by default makes perfect sense.
 package(default_visibility = ["//visibility:public"])
@@ -67,9 +69,8 @@ java_gapic_assembly_gradle_pkg(
     ],
 )
 
-go_proto_library(
+go_grpc_library(
     name = "source_go_proto",
-    compilers = ["@io_bazel_rules_go//proto:go_grpc"],
     importpath = "google.golang.org/genproto/googleapis/devtools/source/v1",
     protos = [":source_proto"],
     deps = [

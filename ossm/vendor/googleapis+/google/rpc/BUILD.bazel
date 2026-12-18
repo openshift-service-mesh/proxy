@@ -11,7 +11,7 @@ load(
     "php_proto_library",
     "py_gapic_assembly_pkg",
     "py_proto_library",
-    #"upb_c_proto_library",
+    "upb_c_proto_library",
 )
 load("@rules_proto//proto:defs.bzl", "proto_library")
 
@@ -53,6 +53,7 @@ java_proto_library(
     deps = [
         ":code_proto",
         ":error_details_proto",
+        ":http_proto",
         ":status_proto",
     ],
 )
@@ -67,6 +68,7 @@ java_gapic_assembly_gradle_pkg(
         "error_details_proto",
         "status_proto",
         ":code_proto",
+        ":http_proto",
         ":rpc_java_proto",
     ],
 )
@@ -89,6 +91,12 @@ go_proto_library(
     protos = [":status_proto"],
 )
 
+go_proto_library(
+    name = "http_go_proto",
+    importpath = "google.golang.org/genproto/googleapis/rpc/http",
+    protos = [":http_proto"],
+)
+
 cc_proto_library(
     name = "code_cc_proto",
     deps = [":code_proto"],
@@ -104,15 +112,15 @@ cc_proto_library(
     deps = [":status_proto"],
 )
 
-#upb_c_proto_library(
-    #name = "code_upb_proto",
-    #deps = [":code_proto"],
-#)
+upb_c_proto_library(
+    name = "code_upb_proto",
+    deps = [":code_proto"],
+)
 
-#upb_c_proto_library(
-    #name = "status_upb_proto",
-    #deps = [":status_proto"],
-#)
+upb_c_proto_library(
+    name = "status_upb_proto",
+    deps = [":status_proto"],
+)
 
 py_proto_library(
     name = "code_py_proto",

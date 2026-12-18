@@ -19,6 +19,7 @@ load("@bazel_skylib//lib:paths.bzl", "paths")
 load(
     "//cc/common:cc_helper_internal.bzl",
     "root_relative_path",
+    "validate_variables_extension",
     "wrap_with_check_private_api",
     _use_pic_for_binaries = "use_pic_for_binaries",
     _use_pic_for_dynamic_libs = "use_pic_for_dynamic_libs",
@@ -151,6 +152,7 @@ def create_cc_link_actions(
     if not compilation_outputs:
         compilation_outputs = EMPTY_COMPILATION_OUTPUTS
     linkopts = list(linkopts)
+    variables_extension = validate_variables_extension(variables_extension)
 
     cpp_config = cc_toolchain._cpp_configuration
     use_pic_for_binaries = _use_pic_for_binaries(cpp_config, feature_configuration)
@@ -295,12 +297,12 @@ def _create_dynamic_link_actions(
 
         # TODO(b/28946988): Remove this hard-coded flag.
         if not feature_configuration.is_enabled(feature_names.TARGETS_WINDOWS) and not feature_configuration.is_enabled(feature_names.SET_SONAME):
-            link_action_kwargs["linkopts"].append("-Wl,-soname=" + dynamic_library_soname(
+            link_action_kwargs["linkopts"].extend(["-Xlinker", "-soname=" + dynamic_library_soname(
                 actions,
                 # Must match https://github.com/bazelbuild/bazel/blob/795af54db5c348af5ca8b2961a982b399206ea20/src/main/java/com/google/devtools/build/lib/rules/cpp/SolibSymlinkAction.java#L169.
                 root_relative_path(linker_output),
                 dynamic_link_type != LINK_TARGET_TYPE.NODEPS_DYNAMIC_LIBRARY,
-            ))
+            )])
 
     mnemonic = "ObjcLink" if dynamic_link_type == LINK_TARGET_TYPE.OBJC_EXECUTABLE else None
 

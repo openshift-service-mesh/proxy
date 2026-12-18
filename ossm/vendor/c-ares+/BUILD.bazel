@@ -103,6 +103,7 @@ copy_file(
         "//conditions:default": "include/config_linux/ares_config.h",
     }),
     out = "ares_config.h",
+    allow_symlink = True,
 )
 
 cc_library(

@@ -33,6 +33,22 @@ declare_toolchain(
 
 declare_toolchain(
     tool_name = "buildifier",
+    tool = "@buildifier_freebsd_amd64//file",
+    os = "freebsd",
+    arch = "amd64",
+)
+
+
+declare_toolchain(
+    tool_name = "buildifier",
+    tool = "@buildifier_freebsd_arm64//file",
+    os = "freebsd",
+    arch = "arm64",
+)
+
+
+declare_toolchain(
+    tool_name = "buildifier",
     tool = "@buildifier_linux_amd64//file",
     os = "linux",
     arch = "amd64",
@@ -91,6 +107,22 @@ declare_toolchain(
     tool_name = "buildozer",
     tool = "@buildozer_darwin_arm64//file",
     os = "darwin",
+    arch = "arm64",
+)
+
+
+declare_toolchain(
+    tool_name = "buildozer",
+    tool = "@buildozer_freebsd_amd64//file",
+    os = "freebsd",
+    arch = "amd64",
+)
+
+
+declare_toolchain(
+    tool_name = "buildozer",
+    tool = "@buildozer_freebsd_arm64//file",
+    os = "freebsd",
     arch = "arm64",
 )
 

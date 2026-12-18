@@ -108,7 +108,7 @@ def _apple_genrule_impl(ctx):
             xcode_config = xcode_config,
             apple_fragment = ctx.fragments.apple,
             apple_platform_info = apple_platform_info,
-            **action_args
+            **action_args,
         )
     else:
         ctx.actions.run(**action_args)
@@ -194,7 +194,7 @@ apple_genrule(
 ```
 
 This rule also does location expansion, much like the native genrule.
-For example, `$(location hi)` may be used to refer to the output in the
+For example, `$(execpath hi)` may be used to refer to the output in the
 above example.
 
 The set of make variables that are supported for this rule:

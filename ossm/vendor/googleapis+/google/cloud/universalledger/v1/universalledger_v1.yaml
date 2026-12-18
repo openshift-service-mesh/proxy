@@ -4,6 +4,7 @@ name: universalledger.googleapis.com
 title: Universal Ledger API
 
 apis:
+- name: google.cloud.location.Locations
 - name: google.cloud.universalledger.v1.UniversalLedger
 
 types:
@@ -11,11 +12,13 @@ types:
 - name: google.cloud.universalledger.v1.AddRoles
 - name: google.cloud.universalledger.v1.Burn
 - name: google.cloud.universalledger.v1.ChangeAccountManager
+- name: google.cloud.universalledger.v1.ClientQuery
 - name: google.cloud.universalledger.v1.ClientTransaction
 - name: google.cloud.universalledger.v1.CreateAccount
 - name: google.cloud.universalledger.v1.CreateAccountManager
 - name: google.cloud.universalledger.v1.CreateClearinghouse
 - name: google.cloud.universalledger.v1.CreateContract
+- name: google.cloud.universalledger.v1.CreateContractTokenManager
 - name: google.cloud.universalledger.v1.CreateCurrencyOperator
 - name: google.cloud.universalledger.v1.CreateSnapshot
 - name: google.cloud.universalledger.v1.CreateTokenManager
@@ -27,17 +30,61 @@ types:
 - name: google.cloud.universalledger.v1.Mint
 - name: google.cloud.universalledger.v1.RemoveRoles
 - name: google.cloud.universalledger.v1.SettlementRequest
+- name: google.cloud.universalledger.v1.SignedQueryRequest
 - name: google.cloud.universalledger.v1.SignedTransaction
 - name: google.cloud.universalledger.v1.Transfer
+- name: google.cloud.universalledger.v1.TransferContractTokenManager
 - name: google.cloud.universalledger.v1.TransferCurrencyOperator
 - name: google.cloud.universalledger.v1.TransferPlatformOperator
 
 documentation:
   summary: Universal Ledger API.
+  rules:
+  - selector: google.cloud.location.Locations.GetLocation
+    description: Gets information about a location.
+
+  - selector: google.cloud.location.Locations.ListLocations
+    description: |-
+      Lists information about the supported locations for this service.
+
+      This method lists locations based on the resource scope provided in
+      the [ListLocationsRequest.name][google.cloud.location.ListLocationsRequest.name] field: *
+      **Global locations**: If `name` is empty, the method lists the
+      public locations available to all projects. * **Project-specific
+      locations**: If `name` follows the format
+      `projects/{project}`, the method lists locations visible to that
+      specific project. This includes public, private, or other
+      project-specific locations enabled for the project.
+
+      For gRPC and client library implementations, the resource name is
+      passed as the `name` field. For direct service calls, the resource
+      name is
+      incorporated into the request path based on the specific service
+      implementation and version.
 
 authentication:
   rules:
+  - selector: google.cloud.location.Locations.GetLocation
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/cloud-platform
+  - selector: google.cloud.location.Locations.ListLocations
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/cloud-platform
   - selector: 'google.cloud.universalledger.v1.UniversalLedger.*'
     oauth:
       canonical_scopes: |-
         https://www.googleapis.com/auth/cloud-platform
+
+publishing:
+  new_issue_uri: https://issuetracker.google.com/issues/new?component=1674474
+  documentation_uri: https://docs.cloud.google.com/universal-ledger/overview
+  api_short_name: universalledger
+  github_label: 'api: universalledger'
+  doc_tag_prefix: universalledger
+  organization: CLOUD
+  library_settings:
+  - version: google.cloud.universalledger.v1
+    launch_stage: GA
+  proto_reference_documentation_uri: https://docs.cloud.google.com/universal-ledger/reference/rpc

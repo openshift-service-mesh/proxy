@@ -209,7 +209,14 @@ def _all_tool_configs(
 
     return tool_configs
 
-def _all_action_configs(os, arch, target_triple, sdkroot, xctest_version, additional_swiftc_copts):
+def _all_action_configs(
+        os,
+        arch,
+        target_triple,
+        sdkroot,
+        xctest_version,
+        swift_testing_version,
+        additional_swiftc_copts):
     """Returns the action configurations for the Swift toolchain.
 
     Args:
@@ -218,6 +225,7 @@ def _all_action_configs(os, arch, target_triple, sdkroot, xctest_version, additi
         target_triple: The triple of the platform being targeted.
         sdkroot: The path to the SDK that we should use to build against.
         xctest_version: The version of XCTest to use.
+        swift_testing_version: The version of Swift Testing to use.
         additional_swiftc_copts: Additional Swift compiler flags obtained from
             the `.../swift:copt` build setting.
 
@@ -262,7 +270,9 @@ def _all_action_configs(os, arch, target_triple, sdkroot, xctest_version, additi
                     SWIFT_ACTION_PRECOMPILE_C_MODULE,
                     SWIFT_ACTION_SYMBOL_GRAPH_EXTRACT,
                 ],
-                configurators = [add_arg("-sdk", sdkroot)],
+                configurators = [
+                    add_arg("-Xwrapped-swift=-sdk=" + sdkroot) if os == "windows" else add_arg("-sdk", sdkroot),
+                ],
             ),
         )
 
@@ -322,6 +332,33 @@ def _all_action_configs(os, arch, target_triple, sdkroot, xctest_version, additi
                     ),
                 )
 
+        if os and swift_testing_version:
+            action_configs.append(
+                ActionConfigInfo(
+                    actions = all_compile_action_names() + [
+                        SWIFT_ACTION_DUMP_AST,
+                        SWIFT_ACTION_PRECOMPILE_C_MODULE,
+                        SWIFT_ACTION_SYMBOL_GRAPH_EXTRACT,
+                    ],
+                    configurators = [
+                        add_arg(
+                            paths.join(
+                                sdkroot,
+                                "..",
+                                "..",
+                                "Library",
+                                "Testing-{}".format(swift_testing_version),
+                                "usr",
+                                "lib",
+                                "swift",
+                                os,
+                            ),
+                            format = "-I%s",
+                        ),
+                    ],
+                ),
+            )
+
     action_configs.extend(all_actions_action_configs())
     action_configs.extend(
         compile_action_configs(
@@ -339,7 +376,9 @@ def _swift_windows_linkopts_cc_info(
         arch,
         sdkroot,
         xctest_version,
-        toolchain_label):
+        swift_testing_version,
+        toolchain_label,
+        linker_inputs):
     """Returns a `CcInfo` containing flags that should be passed to the linker.
 
     The provider returned by this function will be used as an implicit
@@ -350,8 +389,12 @@ def _swift_windows_linkopts_cc_info(
         arch: The CPU architecture, which is used as part of the library path.
         sdkroot: The path to the root of the SDK that we are building against.
         xctest_version: The version of XCTest that we are building against.
+        swift_testing_version: The version of Swift Testing that we are
+            building against.
         toolchain_label: The label of the Swift toolchain that will act as the
             owner of the linker input propagating the flags.
+        linker_inputs: `File`s that link actions using these flags need, such
+            as import libraries from an SDK that is not installed on the host.
 
     Returns:
         A `CcInfo` provider that will provide linker flags to binaries that
@@ -379,17 +422,12 @@ def _swift_windows_linkopts_cc_info(
         # under `/WX` (treat-warnings-as-errors).
         "-IGNORE:4217",
     ]
+    if swift_testing_version:
+        linkopts.append(
+            "-LIBPATH:{}".format(paths.join(sdkroot, "..", "..", "Library", "Testing-{}".format(swift_testing_version), "usr", "lib", "swift", "windows", arch)),
+        )
 
-    return CcInfo(
-        linking_context = cc_common.create_linking_context(
-            linker_inputs = depset([
-                cc_common.create_linker_input(
-                    owner = toolchain_label,
-                    user_link_flags = linkopts,
-                ),
-            ]),
-        ),
-    )
+    return _swift_sdk_linkopts_cc_info(toolchain_label, linkopts, linker_inputs)
 
 def _swift_unix_linkopts_cc_info(
         ctx,
@@ -560,20 +598,16 @@ def _swift_sdk_linkopts_cc_info(
         toolchain_label,
         linkopts,
         linker_inputs):
-    """Returns a `CcInfo` with linker flags supplied by the toolchain target.
-
-    Used for toolchains whose Swift runtime libraries come from a Swift SDK
-    rather than from the host toolchain or system; the repository that defines
-    the toolchain provides the exact search paths and runtime objects to link.
+    """Packages linker arguments and additional input files in a `CcInfo`.
 
     Args:
         toolchain_label: The label that owns the propagated linker input.
-        linkopts: Linker flags from the toolchain's `linkopts` attribute.
-        linker_inputs: `File`s that link actions using these flags need.
+        linkopts: Arguments to pass to the linker, in order.
+        linker_inputs: Additional `File`s to make available to the link action.
 
     Returns:
-        A `CcInfo` that propagates the flags to binaries depending on Swift
-        targets.
+        A `CcInfo` that propagates the arguments and files to binaries
+        depending on Swift targets.
     """
     return CcInfo(
         linking_context = cc_common.create_linking_context(
@@ -637,14 +671,30 @@ def _c_compile_args(ctx, cc_toolchain):
         variables = compile_variables,
     )
 
-def _check_android_api(target_system_name):
-    """Fails for Android API levels below the Swift SDK's minimum (28)."""
+def _android_linkopts(linkopts, target_system_name, minimum_os_version):
+    """Checks the target API against the SDK's minimum and adjusts linkopts.
+
+    Android's loader reads RELR relocations only from API 28, so below that
+    they're packed without it.
+    """
     api = ""
     for char in target_system_name.elems():
         api = api + char if char.isdigit() else ""
-    if api and int(api) < 28:
-        fail("The Swift SDK for Android requires API 28 or later, but the " +
-             "C++ toolchain targets {}.".format(target_system_name))
+    if not api:
+        return linkopts
+    if minimum_os_version and int(api) < int(minimum_os_version):
+        fail(("The Swift SDK for Android supports API {} and later, but the " +
+              "C++ toolchain targets {}.").format(minimum_os_version, target_system_name))
+    if int(api) >= 28:
+        return linkopts
+    result = []
+    for opt in linkopts:
+        if opt == "-Wl,--use-android-relr-tags":
+            continue
+        if opt == "-Wl,--pack-dyn-relocs=android+relr":
+            opt = "-Wl,--pack-dyn-relocs=android"
+        result.append(opt)
+    return result
 
 def _android_target_system_name(ctx, cc_toolchain):
     """Returns the Android target system name from the C compiler arguments."""
@@ -728,17 +778,22 @@ def _swift_toolchain_impl(ctx):
             ctx.attr.arch,
             ctx.attr.sdkroot,
             ctx.attr.xctest_version,
+            ctx.attr.swift_testing_version,
             ctx.label,
+            ctx.files.linker_inputs,
         )
     elif ctx.attr.os == "none":
         swift_linkopts_cc_info = CcInfo()
     elif ctx.attr.os == "android":
         if not sdkroot:
             fail("Android toolchain requires a sysroot to be set, either via the `sdkroot` attribute or by using a CC toolchain that provides one.")
-        _check_android_api(target_system_name)
         swift_linkopts_cc_info = _swift_sdk_linkopts_cc_info(
             ctx.label,
-            ["--sysroot={}".format(sdkroot)] + ctx.attr.linkopts,
+            ["--sysroot={}".format(sdkroot)] + _android_linkopts(
+                ctx.attr.linkopts,
+                target_system_name,
+                ctx.attr.minimum_os_version,
+            ),
             ctx.files.linker_inputs,
         )
     elif ctx.attr.os == "wasi":
@@ -825,6 +880,7 @@ def _swift_toolchain_impl(ctx):
         target_triple = target_triple,
         sdkroot = sdkroot,
         xctest_version = ctx.attr.xctest_version,
+        swift_testing_version = ctx.attr.swift_testing_version,
         additional_swiftc_copts = ctx.attr.copts + swiftcopts,
     )
 
@@ -839,10 +895,12 @@ def _swift_toolchain_impl(ctx):
             fail("unsupported arch `{}`".format(ctx.attr.arch))
 
         xctest = paths.normalize(paths.join(ctx.attr.sdkroot, "..", "..", "Library", "XCTest-{}".format(ctx.attr.xctest_version), "usr", bindir))
-        env = dicts.add(
-            ctx.attr.env,
-            {"Path": xctest + ";" + ctx.attr.env["Path"]},
-        )
+        path = xctest + ";" + ctx.attr.env["Path"]
+        if ctx.attr.swift_testing_version:
+            # Installers put Testing's DLLs in usr/<bindir> or plain usr/bin.
+            testing = paths.normalize(paths.join(ctx.attr.sdkroot, "..", "..", "Library", "Testing-{}".format(ctx.attr.swift_testing_version), "usr"))
+            path = paths.join(testing, bindir) + ";" + paths.join(testing, "bin") + ";" + path
+        env = dicts.add(ctx.attr.env, {"Path": path})
     else:
         env = ctx.attr.env
 
@@ -988,8 +1046,11 @@ requesting or disabling features.
             "linker_inputs": attr.label_list(
                 allow_files = True,
                 doc = """\
-Files that must be available to link actions when `linkopts` is set, such as
-the Swift runtime libraries of a Swift SDK.
+Files that must be available to link actions, such as the Swift runtime
+libraries of a Swift SDK when `linkopts` is set, or the import libraries of a
+Windows SDK that is not installed on the host. This is used when `os` is
+`android`, `wasi` or `windows`; toolchains for other operating systems ignore
+it.
 """,
             ),
             "linkopts": attr.string_list(
@@ -1003,6 +1064,12 @@ This is not additive: when set, it *replaces* the runtime link flags the
 toolchain would otherwise compute, because those are specific to a Linux host
 toolchain and do not apply to a cross-compiled SDK target. Leave it unset for an
 ordinary host toolchain, which computes its own flags.
+""",
+            ),
+            "minimum_os_version": attr.string(
+                doc = """\
+The lowest OS version the SDK supports. For Android, an API level: targeting a
+lower one fails.
 """,
             ),
             "os": attr.string(
@@ -1048,6 +1115,12 @@ dependent value (e.g. `.exe` on Window).
             "version_file": attr.label(
                 mandatory = True,
                 allow_single_file = True,
+            ),
+            "swift_testing_version": attr.string(
+                doc = """\
+The version of Swift Testing that the toolchain packages.
+""",
+                mandatory = False,
             ),
             "xctest_version": attr.string(
                 doc = """\

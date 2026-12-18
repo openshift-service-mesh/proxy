@@ -39,6 +39,7 @@ bzl_library(
         ":cc_info",
         ":cc_shared_library_hint_info",
         ":cc_shared_library_info",
+        ":cc_shared_library_propagate_info",
         ":debug_package_info",
         ":objc_info",
         ":semantics",
@@ -95,6 +96,7 @@ bzl_library(
     deps = [
         ":cc_helper_internal",
         # "//cc/private:layering_check_allowlists",  # copybara-comment-this-out-please
+        "//cc/private:toolchain_types",
     ],
 )
 
@@ -112,6 +114,7 @@ bzl_library(
     deps = [
         ":feature_names",
         "//cc/private:paths",
+        "//cc/private:toolchain_types",
         "//cc/private:visibility",
         "@bazel_skylib//lib:paths",
     ],
@@ -196,6 +199,12 @@ bzl_library(
 )
 
 bzl_library(
+    name = "cc_shared_library_propagate_info",
+    srcs = ["cc_shared_library_propagate_info.bzl"],
+    visibility = ["//visibility:public"],
+)
+
+bzl_library(
     name = "debug_package_info",
     srcs = ["debug_package_info.bzl"],
     visibility = ["//visibility:public"],
@@ -213,6 +222,6 @@ bzl_library(
 
 bzl_library(
     name = "feature_names",
-    srcs = ["feature_names.bzl"],
+    srcs = ["feature_names.bzl"],  # keep
     # visibility = ["//:__subpackages__"],  # copybara-comment-this-out-please
 )

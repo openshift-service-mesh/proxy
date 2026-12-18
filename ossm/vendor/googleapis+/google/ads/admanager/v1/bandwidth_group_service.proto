@@ -1,4 +1,4 @@
-// Copyright 2025 Google LLC
+// Copyright 2026 Google LLC
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -34,9 +34,10 @@ option ruby_package = "Google::Ads::AdManager::V1";
 service BandwidthGroupService {
   option (google.api.default_host) = "admanager.googleapis.com";
   option (google.api.oauth_scopes) =
-      "https://www.googleapis.com/auth/admanager";
+      "https://www.googleapis.com/auth/admanager,"
+      "https://www.googleapis.com/auth/admanager.readonly";
 
-  // API to retrieve a `BandwidthGroup` object.
+  // Retrieves a `BandwidthGroup` object.
   rpc GetBandwidthGroup(GetBandwidthGroupRequest) returns (BandwidthGroup) {
     option (google.api.http) = {
       get: "/v1/{name=networks/*/bandwidthGroups/*}"
@@ -44,7 +45,7 @@ service BandwidthGroupService {
     option (google.api.method_signature) = "name";
   }
 
-  // API to retrieve a list of `BandwidthGroup` objects.
+  // Lists `BandwidthGroup` objects.
   rpc ListBandwidthGroups(ListBandwidthGroupsRequest)
       returns (ListBandwidthGroupsResponse) {
     option (google.api.http) = {
@@ -79,8 +80,8 @@ message ListBandwidthGroupsRequest {
 
   // Optional. The maximum number of `BandwidthGroups` to return. The service
   // may return fewer than this value. If unspecified, at most 50
-  // `BandwidthGroups` will be returned. The maximum value is 1000; values above
-  // 1000 will be coerced to 1000.
+  // `BandwidthGroups` will be returned. The maximum value is 1000; values
+  // greater than 1000 will be coerced to 1000.
   int32 page_size = 2 [(google.api.field_behavior) = OPTIONAL];
 
   // Optional. A page token, received from a previous `ListBandwidthGroups`
@@ -91,8 +92,21 @@ message ListBandwidthGroupsRequest {
   string page_token = 3 [(google.api.field_behavior) = OPTIONAL];
 
   // Optional. Expression to filter the response.
-  // See syntax details at
-  // https://developers.google.com/ad-manager/api/beta/filters
+  //  See syntax details at
+  //  https://developers.google.com/ad-manager/api/beta/filters
+  //
+  // Syntax summary: double-quoted `"..."` (never `'...'`) strings and RFC 3339
+  // timestamps, full resource names on reference fields (for example, `order =
+  // "networks/123/orders/456"`, not `*Id` or bare IDs), prefix or suffix `*`
+  // wildcards with `=` (`displayName = "foo*"`), `:` for substring or
+  // repeated-field matching, unquoted enums and booleans, uppercase
+  // `AND`/`OR`/`NOT`, and standalone `IN(field, SET(v1, v2))` (not `field IN
+  // (...)`).
+  //
+  // **Filterable fields:**
+  //
+  // * `displayName`
+  // * `name`
   string filter = 4 [(google.api.field_behavior) = OPTIONAL];
 
   // Optional. Expression to specify sorting order.
@@ -118,7 +132,7 @@ message ListBandwidthGroupsResponse {
   // If a filter was included in the request, this reflects the total number
   // after the filtering is applied.
   //
-  // `total_size` will not be calculated in the response unless it has been
+  // `total_size` won't be calculated in the response unless it has been
   // included in a response field mask. The response field mask can be provided
   // to the method by using the URL parameter `$fields` or `fields`, or by using
   // the HTTP/gRPC header `X-Goog-FieldMask`.

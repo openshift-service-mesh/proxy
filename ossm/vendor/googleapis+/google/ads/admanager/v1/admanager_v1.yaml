@@ -5,46 +5,108 @@ title: Google Ad Manager API
 
 apis:
 - name: google.ads.admanager.v1.AdBreakService
+- name: google.ads.admanager.v1.AdReviewCenterAdService
+- name: google.ads.admanager.v1.AdRuleService
+- name: google.ads.admanager.v1.AdSpotService
 - name: google.ads.admanager.v1.AdUnitService
+- name: google.ads.admanager.v1.ApplicationService
+- name: google.ads.admanager.v1.AudienceSegmentCategoryService
+- name: google.ads.admanager.v1.AudienceSegmentService
 - name: google.ads.admanager.v1.BandwidthGroupService
+- name: google.ads.admanager.v1.BreakTemplateService
+- name: google.ads.admanager.v1.BrowserLanguageService
+- name: google.ads.admanager.v1.BrowserService
+- name: google.ads.admanager.v1.CdnConfigService
+- name: google.ads.admanager.v1.ChangeEventService
+- name: google.ads.admanager.v1.ChildPublisherService
+- name: google.ads.admanager.v1.CmsMetadataKeyService
+- name: google.ads.admanager.v1.CmsMetadataValueService
 - name: google.ads.admanager.v1.CompanyService
+- name: google.ads.admanager.v1.ContactService
+- name: google.ads.admanager.v1.ContentBundleService
+- name: google.ads.admanager.v1.ContentLabelService
+- name: google.ads.admanager.v1.ContentService
+- name: google.ads.admanager.v1.CreativeService
+- name: google.ads.admanager.v1.CreativeSetService
+- name: google.ads.admanager.v1.CreativeTemplateService
+- name: google.ads.admanager.v1.CreativeWrapperService
 - name: google.ads.admanager.v1.CustomFieldService
 - name: google.ads.admanager.v1.CustomTargetingKeyService
 - name: google.ads.admanager.v1.CustomTargetingValueService
+- name: google.ads.admanager.v1.DaiAuthenticationKeyService
+- name: google.ads.admanager.v1.DaiEncodingProfileService
+- name: google.ads.admanager.v1.DaiSessionService
+- name: google.ads.admanager.v1.DeviceCapabilityService
 - name: google.ads.admanager.v1.DeviceCategoryService
+- name: google.ads.admanager.v1.DeviceManufacturerService
 - name: google.ads.admanager.v1.EntitySignalsMappingService
+- name: google.ads.admanager.v1.ForecastAdjustmentService
+- name: google.ads.admanager.v1.ForecastService
 - name: google.ads.admanager.v1.GeoTargetService
+- name: google.ads.admanager.v1.LabelService
+- name: google.ads.admanager.v1.LineItemCreativeAssociationService
+- name: google.ads.admanager.v1.LineItemService
+- name: google.ads.admanager.v1.LineItemTemplateService
+- name: google.ads.admanager.v1.LinkedDeviceService
+- name: google.ads.admanager.v1.LiveStreamService
+- name: google.ads.admanager.v1.McmEarningsService
+- name: google.ads.admanager.v1.MobileCarrierService
+- name: google.ads.admanager.v1.MobileDeviceService
+- name: google.ads.admanager.v1.MobileDeviceSubmodelService
+- name: google.ads.admanager.v1.NativeStyleService
 - name: google.ads.admanager.v1.NetworkService
 - name: google.ads.admanager.v1.OperatingSystemService
 - name: google.ads.admanager.v1.OperatingSystemVersionService
 - name: google.ads.admanager.v1.OrderService
+- name: google.ads.admanager.v1.PartnerService
 - name: google.ads.admanager.v1.PlacementService
 - name: google.ads.admanager.v1.PrivateAuctionDealService
 - name: google.ads.admanager.v1.PrivateAuctionService
 - name: google.ads.admanager.v1.ProgrammaticBuyerService
+- name: google.ads.admanager.v1.ProposalService
 - name: google.ads.admanager.v1.ReportService
+- name: google.ads.admanager.v1.RichMediaAdsCompanyService
 - name: google.ads.admanager.v1.RoleService
+- name: google.ads.admanager.v1.SiteService
+- name: google.ads.admanager.v1.SlateService
+- name: google.ads.admanager.v1.SuggestedAdUnitService
+- name: google.ads.admanager.v1.TargetingPresetService
 - name: google.ads.admanager.v1.TaxonomyCategoryService
+- name: google.ads.admanager.v1.TeamService
+- name: google.ads.admanager.v1.ThirdPartyCompanyService
+- name: google.ads.admanager.v1.TrafficForecastSegmentService
 - name: google.ads.admanager.v1.UserService
+- name: google.ads.admanager.v1.ViewabilityProviderService
+- name: google.ads.admanager.v1.YieldGroupService
+- name: google.ads.admanager.v1.YieldPartnerService
 - name: google.longrunning.Operations
 
 types:
-- name: google.ads.admanager.v1.Contact
+- name: google.ads.admanager.v1.AdCategory
+- name: google.ads.admanager.v1.AllocationDeliveryProfile
+- name: google.ads.admanager.v1.Asset
+- name: google.ads.admanager.v1.BatchAdReviewCenterAdsOperationMetadata
+- name: google.ads.admanager.v1.BatchAllowAdReviewCenterAdsResponse
+- name: google.ads.admanager.v1.ChildPublisher
+- name: google.ads.admanager.v1.Creative
+- name: google.ads.admanager.v1.InventoryUrl
 - name: google.ads.admanager.v1.Label
 - name: google.ads.admanager.v1.LiveStreamEvent
 - name: google.ads.admanager.v1.Report
 - name: google.ads.admanager.v1.RunReportMetadata
 - name: google.ads.admanager.v1.RunReportResponse
-- name: google.ads.admanager.v1.Team
+- name: google.ads.admanager.v1.WebProperty
 
 documentation:
   summary: 'Manage your Ad Manager inventory, run reports and more.'
   overview: |-
     The Ad Manager API enables an app to integrate with Google Ad Manager. You
-    can read Ad Manager data and run reports using the API.
+    can read and write Ad Manager data and run reports using the API.
 
 http:
   rules:
+  - selector: google.longrunning.Operations.CancelOperation
+    post: '/v1/{name=networks/*/operations/reports/runs/*}:cancel'
   - selector: google.longrunning.Operations.GetOperation
     get: '/v1/{name=networks/*/operations/reports/runs/*}'
 
@@ -54,154 +116,975 @@ authentication:
     oauth:
       canonical_scopes: |-
         https://www.googleapis.com/auth/admanager
+  - selector: google.ads.admanager.v1.AdBreakService.GetAdBreak
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.AdBreakService.ListAdBreaks
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: 'google.ads.admanager.v1.AdReviewCenterAdService.*'
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager
+  - selector: google.ads.admanager.v1.AdReviewCenterAdService.FetchAdReviewCenterCustomLabels
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.AdReviewCenterAdService.SearchAdReviewCenterAds
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: 'google.ads.admanager.v1.AdRuleService.*'
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager
+  - selector: google.ads.admanager.v1.AdRuleService.GetAdRule
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.AdRuleService.ListAdRules
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: 'google.ads.admanager.v1.AdSpotService.*'
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager
+  - selector: google.ads.admanager.v1.AdSpotService.GetAdSpot
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.AdSpotService.ListAdSpots
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
   - selector: 'google.ads.admanager.v1.AdUnitService.*'
     oauth:
       canonical_scopes: |-
         https://www.googleapis.com/auth/admanager
-  - selector: google.ads.admanager.v1.BandwidthGroupService.GetBandwidthGroup
+  - selector: google.ads.admanager.v1.AdUnitService.GetAdUnit
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.AdUnitService.ListAdUnits
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: 'google.ads.admanager.v1.ApplicationService.*'
     oauth:
       canonical_scopes: |-
         https://www.googleapis.com/auth/admanager
+  - selector: google.ads.admanager.v1.ApplicationService.GetApplication
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.ApplicationService.ListApplications
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.AudienceSegmentCategoryService.GetAudienceSegmentCategory
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.AudienceSegmentCategoryService.ListAudienceSegmentCategories
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: 'google.ads.admanager.v1.AudienceSegmentService.*'
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager
+  - selector: google.ads.admanager.v1.AudienceSegmentService.GetAudienceSegment
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.AudienceSegmentService.ListAudienceSegments
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.BandwidthGroupService.GetBandwidthGroup
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
   - selector: google.ads.admanager.v1.BandwidthGroupService.ListBandwidthGroups
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: 'google.ads.admanager.v1.BreakTemplateService.*'
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager
+  - selector: google.ads.admanager.v1.BreakTemplateService.GetBreakTemplate
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.BreakTemplateService.ListBreakTemplates
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.BrowserLanguageService.GetBrowserLanguage
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.BrowserLanguageService.ListBrowserLanguages
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.BrowserService.GetBrowser
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.BrowserService.ListBrowsers
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: 'google.ads.admanager.v1.CdnConfigService.*'
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager
+  - selector: google.ads.admanager.v1.CdnConfigService.GetCdnConfig
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.CdnConfigService.ListCdnConfigs
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.ChangeEventService.GetChangeEvent
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.ChangeEventService.ListChangeEvents
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: 'google.ads.admanager.v1.ChildPublisherService.*'
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager
+  - selector: google.ads.admanager.v1.ChildPublisherService.GetChildPublisher
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.ChildPublisherService.ListChildPublishers
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.CmsMetadataKeyService.BatchActivateCmsMetadataKeys
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager
+  - selector: google.ads.admanager.v1.CmsMetadataKeyService.BatchDeactivateCmsMetadataKeys
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager
+  - selector: google.ads.admanager.v1.CmsMetadataKeyService.GetCmsMetadataKey
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.CmsMetadataKeyService.ListCmsMetadataKeys
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.CmsMetadataValueService.BatchActivateCmsMetadataValues
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager
+  - selector: google.ads.admanager.v1.CmsMetadataValueService.BatchDeactivateCmsMetadataValues
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager
+  - selector: google.ads.admanager.v1.CmsMetadataValueService.GetCmsMetadataValue
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.CmsMetadataValueService.ListCmsMetadataValues
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: 'google.ads.admanager.v1.CompanyService.*'
     oauth:
       canonical_scopes: |-
         https://www.googleapis.com/auth/admanager
   - selector: google.ads.admanager.v1.CompanyService.GetCompany
     oauth:
       canonical_scopes: |-
-        https://www.googleapis.com/auth/admanager
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
   - selector: google.ads.admanager.v1.CompanyService.ListCompanies
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: 'google.ads.admanager.v1.ContactService.*'
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager
+  - selector: google.ads.admanager.v1.ContactService.GetContact
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.ContactService.ListContacts
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.ContentBundleService.BatchActivateContentBundles
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager
+  - selector: google.ads.admanager.v1.ContentBundleService.BatchDeactivateContentBundles
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager
+  - selector: google.ads.admanager.v1.ContentBundleService.GetContentBundle
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.ContentBundleService.ListContentBundles
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.ContentLabelService.GetContentLabel
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.ContentLabelService.ListContentLabels
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.ContentService.GetContent
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.ContentService.ListContent
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: 'google.ads.admanager.v1.CreativeService.*'
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager
+  - selector: google.ads.admanager.v1.CreativeService.GetCreative
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.CreativeService.ListCreatives
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.CreativeSetService.CreateCreativeSet
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager
+  - selector: google.ads.admanager.v1.CreativeSetService.GetCreativeSet
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.CreativeSetService.ListCreativeSets
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.CreativeSetService.UpdateCreativeSet
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager
+  - selector: google.ads.admanager.v1.CreativeTemplateService.GetCreativeTemplate
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.CreativeTemplateService.ListCreativeTemplates
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: 'google.ads.admanager.v1.CreativeWrapperService.*'
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager
+  - selector: google.ads.admanager.v1.CreativeWrapperService.GetCreativeWrapper
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.CreativeWrapperService.ListCreativeWrappers
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: 'google.ads.admanager.v1.CustomFieldService.*'
     oauth:
       canonical_scopes: |-
         https://www.googleapis.com/auth/admanager
   - selector: google.ads.admanager.v1.CustomFieldService.GetCustomField
     oauth:
       canonical_scopes: |-
-        https://www.googleapis.com/auth/admanager
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
   - selector: google.ads.admanager.v1.CustomFieldService.ListCustomFields
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: 'google.ads.admanager.v1.CustomTargetingKeyService.*'
     oauth:
       canonical_scopes: |-
         https://www.googleapis.com/auth/admanager
   - selector: google.ads.admanager.v1.CustomTargetingKeyService.GetCustomTargetingKey
     oauth:
       canonical_scopes: |-
-        https://www.googleapis.com/auth/admanager
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
   - selector: google.ads.admanager.v1.CustomTargetingKeyService.ListCustomTargetingKeys
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: 'google.ads.admanager.v1.CustomTargetingValueService.*'
     oauth:
       canonical_scopes: |-
         https://www.googleapis.com/auth/admanager
   - selector: google.ads.admanager.v1.CustomTargetingValueService.GetCustomTargetingValue
     oauth:
       canonical_scopes: |-
-        https://www.googleapis.com/auth/admanager
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
   - selector: google.ads.admanager.v1.CustomTargetingValueService.ListCustomTargetingValues
     oauth:
       canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: 'google.ads.admanager.v1.DaiAuthenticationKeyService.*'
+    oauth:
+      canonical_scopes: |-
         https://www.googleapis.com/auth/admanager
+  - selector: google.ads.admanager.v1.DaiAuthenticationKeyService.GetDaiAuthenticationKey
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.DaiAuthenticationKeyService.ListDaiAuthenticationKeys
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: 'google.ads.admanager.v1.DaiEncodingProfileService.*'
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager
+  - selector: google.ads.admanager.v1.DaiEncodingProfileService.GetDaiEncodingProfile
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.DaiEncodingProfileService.ListDaiEncodingProfiles
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.DaiSessionService.GetDaiSession
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.DeviceCapabilityService.GetDeviceCapability
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.DeviceCapabilityService.ListDeviceCapabilities
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
   - selector: google.ads.admanager.v1.DeviceCategoryService.GetDeviceCategory
     oauth:
       canonical_scopes: |-
-        https://www.googleapis.com/auth/admanager
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
   - selector: google.ads.admanager.v1.DeviceCategoryService.ListDeviceCategories
     oauth:
       canonical_scopes: |-
-        https://www.googleapis.com/auth/admanager
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.DeviceManufacturerService.GetDeviceManufacturer
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.DeviceManufacturerService.ListDeviceManufacturers
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
   - selector: 'google.ads.admanager.v1.EntitySignalsMappingService.*'
     oauth:
       canonical_scopes: |-
         https://www.googleapis.com/auth/admanager
+  - selector: google.ads.admanager.v1.EntitySignalsMappingService.GetEntitySignalsMapping
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.EntitySignalsMappingService.ListEntitySignalsMappings
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: 'google.ads.admanager.v1.ForecastAdjustmentService.*'
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager
+  - selector: google.ads.admanager.v1.ForecastAdjustmentService.CalculateDailyAdOpportunityCounts
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.ForecastAdjustmentService.GetForecastAdjustment
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.ForecastAdjustmentService.ListForecastAdjustments
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: 'google.ads.admanager.v1.ForecastService.*'
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
   - selector: google.ads.admanager.v1.GeoTargetService.GetGeoTarget
     oauth:
       canonical_scopes: |-
-        https://www.googleapis.com/auth/admanager
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
   - selector: google.ads.admanager.v1.GeoTargetService.ListGeoTargets
     oauth:
       canonical_scopes: |-
-        https://www.googleapis.com/auth/admanager
-  - selector: google.ads.admanager.v1.NetworkService.GetNetwork
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: 'google.ads.admanager.v1.LabelService.*'
     oauth:
       canonical_scopes: |-
         https://www.googleapis.com/auth/admanager
-  - selector: google.ads.admanager.v1.NetworkService.ListNetworks
+  - selector: google.ads.admanager.v1.LabelService.GetLabel
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.LabelService.ListLabels
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: 'google.ads.admanager.v1.LineItemCreativeAssociationService.*'
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager
+  - selector: google.ads.admanager.v1.LineItemCreativeAssociationService.GetLineItemCreativeAssociation
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.LineItemCreativeAssociationService.ListLineItemCreativeAssociations
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.LineItemCreativeAssociationService.PreviewLineItemCreativeAssociation
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: 'google.ads.admanager.v1.LineItemService.*'
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager
+  - selector: google.ads.admanager.v1.LineItemService.GetLineItem
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.LineItemService.ListLineItems
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.LineItemTemplateService.GetLineItemTemplate
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.LineItemTemplateService.ListLineItemTemplates
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.LinkedDeviceService.GetLinkedDevice
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.LinkedDeviceService.ListLinkedDevices
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: 'google.ads.admanager.v1.LiveStreamService.*'
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager
+  - selector: google.ads.admanager.v1.LiveStreamService.GetLiveStream
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.LiveStreamService.ListLiveStreams
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.McmEarningsService.FetchMcmEarnings
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.MobileCarrierService.GetMobileCarrier
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.MobileCarrierService.ListMobileCarriers
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.MobileDeviceService.GetMobileDevice
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.MobileDeviceService.ListMobileDevices
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.MobileDeviceSubmodelService.GetMobileDeviceSubmodel
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.MobileDeviceSubmodelService.ListMobileDeviceSubmodels
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: 'google.ads.admanager.v1.NativeStyleService.*'
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager
+  - selector: google.ads.admanager.v1.NativeStyleService.GetNativeStyle
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.NativeStyleService.ListNativeStyles
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: 'google.ads.admanager.v1.NetworkService.*'
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.NetworkService.ProvisionTestNetwork
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager
+  - selector: google.ads.admanager.v1.NetworkService.UpdateNetwork
     oauth:
       canonical_scopes: |-
         https://www.googleapis.com/auth/admanager
   - selector: google.ads.admanager.v1.OperatingSystemService.GetOperatingSystem
     oauth:
       canonical_scopes: |-
-        https://www.googleapis.com/auth/admanager
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
   - selector: google.ads.admanager.v1.OperatingSystemService.ListOperatingSystems
     oauth:
       canonical_scopes: |-
-        https://www.googleapis.com/auth/admanager
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
   - selector: google.ads.admanager.v1.OperatingSystemVersionService.GetOperatingSystemVersion
     oauth:
       canonical_scopes: |-
-        https://www.googleapis.com/auth/admanager
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
   - selector: google.ads.admanager.v1.OperatingSystemVersionService.ListOperatingSystemVersions
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: 'google.ads.admanager.v1.OrderService.*'
     oauth:
       canonical_scopes: |-
         https://www.googleapis.com/auth/admanager
   - selector: google.ads.admanager.v1.OrderService.GetOrder
     oauth:
       canonical_scopes: |-
-        https://www.googleapis.com/auth/admanager
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
   - selector: google.ads.admanager.v1.OrderService.ListOrders
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.PartnerService.BatchUpdatePartners
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager
+  - selector: google.ads.admanager.v1.PartnerService.GetPartner
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.PartnerService.ListPartners
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.PartnerService.UpdatePartner
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager
+  - selector: 'google.ads.admanager.v1.PlacementService.*'
     oauth:
       canonical_scopes: |-
         https://www.googleapis.com/auth/admanager
   - selector: google.ads.admanager.v1.PlacementService.GetPlacement
     oauth:
       canonical_scopes: |-
-        https://www.googleapis.com/auth/admanager
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
   - selector: google.ads.admanager.v1.PlacementService.ListPlacements
     oauth:
       canonical_scopes: |-
-        https://www.googleapis.com/auth/admanager
-  - selector: 'google.ads.admanager.v1.PrivateAuctionDealService.*'
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.PrivateAuctionDealService.CreatePrivateAuctionDeal
     oauth:
       canonical_scopes: |-
         https://www.googleapis.com/auth/admanager
-  - selector: 'google.ads.admanager.v1.PrivateAuctionService.*'
+  - selector: google.ads.admanager.v1.PrivateAuctionDealService.GetPrivateAuctionDeal
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.PrivateAuctionDealService.ListPrivateAuctionDeals
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.PrivateAuctionDealService.UpdatePrivateAuctionDeal
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager
+  - selector: google.ads.admanager.v1.PrivateAuctionService.CreatePrivateAuction
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager
+  - selector: google.ads.admanager.v1.PrivateAuctionService.GetPrivateAuction
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.PrivateAuctionService.ListPrivateAuctions
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.PrivateAuctionService.UpdatePrivateAuction
     oauth:
       canonical_scopes: |-
         https://www.googleapis.com/auth/admanager
   - selector: google.ads.admanager.v1.ProgrammaticBuyerService.GetProgrammaticBuyer
     oauth:
       canonical_scopes: |-
-        https://www.googleapis.com/auth/admanager
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
   - selector: google.ads.admanager.v1.ProgrammaticBuyerService.ListProgrammaticBuyers
     oauth:
       canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: 'google.ads.admanager.v1.ProposalService.*'
+    oauth:
+      canonical_scopes: |-
         https://www.googleapis.com/auth/admanager
+  - selector: google.ads.admanager.v1.ProposalService.FetchMarketplaceComments
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.ProposalService.GetProposal
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.ProposalService.ListProposals
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
   - selector: 'google.ads.admanager.v1.ReportService.*'
     oauth:
       canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.ReportService.CreateReport
+    oauth:
+      canonical_scopes: |-
         https://www.googleapis.com/auth/admanager
+  - selector: google.ads.admanager.v1.ReportService.UpdateReport
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager
+  - selector: google.ads.admanager.v1.RichMediaAdsCompanyService.GetRichMediaAdsCompany
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.RichMediaAdsCompanyService.ListRichMediaAdsCompanies
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
   - selector: google.ads.admanager.v1.RoleService.GetRole
     oauth:
       canonical_scopes: |-
-        https://www.googleapis.com/auth/admanager
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
   - selector: google.ads.admanager.v1.RoleService.ListRoles
     oauth:
       canonical_scopes: |-
-        https://www.googleapis.com/auth/admanager
-  - selector: google.ads.admanager.v1.TaxonomyCategoryService.GetTaxonomyCategory
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: 'google.ads.admanager.v1.SiteService.*'
     oauth:
       canonical_scopes: |-
         https://www.googleapis.com/auth/admanager
+  - selector: google.ads.admanager.v1.SiteService.GetSite
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.SiteService.ListSites
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: 'google.ads.admanager.v1.SlateService.*'
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager
+  - selector: google.ads.admanager.v1.SlateService.GetSlate
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.SlateService.ListSlates
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.SuggestedAdUnitService.BatchApproveSuggestedAdUnits
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager
+  - selector: google.ads.admanager.v1.SuggestedAdUnitService.GetSuggestedAdUnit
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.SuggestedAdUnitService.ListSuggestedAdUnits
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: 'google.ads.admanager.v1.TargetingPresetService.*'
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager
+  - selector: google.ads.admanager.v1.TargetingPresetService.GetTargetingPreset
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.TargetingPresetService.ListTargetingPresets
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.TaxonomyCategoryService.GetTaxonomyCategory
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
   - selector: google.ads.admanager.v1.TaxonomyCategoryService.ListTaxonomyCategories
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: 'google.ads.admanager.v1.TeamService.*'
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager
+  - selector: google.ads.admanager.v1.TeamService.GetTeam
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.TeamService.ListTeams
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.ThirdPartyCompanyService.GetThirdPartyCompany
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.ThirdPartyCompanyService.ListThirdPartyCompanies
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: 'google.ads.admanager.v1.TrafficForecastSegmentService.*'
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager
+  - selector: google.ads.admanager.v1.TrafficForecastSegmentService.GetTrafficForecastSegment
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.TrafficForecastSegmentService.ListTrafficForecastSegments
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: 'google.ads.admanager.v1.UserService.*'
     oauth:
       canonical_scopes: |-
         https://www.googleapis.com/auth/admanager
   - selector: google.ads.admanager.v1.UserService.GetUser
     oauth:
       canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.UserService.ListUsers
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: 'google.ads.admanager.v1.ViewabilityProviderService.*'
+    oauth:
+      canonical_scopes: |-
         https://www.googleapis.com/auth/admanager
+  - selector: google.ads.admanager.v1.ViewabilityProviderService.GetViewabilityProvider
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.ViewabilityProviderService.ListViewabilityProviders
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: 'google.ads.admanager.v1.YieldGroupService.*'
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager
+  - selector: google.ads.admanager.v1.YieldGroupService.GetYieldGroup
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.YieldGroupService.ListYieldGroups
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.YieldPartnerService.GetYieldPartner
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
+  - selector: google.ads.admanager.v1.YieldPartnerService.ListYieldPartners
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
   - selector: 'google.longrunning.Operations.*'
     oauth:
       canonical_scopes: |-
         https://www.googleapis.com/auth/admanager
+  - selector: google.longrunning.Operations.GetOperation
+    oauth:
+      canonical_scopes: |-
+        https://www.googleapis.com/auth/admanager,
+        https://www.googleapis.com/auth/admanager.readonly
 
 publishing:
   new_issue_uri: https://issuetracker.google.com/issues/new?component=1265187&template=1787490

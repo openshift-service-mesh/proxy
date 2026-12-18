@@ -169,7 +169,7 @@ def switched_rules_by_language(
     )
     rules["py_test"] = _switch(
         python and grpc and gapic,
-        "native.py_test",
+        "@rules_python//python:defs.bzl",
     )
     rules["py_gapic_assembly_pkg"] = _switch(
         python and grpc and gapic,
@@ -224,11 +224,11 @@ def switched_rules_by_language(
     #
     # upb
     #
-    #rules["upb_c_proto_library"] = _switch(
-    #    upb,
-    #    "@com_google_protobuf//bazel:upb_c_proto_library.bzl",
-    #    "upb_c_proto_library",
-    #)
+    rules["upb_c_proto_library"] = _switch(
+        upb,
+        "@com_google_protobuf//bazel:upb_c_proto_library.bzl",
+        "upb_c_proto_library",
+    )
 
     #
     # PHP

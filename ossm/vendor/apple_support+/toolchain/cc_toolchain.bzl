@@ -70,6 +70,8 @@ def cc_toolchain(
         args = [
             Label("@apple_support_toolchain_env//:include_directories_from_xcode"),
             Label("//toolchain:extra_include_directories"),
+            Label("//toolchain:save_temps_assembly_flags"),
+            Label("//toolchain:save_temps_preprocess_flags"),
         ] + extra_include_directories + select({
             Label("//configs:apple"): [Label("//toolchain:apple_env")],
             "//conditions:default": [],
@@ -115,7 +117,10 @@ def cc_toolchain(
         }) + [
             Label("@rules_cc//cc/toolchains/args/runtime_library_search_directories:feature"),
             Label("@rules_cc//cc/toolchains/args/library_search_directories:feature"),
-            Label("@rules_cc//cc/toolchains/args/libraries_to_link:feature"),
+        ] + select({
+            Label("//configs:apple"): [Label("//toolchain/linking:feature")],
+            "//conditions:default": [Label("@rules_cc//cc/toolchains/args/libraries_to_link:feature")],
+        }) + [
             Label("//toolchain/objc:objc_link_flag"),
             Label("//toolchain:pch"),
             Label("//toolchain/objc:__apple_default_warnings"),
@@ -173,7 +178,7 @@ def cc_toolchain(
             Label("@rules_cc//cc/toolchains/args/compiler_input_flags:feature"),
             Label("@rules_cc//cc/toolchains/args/compiler_output_flags:feature"),
             Label("@rules_cc//cc/toolchains/args/linker_param_file:feature"),
-            Label("@rules_cc//cc/toolchains/args/soname_flags:feature"),
+            Label("@rules_cc//cc/toolchains/args/soname_flags:set_soname_feature"),
             Label("//toolchain:suppress_warnings_wrapper"),
             Label("//toolchain:treat_warnings_as_errors_wrapper"),
         ] + (select({

@@ -830,6 +830,13 @@
             "in": "query",
             "required": false,
             "type": "string"
+          },
+          {
+            "name": "returnPartialSuccess",
+            "description": "If set, the request will return all reachable Notes\nand report all unreachable regions in the `unreachable` field in\nthe response.\n\nOnly applicable for requests in the global region.",
+            "in": "query",
+            "required": false,
+            "type": "boolean"
           }
         ],
         "tags": [
@@ -989,6 +996,13 @@
             "in": "query",
             "required": false,
             "type": "string"
+          },
+          {
+            "name": "returnPartialSuccess",
+            "description": "If set, the request will return all reachable Occurrences\nand report all unreachable regions in the `unreachable` field in\nthe response.\n\nOnly applicable for requests in the global region.",
+            "in": "query",
+            "required": false,
+            "type": "boolean"
           }
         ],
         "tags": [
@@ -1141,6 +1155,13 @@
             "in": "query",
             "required": false,
             "type": "string"
+          },
+          {
+            "name": "returnPartialSuccess",
+            "description": "If set, the request will return all reachable Notes\nand report all unreachable regions in the `unreachable` field in\nthe response.\n\nOnly applicable for requests in the global region.",
+            "in": "query",
+            "required": false,
+            "type": "boolean"
           }
         ],
         "tags": [
@@ -1300,6 +1321,13 @@
             "in": "query",
             "required": false,
             "type": "string"
+          },
+          {
+            "name": "returnPartialSuccess",
+            "description": "If set, the request will return all reachable Occurrences\nand report all unreachable regions in the `unreachable` field in\nthe response.\n\nOnly applicable for requests in the global region.",
+            "in": "query",
+            "required": false,
+            "type": "boolean"
           }
         ],
         "tags": [
@@ -1471,6 +1499,16 @@
       },
       "description": "This submessage provides human-readable hints about the purpose of the\nauthority. Because the name of a note acts as its resource reference, it is\nimportant to disambiguate the canonical name of the Note (which might be a\nUUID for security purposes) from \"readable\" names more suitable for debug\noutput. Note that these hints should not be used to look up authorities in\nsecurity sensitive contexts, such as when looking up attestations to\nverify."
     },
+    "CVSSAttackRequirements": {
+      "type": "string",
+      "enum": [
+        "ATTACK_REQUIREMENTS_UNSPECIFIED",
+        "ATTACK_REQUIREMENTS_NONE",
+        "ATTACK_REQUIREMENTS_PRESENT"
+      ],
+      "default": "ATTACK_REQUIREMENTS_UNSPECIFIED",
+      "description": "Attack Requirements.\n\n - ATTACK_REQUIREMENTS_UNSPECIFIED: Unspecified.\n - ATTACK_REQUIREMENTS_NONE: No attack requirements (AT:N). Defined in CVSS v4.\n - ATTACK_REQUIREMENTS_PRESENT: Attack requirements: Present (AT:P). Defined in CVSS v4."
+    },
     "CVSSAuthentication": {
       "type": "string",
       "enum": [
@@ -1479,7 +1517,20 @@
         "AUTHENTICATION_SINGLE",
         "AUTHENTICATION_NONE"
       ],
-      "default": "AUTHENTICATION_UNSPECIFIED"
+      "default": "AUTHENTICATION_UNSPECIFIED",
+      "description": "Authentication.\n\n - AUTHENTICATION_UNSPECIFIED: Unspecified.\n - AUTHENTICATION_MULTIPLE: Multiple authentication required (Au:M). Defined in CVSS v2.\n - AUTHENTICATION_SINGLE: Single authentication required (Au:S). Defined in CVSS v2.\n - AUTHENTICATION_NONE: No authentication required (Au:N). Defined in CVSS v2."
+    },
+    "CVSSExploitMaturity": {
+      "type": "string",
+      "enum": [
+        "EXPLOIT_MATURITY_UNSPECIFIED",
+        "EXPLOIT_MATURITY_NOT_DEFINED",
+        "EXPLOIT_MATURITY_ATTACKED",
+        "EXPLOIT_MATURITY_POC",
+        "EXPLOIT_MATURITY_UNREPORTED"
+      ],
+      "default": "EXPLOIT_MATURITY_UNSPECIFIED",
+      "description": "Exploit Maturity (E). Defined in CVSS v4.\n\n - EXPLOIT_MATURITY_UNSPECIFIED: Unspecified.\n - EXPLOIT_MATURITY_NOT_DEFINED: Exploit maturity: Not defined (E:X). Defined in CVSS v4.\n - EXPLOIT_MATURITY_ATTACKED: Exploit maturity: Attacked (E:A). Defined in CVSS v4.\n - EXPLOIT_MATURITY_POC: Exploit maturity: Proof-of-concept (E:P). Defined in CVSS v4.\n - EXPLOIT_MATURITY_UNREPORTED: Exploit maturity: Unreported (E:U). Defined in CVSS v4."
     },
     "ComplianceNoteCisBenchmark": {
       "type": "object",
@@ -1550,6 +1601,20 @@
       ],
       "default": "CONTINUOUS_ANALYSIS_UNSPECIFIED",
       "description": "Whether the resource is continuously analyzed.\n\n - CONTINUOUS_ANALYSIS_UNSPECIFIED: Unknown.\n - ACTIVE: The resource is continuously analyzed.\n - INACTIVE: The resource is ignored for continuous analysis."
+    },
+    "DiscoveryOccurrenceFile": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "digest": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      }
     },
     "DiscoveryOccurrenceSBOMStatus": {
       "type": "object",
@@ -2310,6 +2375,10 @@
           "type": "integer",
           "format": "int32",
           "description": "The number of layers that the base image is composed of."
+        },
+        "registry": {
+          "type": "string",
+          "description": "The registry in which the base image is from."
         }
       },
       "description": "BaseImage describes a base image of a container image."
@@ -2454,6 +2523,15 @@
         }
       }
     },
+    "v1CISAKnownExploitedVulnerabilities": {
+      "type": "object",
+      "properties": {
+        "knownRansomwareCampaignUse": {
+          "type": "string",
+          "description": "Whether the vulnerability is known to have been leveraged as part of a ransomware campaign."
+        }
+      }
+    },
     "v1CVSS": {
       "type": "object",
       "properties": {
@@ -2472,31 +2550,71 @@
         },
         "attackVector": {
           "$ref": "#/definitions/v1CVSSAttackVector",
-          "description": "Base Metrics\nRepresents the intrinsic characteristics of a vulnerability that are\nconstant over time and across user environments."
+          "description": "Attack Vector (AV). Defined in CVSS v2, v3, v4."
         },
         "attackComplexity": {
-          "$ref": "#/definitions/v1CVSSAttackComplexity"
+          "$ref": "#/definitions/v1CVSSAttackComplexity",
+          "description": "Attack Complexity (AC). Defined in CVSS v2, v3, v4."
         },
         "authentication": {
-          "$ref": "#/definitions/CVSSAuthentication"
+          "$ref": "#/definitions/CVSSAuthentication",
+          "description": "Authentication (Au). Defined in CVSS v2."
         },
         "privilegesRequired": {
-          "$ref": "#/definitions/v1CVSSPrivilegesRequired"
+          "$ref": "#/definitions/v1CVSSPrivilegesRequired",
+          "description": "Privileges Required (PR). Defined in CVSS v3, v4."
         },
         "userInteraction": {
-          "$ref": "#/definitions/v1CVSSUserInteraction"
+          "$ref": "#/definitions/v1CVSSUserInteraction",
+          "description": "User Interaction (UI). Defined in CVSS v3, v4."
         },
         "scope": {
-          "$ref": "#/definitions/v1CVSSScope"
+          "$ref": "#/definitions/v1CVSSScope",
+          "description": "Scope (S). Defined in CVSS v3."
         },
         "confidentialityImpact": {
-          "$ref": "#/definitions/v1CVSSImpact"
+          "$ref": "#/definitions/v1CVSSImpact",
+          "description": "Confidentiality Impact (C). Defined in CVSS v2, v3."
         },
         "integrityImpact": {
-          "$ref": "#/definitions/v1CVSSImpact"
+          "$ref": "#/definitions/v1CVSSImpact",
+          "description": "Integrity Impact (I). Defined in CVSS v2, v3."
         },
         "availabilityImpact": {
-          "$ref": "#/definitions/v1CVSSImpact"
+          "$ref": "#/definitions/v1CVSSImpact",
+          "description": "Availability Impact (A). Defined in CVSS v2, v3."
+        },
+        "attackRequirements": {
+          "$ref": "#/definitions/CVSSAttackRequirements",
+          "description": "Attack Requirements (AT). Defined in CVSS v4."
+        },
+        "vulnerableSystemConfidentialityImpact": {
+          "$ref": "#/definitions/v1CVSSImpact",
+          "description": "Vulnerable System Confidentiality Impact (VC). Defined in CVSS v4."
+        },
+        "vulnerableSystemIntegrityImpact": {
+          "$ref": "#/definitions/v1CVSSImpact",
+          "description": "Vulnerable System Integrity Impact (VI). Defined in CVSS v4."
+        },
+        "vulnerableSystemAvailabilityImpact": {
+          "$ref": "#/definitions/v1CVSSImpact",
+          "description": "Vulnerable System Availability Impact (VA). Defined in CVSS v4."
+        },
+        "subsequentSystemConfidentialityImpact": {
+          "$ref": "#/definitions/v1CVSSImpact",
+          "description": "Subsequent System Confidentiality Impact (SC). Defined in CVSS v4."
+        },
+        "subsequentSystemIntegrityImpact": {
+          "$ref": "#/definitions/v1CVSSImpact",
+          "description": "Subsequent System Integrity Impact (SI). Defined in CVSS v4."
+        },
+        "subsequentSystemAvailabilityImpact": {
+          "$ref": "#/definitions/v1CVSSImpact",
+          "description": "Subsequent System Availability Impact (SA). Defined in CVSS v4."
+        },
+        "exploitMaturity": {
+          "$ref": "#/definitions/CVSSExploitMaturity",
+          "description": "Exploit Maturity (E). Defined in CVSS v4."
         }
       },
       "description": "Common Vulnerability Scoring System.\nFor details, see https://www.first.org/cvss/specification-document\nThis is a message we will try to use for storing various versions of CVSS\nrather than making a separate proto for storing a specific version."
@@ -2509,7 +2627,8 @@
         "ATTACK_COMPLEXITY_HIGH",
         "ATTACK_COMPLEXITY_MEDIUM"
       ],
-      "default": "ATTACK_COMPLEXITY_UNSPECIFIED"
+      "default": "ATTACK_COMPLEXITY_UNSPECIFIED",
+      "description": "Attack Complexity.\n\n - ATTACK_COMPLEXITY_UNSPECIFIED: Unspecified.\n - ATTACK_COMPLEXITY_LOW: Low attack complexity (AC:L). Defined in CVSS v2, v3, v4.\n - ATTACK_COMPLEXITY_HIGH: High attack complexity (AC:H). Defined in CVSS v2, v3, v4.\n - ATTACK_COMPLEXITY_MEDIUM: Medium attack complexity (AC:M). Defined in CVSS v2."
     },
     "v1CVSSAttackVector": {
       "type": "string",
@@ -2520,7 +2639,8 @@
         "ATTACK_VECTOR_LOCAL",
         "ATTACK_VECTOR_PHYSICAL"
       ],
-      "default": "ATTACK_VECTOR_UNSPECIFIED"
+      "default": "ATTACK_VECTOR_UNSPECIFIED",
+      "description": "Attack Vector.\n\n - ATTACK_VECTOR_UNSPECIFIED: Unspecified.\n - ATTACK_VECTOR_NETWORK: Attack Vector: Network (AV:N). Defined in CVSS v2, v3, v4.\n - ATTACK_VECTOR_ADJACENT: Attack Vector: Adjacent (AV:A). Defined in CVSS v2, v3, v4.\n - ATTACK_VECTOR_LOCAL: Attack Vector: Local (AV:L). Defined in CVSS v2, v3, v4.\n - ATTACK_VECTOR_PHYSICAL: Attack Vector: Physical (AV:P). Defined in CVSS v3, v4."
     },
     "v1CVSSImpact": {
       "type": "string",
@@ -2532,7 +2652,8 @@
         "IMPACT_PARTIAL",
         "IMPACT_COMPLETE"
       ],
-      "default": "IMPACT_UNSPECIFIED"
+      "default": "IMPACT_UNSPECIFIED",
+      "description": "Impact.\n\n - IMPACT_UNSPECIFIED: Unspecified.\n - IMPACT_HIGH: High impact (H). Defined in CVSS v3, v4.\n - IMPACT_LOW: Low impact (L). Defined in CVSS v3, v4.\n - IMPACT_NONE: No impact (N). Defined in CVSS v2, v3, v4.\n - IMPACT_PARTIAL: Partial impact (P). Defined in CVSS v2.\n - IMPACT_COMPLETE: Complete impact (C). Defined in CVSS v2."
     },
     "v1CVSSPrivilegesRequired": {
       "type": "string",
@@ -2542,7 +2663,8 @@
         "PRIVILEGES_REQUIRED_LOW",
         "PRIVILEGES_REQUIRED_HIGH"
       ],
-      "default": "PRIVILEGES_REQUIRED_UNSPECIFIED"
+      "default": "PRIVILEGES_REQUIRED_UNSPECIFIED",
+      "description": "Privileges Required.\n\n - PRIVILEGES_REQUIRED_UNSPECIFIED: Unspecified.\n - PRIVILEGES_REQUIRED_NONE: No privileges required (PR:N). Defined in CVSS v3, v4.\n - PRIVILEGES_REQUIRED_LOW: Low privileges required (PR:L). Defined in CVSS v3, v4.\n - PRIVILEGES_REQUIRED_HIGH: High privileges required (PR:H). Defined in CVSS v3, v4."
     },
     "v1CVSSScope": {
       "type": "string",
@@ -2551,26 +2673,31 @@
         "SCOPE_UNCHANGED",
         "SCOPE_CHANGED"
       ],
-      "default": "SCOPE_UNSPECIFIED"
+      "default": "SCOPE_UNSPECIFIED",
+      "description": "Scope.\n\n - SCOPE_UNSPECIFIED: Unspecified.\n - SCOPE_UNCHANGED: Scope: Unchanged (S:U). Defined in CVSS v3.\n - SCOPE_CHANGED: Scope: Changed (S:C). Defined in CVSS v3."
     },
     "v1CVSSUserInteraction": {
       "type": "string",
       "enum": [
         "USER_INTERACTION_UNSPECIFIED",
         "USER_INTERACTION_NONE",
-        "USER_INTERACTION_REQUIRED"
+        "USER_INTERACTION_REQUIRED",
+        "USER_INTERACTION_PASSIVE",
+        "USER_INTERACTION_ACTIVE"
       ],
-      "default": "USER_INTERACTION_UNSPECIFIED"
+      "default": "USER_INTERACTION_UNSPECIFIED",
+      "description": "User Interaction.\n\n - USER_INTERACTION_UNSPECIFIED: Unspecified.\n - USER_INTERACTION_NONE: No user interaction required (UI:N). Defined in CVSS v3, v4.\n - USER_INTERACTION_REQUIRED: User interaction required (UI:R). Defined in CVSS v3.\n - USER_INTERACTION_PASSIVE: Passive user interaction required (UI:P). Defined in CVSS v4.\n - USER_INTERACTION_ACTIVE: Active user interaction required (UI:A). Defined in CVSS v4."
     },
     "v1CVSSVersion": {
       "type": "string",
       "enum": [
         "CVSS_VERSION_UNSPECIFIED",
         "CVSS_VERSION_2",
-        "CVSS_VERSION_3"
+        "CVSS_VERSION_3",
+        "CVSS_VERSION_4"
       ],
       "default": "CVSS_VERSION_UNSPECIFIED",
-      "description": "CVSS Version."
+      "description": "CVSS Version.\n\n - CVSS_VERSION_UNSPECIFIED: Unspecified.\n - CVSS_VERSION_2: CVSS v2.\n - CVSS_VERSION_3: CVSS v3.\n - CVSS_VERSION_4: CVSS v4."
     },
     "v1CVSSv3": {
       "type": "object",
@@ -2972,6 +3099,18 @@
         "vulnerabilityAttestation": {
           "$ref": "#/definitions/DiscoveryOccurrenceVulnerabilityAttestation",
           "description": "The status of an vulnerability attestation generation."
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/DiscoveryOccurrenceFile"
+          },
+          "description": "Files that make up the resource described by the occurrence."
+        },
+        "lastVulnerabilityUpdateTime": {
+          "type": "string",
+          "format": "date-time",
+          "description": "The last time vulnerability scan results changed."
         }
       },
       "description": "Provides information about the analysis status of a discovered resource."
@@ -3043,6 +3182,21 @@
         }
       }
     },
+    "v1ExploitPredictionScoringSystem": {
+      "type": "object",
+      "properties": {
+        "percentile": {
+          "type": "number",
+          "format": "double",
+          "title": "The percentile of the current score, the proportion of all scored vulnerabilities with the same or a lower EPSS score"
+        },
+        "score": {
+          "type": "number",
+          "format": "double",
+          "title": "The EPSS score representing the probability [0-1] of exploitation in the wild in the next 30 days"
+        }
+      }
+    },
     "v1FileHashes": {
       "type": "object",
       "properties": {
@@ -3066,6 +3220,11 @@
         "layerDetails": {
           "$ref": "#/definitions/v1LayerDetails",
           "description": "Each package found in a file should have its own layer metadata (that is, information\nfrom the origin layer of the package)."
+        },
+        "lineNumber": {
+          "type": "integer",
+          "format": "int32",
+          "description": "Line number in the file where the package was found. \nOptional field that only applies to source repository scanning."
         }
       },
       "description": "Indicates the location at which a package was found."
@@ -3387,6 +3546,13 @@
         "nextPageToken": {
           "type": "string",
           "description": "The next pagination token in the list response. It should be used as\n`page_token` for the following request. An empty value means no more\nresults."
+        },
+        "unreachable": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Unreachable regions. Populated for requests from the global region\nwhen `return_partial_success` is set.\n\nFormat: `projects/[PROJECT_ID]/locations/[LOCATION]`"
         }
       },
       "description": "Response for listing notes."
@@ -3404,6 +3570,13 @@
         "nextPageToken": {
           "type": "string",
           "description": "The next pagination token in the list response. It should be used as\n`page_token` for the following request. An empty value means no more\nresults."
+        },
+        "unreachable": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Unreachable regions. Populated for requests from the global region\nwhen `return_partial_success` is set.\n\nFormat: `projects/[PROJECT_ID]/locations/[LOCATION]`"
         }
       },
       "description": "Response for listing occurrences."
@@ -3857,6 +4030,19 @@
       },
       "description": "A unique identifier for a Cloud Repo."
     },
+    "v1Risk": {
+      "type": "object",
+      "properties": {
+        "cisaKev": {
+          "$ref": "#/definitions/v1CISAKnownExploitedVulnerabilities",
+          "description": "CISA maintains the authoritative source of vulnerabilities that have been exploited in the wild."
+        },
+        "epss": {
+          "$ref": "#/definitions/v1ExploitPredictionScoringSystem",
+          "description": "The Exploit Prediction Scoring System (EPSS) estimates the likelihood (probability) that a software vulnerability will be exploited in the wild."
+        }
+      }
+    },
     "v1SBOMReferenceNote": {
       "type": "object",
       "properties": {
@@ -3947,10 +4133,30 @@
       "enum": [
         "SECRET_KIND_UNSPECIFIED",
         "SECRET_KIND_UNKNOWN",
-        "SECRET_KIND_GCP_SERVICE_ACCOUNT_KEY"
+        "SECRET_KIND_GCP_SERVICE_ACCOUNT_KEY",
+        "SECRET_KIND_GCP_API_KEY",
+        "SECRET_KIND_GCP_OAUTH2_CLIENT_CREDENTIALS",
+        "SECRET_KIND_GCP_OAUTH2_ACCESS_TOKEN",
+        "SECRET_KIND_ANTHROPIC_ADMIN_API_KEY",
+        "SECRET_KIND_ANTHROPIC_API_KEY",
+        "SECRET_KIND_AZURE_ACCESS_TOKEN",
+        "SECRET_KIND_AZURE_IDENTITY_TOKEN",
+        "SECRET_KIND_DOCKER_HUB_PERSONAL_ACCESS_TOKEN",
+        "SECRET_KIND_GITHUB_APP_REFRESH_TOKEN",
+        "SECRET_KIND_GITHUB_APP_SERVER_TO_SERVER_TOKEN",
+        "SECRET_KIND_GITHUB_APP_USER_TO_SERVER_TOKEN",
+        "SECRET_KIND_GITHUB_CLASSIC_PERSONAL_ACCESS_TOKEN",
+        "SECRET_KIND_GITHUB_FINE_GRAINED_PERSONAL_ACCESS_TOKEN",
+        "SECRET_KIND_GITHUB_OAUTH_TOKEN",
+        "SECRET_KIND_HUGGINGFACE_API_KEY",
+        "SECRET_KIND_OPENAI_API_KEY",
+        "SECRET_KIND_PERPLEXITY_API_KEY",
+        "SECRET_KIND_STRIPE_SECRET_KEY",
+        "SECRET_KIND_STRIPE_RESTRICTED_KEY",
+        "SECRET_KIND_STRIPE_WEBHOOK_SECRET"
       ],
       "default": "SECRET_KIND_UNSPECIFIED",
-      "description": "Kind of secret.\n\n - SECRET_KIND_UNSPECIFIED: Unspecified\n - SECRET_KIND_UNKNOWN: The secret kind is unknown.\n - SECRET_KIND_GCP_SERVICE_ACCOUNT_KEY: A GCP service account key per:\nhttps://cloud.google.com/iam/docs/creating-managing-service-account-keys"
+      "description": "Kind of secret.\n\n - SECRET_KIND_UNSPECIFIED: Unspecified\n - SECRET_KIND_UNKNOWN: The secret kind is unknown.\n - SECRET_KIND_GCP_SERVICE_ACCOUNT_KEY: A Google Cloud service account key per:\nhttps://cloud.google.com/iam/docs/creating-managing-service-account-keys\n - SECRET_KIND_GCP_API_KEY: A Google Cloud API key per:\nhttps://cloud.google.com/docs/authentication/api-keys\n - SECRET_KIND_GCP_OAUTH2_CLIENT_CREDENTIALS: A Google Cloud OAuth2 client credentials per:\nhttps://developers.google.com/identity/protocols/oauth2\n - SECRET_KIND_GCP_OAUTH2_ACCESS_TOKEN: A Google Cloud OAuth2 access token per:\nhttps://cloud.google.com/docs/authentication/token-types#access\n - SECRET_KIND_ANTHROPIC_ADMIN_API_KEY: An Anthropic Admin API key.\n - SECRET_KIND_ANTHROPIC_API_KEY: An Anthropic API key.\n - SECRET_KIND_AZURE_ACCESS_TOKEN: An Azure access token.\n - SECRET_KIND_AZURE_IDENTITY_TOKEN: An Azure Identity Platform ID token.\n - SECRET_KIND_DOCKER_HUB_PERSONAL_ACCESS_TOKEN: A Docker Hub personal access token.\n - SECRET_KIND_GITHUB_APP_REFRESH_TOKEN: A GitHub App refresh token.\n - SECRET_KIND_GITHUB_APP_SERVER_TO_SERVER_TOKEN: A GitHub App server-to-server token.\n - SECRET_KIND_GITHUB_APP_USER_TO_SERVER_TOKEN: A GitHub App user-to-server token.\n - SECRET_KIND_GITHUB_CLASSIC_PERSONAL_ACCESS_TOKEN: A GitHub personal access token (classic).\n - SECRET_KIND_GITHUB_FINE_GRAINED_PERSONAL_ACCESS_TOKEN: A GitHub fine-grained personal access token.\n - SECRET_KIND_GITHUB_OAUTH_TOKEN: A GitHub OAuth token.\n - SECRET_KIND_HUGGINGFACE_API_KEY: A Hugging Face API key.\n - SECRET_KIND_OPENAI_API_KEY: An OpenAI API key.\n - SECRET_KIND_PERPLEXITY_API_KEY: A Perplexity API key.\n - SECRET_KIND_STRIPE_SECRET_KEY: A Stripe secret key.\n - SECRET_KIND_STRIPE_RESTRICTED_KEY: A Stripe restricted key.\n - SECRET_KIND_STRIPE_WEBHOOK_SECRET: A Stripe webhook secret."
     },
     "v1SecretLocation": {
       "type": "object",
@@ -3986,6 +4192,14 @@
             "$ref": "#/definitions/v1SecretStatus"
           },
           "description": "Status of the secret."
+        },
+        "data": {
+          "$ref": "#/definitions/protobufAny",
+          "description": "Scan result of the secret."
+        },
+        "digest": {
+          "$ref": "#/definitions/v1Digest",
+          "description": "Hash value, typically a digest for the secret data, that allows unique\nidentification of a specific secret."
         }
       },
       "description": "The occurrence provides details of a secret."
@@ -4444,6 +4658,15 @@
         "cvssV2": {
           "$ref": "#/definitions/v1CVSS",
           "description": "The full description of the v2 CVSS for this vulnerability."
+        },
+        "advisoryPublishTime": {
+          "type": "string",
+          "format": "date-time",
+          "description": "The time this advisory was published by the source."
+        },
+        "cvssV4": {
+          "$ref": "#/definitions/v1CVSS",
+          "description": "The full description of the v4 CVSS for this vulnerability."
         }
       },
       "description": "A security vulnerability that can be found in resources."
@@ -4519,6 +4742,14 @@
         "extraDetails": {
           "type": "string",
           "description": "Occurrence-specific extra details about the vulnerability."
+        },
+        "risk": {
+          "$ref": "#/definitions/v1Risk",
+          "description": "Risk information about the vulnerability, such as CISA, EPSS, etc."
+        },
+        "cvssV4": {
+          "$ref": "#/definitions/v1CVSS",
+          "description": "The cvss v4 score for the vulnerability."
         }
       },
       "description": "An occurrence of a severity vulnerability on a resource."

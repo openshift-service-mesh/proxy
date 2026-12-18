@@ -1,9 +1,11 @@
 load("@bazel_skylib//:bzl_library.bzl", "bzl_library")
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
+load("@bazel_skylib//rules:copy_directory.bzl", "copy_directory")
 load("@rules_cc//cc:cc_shared_library.bzl", "cc_shared_library")
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test", "objc_library")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("//rules:apple_genrule.bzl", "apple_genrule")
+load("//rules/install_name_tool:install_name_tool.bzl", "install_name_tool")
 load("//xcode:xcode_config.bzl", "xcode_config")
 load(":apple_genrule_tests.bzl", "apple_genrule_test_suite")
 load(":apple_support_test.bzl", "apple_support_test")
@@ -117,6 +119,37 @@ universal_binary_test(
     target_under_test = "//test/test_data:multi_arch_cc_binary",
 )
 
+install_name_tool(
+    name = "patched_dylib",
+    testonly = True,
+    src = "//test/test_data:test_dylib",
+    add_rpath = ["CUSTOM_RPATH"],
+    install_name = "CUSTOM_INSTALL_NAME",
+)
+
+sh_test(
+    name = "install_name_tool_test",
+    size = "small",
+    srcs = ["install_name_tool_test.sh"],
+    args = ["$(rootpath :patched_dylib)"],
+    data = [":patched_dylib"],
+)
+
+install_name_tool(
+    name = "patched_dylib_changed_rpath",
+    testonly = True,
+    src = ":patched_dylib",
+    change_rpath = {"CUSTOM_RPATH": "CUSTOM_CHANGED_RPATH"},
+)
+
+sh_test(
+    name = "install_name_tool_rpath_test",
+    size = "small",
+    srcs = ["install_name_tool_rpath_test.sh"],
+    args = ["$(rootpath :patched_dylib_changed_rpath)"],
+    data = [":patched_dylib_changed_rpath"],
+)
+
 cc_binary(
     name = "main_c",
     srcs = ["main.c"],
@@ -125,6 +158,18 @@ cc_binary(
 cc_binary(
     name = "main_cpp",
     srcs = ["main.cc"],
+)
+
+copy_directory(
+    name = "linking_source_tree",
+    testonly = True,
+    src = "source_tree",
+    out = "generated_sources",
+)
+
+cc_test(
+    name = "linking_source_tree_test",
+    srcs = [":linking_source_tree"],
 )
 
 objc_library(

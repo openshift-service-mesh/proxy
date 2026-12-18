@@ -1,4 +1,4 @@
-// Copyright 2025 Google LLC
+// Copyright 2026 Google LLC
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -17,6 +17,7 @@ syntax = "proto3";
 package google.cloud.dataplex.v1;
 
 import "google/api/field_behavior.proto";
+import "google/cloud/dataplex/v1/datascans_common.proto";
 import "google/cloud/dataplex/v1/processing.proto";
 
 option go_package = "cloud.google.com/go/dataplex/apiv1/dataplexpb;dataplexpb";
@@ -53,6 +54,24 @@ message DataProfileSpec {
     repeated string field_names = 1 [(google.api.field_behavior) = OPTIONAL];
   }
 
+  // Defines the execution mode for the profile scan.
+  enum Mode {
+    // Default value. This value is unused.
+    MODE_UNSPECIFIED = 0;
+
+    // Performs standard profiling. The behavior is controlled by other fields
+    // such as `sampling_percent`, `row_filter`, and column filters.
+    // This mode allows for full scans or custom sampling.
+    STANDARD = 1;
+
+    // Specifies lightweight profiling mode. This mode is optimized for
+    // low-latency, low-fidelity profiling.
+    //
+    // When this mode is selected, the following fields must not be set:
+    // `sampling_percent`, `row_filter`, `include_fields`, and `exclude_fields`.
+    LIGHTWEIGHT = 2;
+  }
+
   // Optional. The percentage of the records to be selected from the dataset for
   // DataScan.
   //
@@ -83,6 +102,13 @@ message DataProfileSpec {
   // If specified, the fields will be excluded from data profile, regardless of
   // `include_fields` value.
   SelectedFields exclude_fields = 6 [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. If set, the latest DataScan job result will be published as
+  // Dataplex Universal Catalog metadata.
+  bool catalog_publishing_enabled = 8 [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. The execution mode for the profile scan.
+  Mode mode = 9 [(google.api.field_behavior) = OPTIONAL];
 }
 
 // DataProfileResult defines the output of DataProfileScan. Each field of the
@@ -291,5 +317,10 @@ message DataProfileResult {
 
   // Output only. The result of post scan actions.
   PostScanActionsResult post_scan_actions_result = 6
+      [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // Output only. The status of publishing the data scan as Dataplex Universal
+  // Catalog metadata.
+  DataScanCatalogPublishingStatus catalog_publishing_status = 7
       [(google.api.field_behavior) = OUTPUT_ONLY];
 }

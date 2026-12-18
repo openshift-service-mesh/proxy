@@ -284,7 +284,7 @@ def _wrap_static_library_with_alwayslink(ctx, feature_configuration, cc_toolchai
     )
 
 def _check_if_target_under_path(value, pattern):
-    if pattern.workspace_name != value.workspace_name:
+    if pattern.repo_name != value.repo_name:
         return False
     if pattern.name == "__pkg__":
         return pattern.package == value.package
@@ -435,9 +435,11 @@ def _filter_inputs(
             linker_inputs_count += 1
         elif owner in targets_to_be_linked_statically_map:
             if semantics.is_bazel and not linker_input.libraries:
-                # TODO(bazel-team): semantics.should_create_empty_archive() should be
-                # cleaned up and return False in every case. cc_libraries shouldn't
-                # produce empty archives. For now issue #19920 is only fixed in Bazel.
+                # Forward flags and files without treating the input as a linked
+                # static library for export and link-once checks (bazelbuild/bazel#19920).
+                if linker_input.user_link_flags or linker_input.additional_inputs:
+                    _add_linker_input_to_dict(linker_input.owner, linker_input)
+                    linker_inputs_count += 1
                 continue
             if owner in link_once_static_libs_map:
                 # We are building a dictionary that will allow us to give
@@ -527,7 +529,7 @@ def _throw_linked_but_not_exported_errors(error_libs_dict):
     fail("".join(error_builder))
 
 def _same_package_or_above(label_a, label_b):
-    if label_a.workspace_name != label_b.workspace_name:
+    if label_a.repo_name != label_b.repo_name:
         return False
     package_a_tokenized = label_a.package.split("/")
     package_b_tokenized = label_b.package.split("/")

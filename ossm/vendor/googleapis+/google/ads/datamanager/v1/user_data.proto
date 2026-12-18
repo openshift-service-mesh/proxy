@@ -1,4 +1,4 @@
-// Copyright 2025 Google LLC
+// Copyright 2026 Google LLC
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -19,7 +19,7 @@ package google.ads.datamanager.v1;
 import "google/api/field_behavior.proto";
 
 option csharp_namespace = "Google.Ads.DataManager.V1";
-option go_package = "google.golang.org/genproto/googleapis/ads/datamanager/v1;datamanager";
+option go_package = "cloud.google.com/go/datamanager/apiv1/datamanagerpb;datamanagerpb";
 option java_multiple_files = true;
 option java_outer_classname = "UserDataProto";
 option java_package = "com.google.ads.datamanager.v1";
@@ -71,4 +71,33 @@ message AddressInfo {
 
   // Required. The postal code of the user's address.
   string postal_code = 4 [(google.api.field_behavior) = REQUIRED];
+
+  // Optional. The street and number of the user's address. Used only for
+  // Google Analytics. This field is hashed and possibly encrypted.
+  //
+  // Normalize the value before hashing:
+  //
+  // - Remove symbol characters
+  // - Convert to lowercase
+  // - Remove leading and trailing whitespace
+  string address_line = 5 [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. The city of the user's address. Used only for Google Analytics.
+  //
+  // The value should be normalized as such:
+  //
+  // - Remove symbol characters
+  // - Convert to lowercase
+  // - Remove leading and trailing whitespace
+  string city = 6 [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. The administrative area (state/province) of the user's address.
+  // Used only for Google Analytics.
+  //
+  // The value should be normalized as such:
+  //
+  // - Remove symbol characters
+  // - Convert to lowercase
+  // - Remove leading and trailing whitespace
+  string administrative_area = 7 [(google.api.field_behavior) = OPTIONAL];
 }

@@ -20,7 +20,7 @@ go_test = make_fail_macro("'go_test targets in googleapis are not supported with
 java_gapic_assembly_gradle_pkg = make_fail_macro("'java_gapic_assembly_gradle_pkg targets in googleapis are not supported with Bzlmod. If you need them, please file an issue at https://github.com/bazelbuild/bazel-central-registry.")
 java_gapic_library = make_fail_macro("'java_gapic_library targets in googleapis are not supported with Bzlmod. If you need them, please file an issue at https://github.com/bazelbuild/bazel-central-registry.")
 java_gapic_test = make_fail_macro("'java_gapic_test targets in googleapis are not supported with Bzlmod. If you need them, please file an issue at https://github.com/bazelbuild/bazel-central-registry.")
-java_grpc_library = make_fail_macro("Add 'bazel_dep(name = \"googleapis-grpc-java\", version = \"1.0.0\")' to your MODULE.bazel file to use 'java_grpc_library' targets in 'googleapis'.")
+java_grpc_library = make_fail_macro("Add 'bazel_dep(name = \"googleapis-grpc-java\", version = \"1.1.5\")' to your MODULE.bazel file to use 'java_grpc_library' targets in 'googleapis'.")
 java_proto_library = _java_proto_library
 moved_proto_library = make_fail_macro("'moved_proto_library targets in googleapis are not supported with Bzlmod. If you need them, please file an issue at https://github.com/bazelbuild/bazel-central-registry.")
 nodejs_gapic_assembly_pkg = make_fail_macro("'nodejs_gapic_assembly_pkg targets in googleapis are not supported with Bzlmod. If you need them, please file an issue at https://github.com/bazelbuild/bazel-central-registry.")
@@ -41,3 +41,5 @@ ruby_cloud_gapic_library = make_fail_macro("'ruby_cloud_gapic_library targets in
 ruby_gapic_assembly_pkg = make_fail_macro("'ruby_gapic_assembly_pkg targets in googleapis are not supported with Bzlmod. If you need them, please file an issue at https://github.com/bazelbuild/bazel-central-registry.")
 ruby_grpc_library = make_fail_macro("'ruby_grpc_library targets in googleapis are not supported with Bzlmod. If you need them, please file an issue at https://github.com/bazelbuild/bazel-central-registry.")
 ruby_proto_library = make_fail_macro("'ruby_proto_library targets in googleapis are not supported with Bzlmod. If you need them, please file an issue at https://github.com/bazelbuild/bazel-central-registry.")
+upb_c_proto_library = make_fail_macro("Add 'bazel_dep(name = \"googleapis-upb\", version = \"1.1.5\")' to your MODULE.bazel file to use 'upb_c_proto_library' targets in 'googleapis'.")
+upb_proto_reflection_library = make_fail_macro("Add 'bazel_dep(name = \"googleapis-upb\", version = \"1.1.5\")' to your MODULE.bazel file to use 'upb_proto_reflection_library' targets in 'googleapis'.")

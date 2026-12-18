@@ -23,7 +23,15 @@
         },
         {
           "service": "google.storage.control.v2.StorageControl",
+          "method": "GetReplicationStatus"
+        },
+        {
+          "service": "google.storage.control.v2.StorageControl",
           "method": "RenameFolder"
+        },
+        {
+          "service": "google.storage.control.v2.StorageControl",
+          "method": "DeleteFolderRecursive"
         },
         {
           "service": "google.storage.control.v2.StorageControl",
@@ -32,6 +40,34 @@
         {
           "service": "google.storage.control.v2.StorageControl",
           "method": "ListManagedFolders"
+        },
+        {
+          "service": "google.storage.control.v2.StorageControl",
+          "method": "DeleteHmacKey"
+        },
+        {
+          "service": "google.storage.control.v2.StorageControl",
+          "method": "GetHmacKey"
+        },
+        {
+          "service": "google.storage.control.v2.StorageControl",
+          "method": "ListHmacKeys"
+        },
+        {
+          "service": "google.storage.control.v2.StorageControl",
+          "method": "GetServiceAccount"
+        },
+        {
+          "service": "google.storage.control.v2.StorageControl",
+          "method": "DeleteNotificationConfig"
+        },
+        {
+          "service": "google.storage.control.v2.StorageControl",
+          "method": "GetNotificationConfig"
+        },
+        {
+          "service": "google.storage.control.v2.StorageControl",
+          "method": "ListNotificationConfigs"
         },
         {
           "service": "google.storage.control.v2.StorageControl",
@@ -84,6 +120,26 @@
         {
           "service": "google.storage.control.v2.StorageControl",
           "method": "UpdateOrganizationIntelligenceConfig"
+        },
+        {
+          "service": "google.storage.control.v2.StorageControl",
+          "method": "GetIntelligenceFinding"
+        },
+        {
+          "service": "google.storage.control.v2.StorageControl",
+          "method": "ListIntelligenceFindings"
+        },
+        {
+          "service": "google.storage.control.v2.StorageControl",
+          "method": "SummarizeIntelligenceFindings"
+        },
+        {
+          "service": "google.storage.control.v2.StorageControl",
+          "method": "GetIntelligenceFindingRevision"
+        },
+        {
+          "service": "google.storage.control.v2.StorageControl",
+          "method": "ListIntelligenceFindingRevisions"
         }
       ],
       "timeout": "60s",
@@ -95,7 +151,6 @@
         "retryableStatusCodes": [
           "RESOURCE_EXHAUSTED",
           "UNAVAILABLE",
-          "DEADLINE_EXCEEDED",
           "INTERNAL",
           "UNKNOWN"
         ]

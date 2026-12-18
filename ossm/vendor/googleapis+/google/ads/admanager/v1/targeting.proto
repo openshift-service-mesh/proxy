@@ -1,4 +1,4 @@
-// Copyright 2025 Google LLC
+// Copyright 2026 Google LLC
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -16,11 +16,16 @@ syntax = "proto3";
 
 package google.ads.admanager.v1;
 
+import "google/ads/admanager/v1/dayparting_time_zone_enum.proto";
 import "google/ads/admanager/v1/request_platform_enum.proto";
+import "google/ads/admanager/v1/size.proto";
 import "google/ads/admanager/v1/targeted_video_bumper_type_enum.proto";
 import "google/ads/admanager/v1/video_position_enum.proto";
 import "google/api/field_behavior.proto";
 import "google/api/resource.proto";
+import "google/type/dayofweek.proto";
+import "google/type/interval.proto";
+import "google/type/timeofday.proto";
 
 option csharp_namespace = "Google.Ads.AdManager.V1";
 option go_package = "google.golang.org/genproto/googleapis/ads/admanager/v1;admanager";
@@ -33,11 +38,19 @@ option ruby_package = "Google::Ads::AdManager::V1";
 // Targeting expression.
 //
 message Targeting {
+  // Optional. Used to target/exclude specific websites.
+  InventoryUrlTargeting inventory_url_targeting = 1
+      [(google.api.field_behavior) = OPTIONAL];
+
   // Optional. Used to target/exclude various geo targets.
   GeoTargeting geo_targeting = 2 [(google.api.field_behavior) = OPTIONAL];
 
   // Optional. Used to target various technology targeting dimensions.
   TechnologyTargeting technology_targeting = 3
+      [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. Used to target/exclude ad requests for specific ad slot sizes.
+  InventorySizeTargeting inventory_size_targeting = 4
       [(google.api.field_behavior) = OPTIONAL];
 
   // Optional. Used to target/exclude various ad units and/or placements.
@@ -52,8 +65,20 @@ message Targeting {
   // metadata.
   CustomTargeting custom_targeting = 7 [(google.api.field_behavior) = OPTIONAL];
 
+  // Optional. Used to target a datetime range.
+  DateTimeRangeTargeting date_time_range_targeting = 8
+      [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. Used to target publisher provided signals.
+  PublisherProvidedSignalsTargeting publisher_provided_signals_targeting = 9
+      [(google.api.field_behavior) = OPTIONAL];
+
   // Optional. Used to target user domains.
   UserDomainTargeting user_domain_targeting = 10
+      [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. Used to target verticals / content labels
+  ContextualTargeting contextual_targeting = 11
       [(google.api.field_behavior) = OPTIONAL];
 
   // Optional. Used to target video positions.
@@ -63,6 +88,59 @@ message Targeting {
   // Optional. Used to target data segments.
   DataSegmentTargeting data_segment_targeting = 13
       [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. Used to target inventory formats.
+  RequestFormatTargeting request_format_targeting = 14
+      [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. Used to target content.
+  ContentTargeting content_targeting = 15
+      [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. Used to target mobile applications.
+  MobileApplicationTargeting mobile_application_targeting = 18
+      [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. Used to target day parts.
+  DayPartTargeting day_part_targeting = 19
+      [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. Used to target buyer user lists.
+  BuyerUserListTargeting buyer_user_list_targeting = 20
+      [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Represents a list of targeted and excluded sizes.
+//
+message InventorySizeTargeting {
+  // Optional. A list of sizes that should be targeted/included.
+  repeated Size targeted_inventory_sizes = 1
+      [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. A list of sizes that should be excluded.
+  repeated Size excluded_inventory_sizes = 2
+      [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Represents a list of targeted and excluded inventory URLs and Sites.
+//
+message InventoryUrlTargeting {
+  // Optional. A list of inventory URL resource names that should be
+  // targeted/included.
+  repeated string targeted_inventory_urls = 3 [
+    (google.api.field_behavior) = OPTIONAL,
+    (google.api.resource_reference) = {
+      type: "admanager.googleapis.com/InventoryUrl"
+    }
+  ];
+
+  // Optional. A list of inventory URL resource names that should be excluded.
+  repeated string excluded_inventory_urls = 4 [
+    (google.api.field_behavior) = OPTIONAL,
+    (google.api.resource_reference) = {
+      type: "admanager.googleapis.com/InventoryUrl"
+    }
+  ];
 }
 
 // Represents a list of targeted and excluded geos.
@@ -91,8 +169,28 @@ message TechnologyTargeting {
   BandwidthTargeting bandwidth_targeting = 3
       [(google.api.field_behavior) = OPTIONAL];
 
+  // Optional. Browser targeting dimension.
+  BrowserTargeting browser_targeting = 4
+      [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. Browser language targeting dimension.
+  BrowserLanguageTargeting browser_language_targeting = 5
+      [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. Device capability targeting dimension.
+  DeviceCapabilityTargeting device_capability_targeting = 6
+      [(google.api.field_behavior) = OPTIONAL];
+
   // Optional. Device category targeting dimension.
   DeviceCategoryTargeting device_category_targeting = 1
+      [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. Device manufacturer targeting dimension.
+  DeviceManufacturerTargeting device_manufacturer_targeting = 7
+      [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. Mobile carrier targeting dimension.
+  MobileCarrierTargeting mobile_carrier_targeting = 8
       [(google.api.field_behavior) = OPTIONAL];
 
   // Optional. Operating system targeting dimension.
@@ -102,8 +200,8 @@ message TechnologyTargeting {
 
 // Bandwidth Targeting.
 //
-// Reach users accessing the internet via various means of connection, such as
-// cable, DSL, or dial-up. Can be useful to target campaigns using
+// Reach users accessing the internet through various means of connection, such
+// as cable, DSL, or dial-up. Can be useful to target campaigns using
 // low-resolution creatives or text ads for users with low bandwidth.
 message BandwidthTargeting {
   // Optional. A list of resource names of the bandwidth groups that should be
@@ -125,6 +223,57 @@ message BandwidthTargeting {
   ];
 }
 
+// Browser Targeting.
+//
+// Allows publishers to target/exclude a browser type (e.g. Chrome, Firefox,
+// Safari). For more information, see
+// https://support.google.com/admanager/answer/2884033 (Targeting types >
+// Browser).
+message BrowserTargeting {
+  // Optional. A list of browser resource names that should be
+  // targeted/included.
+  repeated string targeted_browsers = 3 [
+    (google.api.field_behavior) = OPTIONAL,
+    (google.api.resource_reference) = {
+      type: "admanager.googleapis.com/Browser"
+    }
+  ];
+
+  // Optional. A list of browser resource names that should be excluded.
+  repeated string excluded_browsers = 4 [
+    (google.api.field_behavior) = OPTIONAL,
+    (google.api.resource_reference) = {
+      type: "admanager.googleapis.com/Browser"
+    }
+  ];
+}
+
+// Browser Language Targeting.
+//
+// For ads targeting mobile apps and their associated WebViews, the language
+// used is based on the language specified by the user in their mobile device
+// settings. If a browser has more than one language assigned to it, each
+// language generates an impression.
+message BrowserLanguageTargeting {
+  // Optional. A list of browser language resource names that should be
+  // targeted/included.
+  repeated string targeted_browser_languages = 3 [
+    (google.api.field_behavior) = OPTIONAL,
+    (google.api.resource_reference) = {
+      type: "admanager.googleapis.com/BrowserLanguage"
+    }
+  ];
+
+  // Optional. A list of browser language resource names that should be
+  // excluded.
+  repeated string excluded_browser_languages = 4 [
+    (google.api.field_behavior) = OPTIONAL,
+    (google.api.resource_reference) = {
+      type: "admanager.googleapis.com/BrowserLanguage"
+    }
+  ];
+}
+
 // Represents a list of targeted and excluded device categories.
 message DeviceCategoryTargeting {
   // Optional. A list of device category resource names that should be
@@ -141,6 +290,115 @@ message DeviceCategoryTargeting {
     (google.api.field_behavior) = OPTIONAL,
     (google.api.resource_reference) = {
       type: "admanager.googleapis.com/DeviceCategory"
+    }
+  ];
+}
+
+// Device Capability Targeting.
+//
+// Can be used to target/exclude users using mobile apps, ad requests resulting
+// from apps built on the MRAID standard, or users on devices that are able to
+// make phone calls versus devices that aren't able to make phone calls, such as
+// tablets.
+message DeviceCapabilityTargeting {
+  // Optional. A list of device capability resource names that should be
+  // targeted/included.
+  repeated string targeted_capabilities = 3 [
+    (google.api.field_behavior) = OPTIONAL,
+    (google.api.resource_reference) = {
+      type: "admanager.googleapis.com/DeviceCapability"
+    }
+  ];
+
+  // Optional. A list of device capability resource names that should be
+  // excluded.
+  repeated string excluded_capabilities = 4 [
+    (google.api.field_behavior) = OPTIONAL,
+    (google.api.resource_reference) = {
+      type: "admanager.googleapis.com/DeviceCapability"
+    }
+  ];
+}
+
+// Device Manufacturer Targeting.
+//
+// Can be used to target/exclude users on devices made by specific brands or
+// companies, such as Apple, Google, Samsung and others. For more information,
+// see https://support.google.com/admanager/answer/2884033 ("Targeting types >
+// Device manufacturer").
+message DeviceManufacturerTargeting {
+  // Optional. A list of device manufacturer resource names that should be
+  // targeted/included.
+  repeated string targeted_device_manufacturers = 7 [
+    (google.api.field_behavior) = OPTIONAL,
+    (google.api.resource_reference) = {
+      type: "admanager.googleapis.com/DeviceManufacturer"
+    }
+  ];
+
+  // Optional. A list of device manufacturer resource names that should be
+  // excluded.
+  repeated string excluded_device_manufacturers = 8 [
+    (google.api.field_behavior) = OPTIONAL,
+    (google.api.resource_reference) = {
+      type: "admanager.googleapis.com/DeviceManufacturer"
+    }
+  ];
+
+  // Optional. A list of mobile device resource names that should be
+  // targeted/included.
+  repeated string targeted_mobile_devices = 9 [
+    (google.api.field_behavior) = OPTIONAL,
+    (google.api.resource_reference) = {
+      type: "admanager.googleapis.com/MobileDevice"
+    }
+  ];
+
+  // Optional. A list of mobile device resource names that should be excluded.
+  repeated string excluded_mobile_devices = 10 [
+    (google.api.field_behavior) = OPTIONAL,
+    (google.api.resource_reference) = {
+      type: "admanager.googleapis.com/MobileDevice"
+    }
+  ];
+
+  // Optional. A list of mobile device submodel resource names that should be
+  // targeted/included.
+  repeated string targeted_mobile_device_submodels = 11 [
+    (google.api.field_behavior) = OPTIONAL,
+    (google.api.resource_reference) = {
+      type: "admanager.googleapis.com/MobileDeviceSubmodel"
+    }
+  ];
+
+  // Optional. A list of mobile device submodel resource names that should be
+  // excluded.
+  repeated string excluded_mobile_device_submodels = 12 [
+    (google.api.field_behavior) = OPTIONAL,
+    (google.api.resource_reference) = {
+      type: "admanager.googleapis.com/MobileDeviceSubmodel"
+    }
+  ];
+}
+
+// Mobile Carrier Targeting.
+//
+// Used to target or exclude mobile carriers.
+message MobileCarrierTargeting {
+  // Optional. A list of mobile carrier resource names that should be
+  // targeted/included.
+  repeated string targeted_mobile_carriers = 3 [
+    (google.api.field_behavior) = OPTIONAL,
+    (google.api.resource_reference) = {
+      type: "admanager.googleapis.com/MobileCarrier"
+    }
+  ];
+
+  // Optional. A list of mobile carrier resource names that should be excluded.
+  repeated string excluded_mobile_carriers = 4 [
+    (google.api.field_behavior) = OPTIONAL,
+    (google.api.resource_reference) = {
+      type: "admanager.googleapis.com/MobileCarrier"
     }
   ];
 }
@@ -197,7 +455,7 @@ message InventoryTargeting {
   //
   // Excluded AUs take precedence over targeted AUs. In fact an AU can be
   // excluded only if one of its ancestors is targeted. Subsequently child
-  // AUs of an excluded AU can not be targeted (except via a placement).
+  // AUs of an excluded AU can not be targeted (except through a Placement).
   repeated AdUnitTargeting excluded_ad_units = 2
       [(google.api.field_behavior) = OPTIONAL];
 
@@ -245,6 +503,14 @@ message CustomTargetingClause {
   // Optional. Leaf targeting expressions for custom key/values.
   repeated CustomTargetingLiteral custom_targeting_literals = 1
       [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. Leaf targeting expressions for audience segments.
+  repeated AudienceSegmentTargeting audience_segment_targetings = 2
+      [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. Leaf targeting expressions for cms metadata.
+  repeated CmsMetadataTargeting cms_metadata_targetings = 3
+      [(google.api.field_behavior) = OPTIONAL];
 }
 
 // Represents targeting for custom key/values. The values are ORed together.
@@ -270,6 +536,72 @@ message CustomTargetingLiteral {
   ];
 }
 
+// Represents targeting for audience segments. The values are combined in a
+// logical `OR`.
+message AudienceSegmentTargeting {
+  // Whether this expression is negatively targeted, meaning it matches
+  // ad requests that exclude the below values.
+  optional bool negative = 1;
+
+  // Optional. The targeted audience segments.
+  //
+  // This is either the resource name of a first-party audience segment or an
+  // alias to the effective third-party audience segment. Third-party audience
+  // segment resource names containing `~direct` or `~global` will be normalized
+  // by the server. For example, `networks/1234/audienceSegments/4567~direct`
+  // will be normalized to `networks/1234/audienceSegments/4567`.
+  repeated string audience_segments = 3 [
+    (google.api.field_behavior) = OPTIONAL,
+    (google.api.resource_reference) = {
+      type: "admanager.googleapis.com/AudienceSegment"
+    }
+  ];
+}
+
+// Represents targeting for CMS metadata. The values are ORed together.
+message CmsMetadataTargeting {
+  // Whether this expression is negatively targeted, meaning it matches
+  // ad requests that exclude the below values.
+  optional bool negative = 1;
+
+  // Optional. The resource names of the targeted CMS metadata values.
+  repeated string cms_metadata_values = 3 [
+    (google.api.field_behavior) = OPTIONAL,
+    (google.api.resource_reference) = {
+      type: "admanager.googleapis.com/CmsMetadataValue"
+    }
+  ];
+}
+
+// Represents targeting for a range of datetimes.
+message DateTimeRangeTargeting {
+  // Optional. The targeted datetime ranges.
+  repeated google.type.Interval targeted_range = 1
+      [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Publisher Provided Signals Targeting
+//
+message PublisherProvidedSignalsTargeting {
+  // Optional. The resource names of the taxonomy categories that should be
+  // targeted/included.
+  repeated string targeted_taxonomy_categories = 3 [
+    (google.api.field_behavior) = OPTIONAL,
+    (google.api.resource_reference) = {
+      type: "admanager.googleapis.com/TaxonomyCategory"
+    }
+  ];
+
+  // Optional. The resource names of the taxonomy categories that should be
+  // excluded.
+  repeated string excluded_taxonomy_categories = 4 [
+    (google.api.field_behavior) = OPTIONAL,
+    (google.api.resource_reference) = {
+      type: "admanager.googleapis.com/TaxonomyCategory"
+    }
+  ];
+}
+
 // User Domain Targeting
 message UserDomainTargeting {
   // Optional. A list of user domains that should be targeted/included.
@@ -279,6 +611,38 @@ message UserDomainTargeting {
   // Optional. A list of user domains that should be excluded.
   repeated string excluded_user_domains = 2
       [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Contextual Targeting
+//
+message ContextualTargeting {
+  // Optional. A list of verticals that should be targeted/included. Verticals
+  // are `AdCategory` resources of type `VERTICAL`. Format:
+  // `networks/{network_code}/adCategories/{ad_category_id}`
+  repeated string targeted_verticals = 4 [
+    (google.api.field_behavior) = OPTIONAL,
+    (google.api.resource_reference) = {
+      type: "admanager.googleapis.com/AdCategory"
+    }
+  ];
+
+  // Optional. A list of verticals that should be excluded. Verticals are
+  // `AdCategory` resources of type `VERTICAL`. Format:
+  // `networks/{network_code}/adCategories/{ad_category_id}`
+  repeated string excluded_verticals = 5 [
+    (google.api.field_behavior) = OPTIONAL,
+    (google.api.resource_reference) = {
+      type: "admanager.googleapis.com/AdCategory"
+    }
+  ];
+
+  // Optional. A list of content labels that should be excluded.
+  repeated string excluded_content_labels = 6 [
+    (google.api.field_behavior) = OPTIONAL,
+    (google.api.resource_reference) = {
+      type: "admanager.googleapis.com/ContentLabel"
+    }
+  ];
 }
 
 // Video Position Targeting
@@ -302,10 +666,19 @@ message VideoPosition {
   optional int64 reverse_midroll_index = 2
       [(google.api.field_behavior) = OPTIONAL];
 
-  // Optional. The video position within a pod to target. This field must be
-  // unset in order to target a specific video position (e.g. position_type),
-  // bumper type (e.g. bumper_type), or custom ad spot (e.g. custom_spot_id).
+  // Optional. The video position within a pod to target. If set, `adSpot`,
+  // `bumperType`, and `positionType` must be unset.
   optional int64 pod_position = 3 [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. The resource name of the custom ad spot to target. If set,
+  // `bumperType`, `podPosition`, and `positionType` must be unset. Format:
+  // `networks/{network_code}/adSpots/{ad_spot_id}`
+  optional string ad_spot = 7 [
+    (google.api.field_behavior) = OPTIONAL,
+    (google.api.resource_reference) = {
+      type: "admanager.googleapis.com/AdSpot"
+    }
+  ];
 
   // Optional. The position within a video to target. A video ad can target a
   // position (pre-roll, all mid-rolls, or post-roll) or a specific mid-roll
@@ -313,9 +686,8 @@ message VideoPosition {
   optional VideoPositionEnum.VideoPosition position_type = 5
       [(google.api.field_behavior) = OPTIONAL];
 
-  // Optional. The video bumper type to target. This field must be unset in
-  // order to target a specific video position (e.g. position_type), pod
-  // position (e.g. pod_position), or custom ad spot (e.g. custom_spot_id).
+  // Optional. The video bumper type to target. If set, `adSpot`, `podPosition`,
+  // and `positionType` must be unset.
   optional TargetedVideoBumperTypeEnum.TargetedVideoBumperType bumper_type = 6
       [(google.api.field_behavior) = OPTIONAL];
 }
@@ -324,5 +696,168 @@ message VideoPosition {
 message DataSegmentTargeting {
   // Output only. Whether any data segments are currently targeted.
   bool has_data_segment_targeting = 2
+      [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request Format Targeting
+//
+// This message specifies inclusion or exclusion of various request formats for
+// targeting. Each optional boolean field controls the targeting of a specific
+// request format:
+//
+// - If set to `true`, the corresponding format is **included** in targeting.
+// - If set to `false`, the corresponding format is **excluded** from targeting.
+// - If unset, the format is neither explicitly included nor excluded.
+//
+message RequestFormatTargeting {
+  // Optional. Controls app open format targeting. Set to `true` to include,
+  // `false` to exclude, or leave unset for neither.
+  optional bool app_open_enabled = 1 [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. Controls rewarded format targeting. Set to `true` to include,
+  // `false` to exclude, or leave unset for neither.
+  optional bool rewarded_enabled = 2 [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. Controls rewarded interstitial format targeting. Set to `true` to
+  // include, `false` to exclude, or leave unset for neither.
+  optional bool rewarded_interstitial_enabled = 3
+      [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. Controls interstitial format targeting. Set to `true` to include,
+  // `false` to exclude, or leave unset for neither.
+  optional bool interstitial_enabled = 4
+      [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. Controls anchor format targeting. Set to `true` to include,
+  // `false` to exclude, or leave unset for neither.
+  optional bool anchor_enabled = 5 [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. Controls banner format targeting. Set to `true` to include,
+  // `false` to exclude, or leave unset for neither.
+  optional bool banner_enabled = 6 [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. Controls instream video format targeting. Set to `true` to
+  // include, `false` to exclude, or leave unset for neither.
+  optional bool instream_video_enabled = 7
+      [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. Controls instream audio format targeting. Set to `true` to
+  // include, `false` to exclude, or leave unset for neither.
+  optional bool instream_audio_enabled = 8
+      [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. Controls native advanced format targeting. Set to `true` to
+  // include, `false` to exclude, or leave unset for neither.
+  optional bool native_advanced_enabled = 9
+      [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Content Targeting
+//
+// Targeted/excluded content entities and bundles.
+//
+message ContentTargeting {
+  // Optional. The resource names of the
+  // [Content][google.ads.admanager.v1.Content] that should be
+  // targeted/included.
+  repeated string targeted_content = 5 [
+    (google.api.field_behavior) = OPTIONAL,
+    (google.api.resource_reference) = {
+      type: "admanager.googleapis.com/Content"
+    }
+  ];
+
+  // Optional. The resource names of the
+  // [Content][google.ads.admanager.v1.Content] that should be
+  // excluded.
+  repeated string excluded_content = 6 [
+    (google.api.field_behavior) = OPTIONAL,
+    (google.api.resource_reference) = {
+      type: "admanager.googleapis.com/Content"
+    }
+  ];
+
+  // Optional. The resource names of the
+  // [ContentBundles][google.ads.admanager.v1.ContentBundle] that
+  // should be targeted/included.
+  repeated string targeted_content_bundles = 7 [
+    (google.api.field_behavior) = OPTIONAL,
+    (google.api.resource_reference) = {
+      type: "admanager.googleapis.com/ContentBundle"
+    }
+  ];
+
+  // Optional. The resource names of the
+  // [ContentBundles][google.ads.admanager.v1.ContentBundle] that
+  // should be excluded.
+  repeated string excluded_content_bundles = 8 [
+    (google.api.field_behavior) = OPTIONAL,
+    (google.api.resource_reference) = {
+      type: "admanager.googleapis.com/ContentBundle"
+    }
+  ];
+}
+
+// Mobile Application Targeting
+message MobileApplicationTargeting {
+  // The mobile application targeting.
+  oneof targeting {
+    // Optional. The targeted/excluded first-party mobile applications.
+    FirstPartyMobileApplicationTargeting first_party_targeting = 1
+        [(google.api.field_behavior) = OPTIONAL];
+  }
+}
+
+// First-party mobile application targeting.
+message FirstPartyMobileApplicationTargeting {
+  // Optional. The resource names of the first-party applications that should be
+  // targeted.
+  repeated string targeted_applications = 3 [
+    (google.api.field_behavior) = OPTIONAL,
+    (google.api.resource_reference) = {
+      type: "admanager.googleapis.com/Application"
+    }
+  ];
+
+  // Optional. The resource names of the first-party applications that should be
+  // excluded.
+  repeated string excluded_applications = 4 [
+    (google.api.field_behavior) = OPTIONAL,
+    (google.api.resource_reference) = {
+      type: "admanager.googleapis.com/Application"
+    }
+  ];
+}
+
+// A day of the week and time interval within the day.
+message DayPart {
+  // Required. The day of the week.
+  optional google.type.DayOfWeek day_of_week = 1
+      [(google.api.field_behavior) = REQUIRED];
+
+  // Required. The start time of the day part.
+  optional google.type.TimeOfDay start_time = 2
+      [(google.api.field_behavior) = REQUIRED];
+
+  // Required. The end time of the day part.
+  optional google.type.TimeOfDay end_time = 3
+      [(google.api.field_behavior) = REQUIRED];
+}
+
+// Day Part Targeting
+message DayPartTargeting {
+  // Optional. The targeted day parts.
+  repeated DayPart targeted_day_parts = 1
+      [(google.api.field_behavior) = OPTIONAL];
+
+  // Required. The time zone to use for the day parts.
+  optional DaypartingTimeZoneEnum.DaypartingTimeZone dayparting_time_zone = 2
+      [(google.api.field_behavior) = REQUIRED];
+}
+
+// Buyer User List Targeting.
+message BuyerUserListTargeting {
+  // Output only. Whether any buyer user lists are currently targeted.
+  bool has_buyer_user_list_targeting = 3
       [(google.api.field_behavior) = OUTPUT_ONLY];
 }
