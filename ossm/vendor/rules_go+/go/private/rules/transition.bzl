@@ -19,7 +19,6 @@ load(
 load(
     "//go/private:mode.bzl",
     "LINKMODES",
-    "LINKMODE_NORMAL",
 )
 load(
     "//go/private:platforms.bzl",
@@ -36,7 +35,6 @@ load(
 # Keep their package name in sync with the implementation of
 # _original_setting_key.
 TRANSITIONED_GO_SETTING_KEYS = [
-    "//go/config:static",
     "//go/config:msan",
     "//go/config:race",
     "//go/config:pure",
@@ -70,9 +68,11 @@ TOOL_INHERITED_SETTING_KEYS = [
 
 def _setting_before_go_transition(settings, key):
     """Returns the value of key from before the last go_transition."""
-    original_value = settings[_SETTING_KEY_TO_ORIGINAL_SETTING_KEY[key]]
-    if original_value:
-        return json.decode(original_value)
+    original_key = _SETTING_KEY_TO_ORIGINAL_SETTING_KEY.get(key)
+    if original_key:
+        original_value = settings[original_key]
+        if original_value:
+            return json.decode(original_value)
     return settings[key]
 
 def _go_transition_impl(settings, attr):
@@ -87,7 +87,9 @@ def _go_transition_impl(settings, attr):
     original_settings = settings
     settings = dict(settings)
 
-    _set_ternary(settings, attr, "static")
+    # The static attribute is deliberately not applied here: it only affects
+    # the link action of the rule it is set on and is thus read directly by
+    # go_context rather than propagated to all dependencies as a setting.
     race = _set_ternary(settings, attr, "race")
     msan = _set_ternary(settings, attr, "msan")
     pure = _set_ternary(settings, attr, "pure")
@@ -177,35 +179,21 @@ go_transition = transition(
     ] + TRANSITIONED_GO_SETTING_KEYS + _SETTING_KEY_TO_ORIGINAL_SETTING_KEY.values(),
 )
 
-def _non_request_nogo_transition(_settings, _attr):
-    # This transition is used to make sure we only end up with 1 copy of coverdata,
-    # even if a test links against it and is run in coverage mode.
-    #
-    # It is also used to make sure that we do not end up with multiple configurations
-    # for CC toolchain dependencies when doing CGO.
-    return {"//go/private:request_nogo": False}
-
-non_request_nogo_transition = transition(
-    implementation = _non_request_nogo_transition,
-    inputs = [],
-    outputs = ["//go/private:request_nogo"],
-)
-
-_common_reset_transition_dict = dict({
-    "//go/private:request_nogo": False,
+# Every Go setting at its default value. The tool transitions below start from
+# this so that their configurations differ from the default one in as few
+# settings as possible, as each difference forks the configuration of
+# everything that is resolved in it, e.g. the C++ toolchain.
+_reset_transition_dict = dict({
+    "//go/private:bootstrap_nogo": False,
     "//go/config:static": False,
     "//go/config:msan": False,
     "//go/config:race": False,
     "//go/config:pure": False,
     "//go/config:debug": False,
-    "//go/config:linkmode": LINKMODE_NORMAL,
+    "//go/config:linkmode": "auto",
     "//go/config:tags": [],
     "//go/config:pgoprofile": Label("//go/config:empty"),
 }, **{setting: "" for setting in _SETTING_KEY_TO_ORIGINAL_SETTING_KEY.values()})
-
-_reset_transition_dict = dict(_common_reset_transition_dict, **{
-    "//go/private:bootstrap_nogo": True,
-})
 
 _reset_transition_keys = sorted(_reset_transition_dict.keys())
 
@@ -216,6 +204,15 @@ _stdlib_keep_keys = sorted([
     "//go/config:linkmode",
     "//go/config:tags",
     "//go/config:pgoprofile",
+] + [
+    # go_transition records the previous value of each setting it changes.
+    # Keeping those records puts the stdlib in the same configuration as the
+    # packages it is built for. The exception is `tags`, which is filtered
+    # below: keeping its record would build a second, identical stdlib for
+    # binaries that set `gotags`.
+    _SETTING_KEY_TO_ORIGINAL_SETTING_KEY[key]
+    for key in TRANSITIONED_GO_SETTING_KEYS
+    if key != "//go/config:tags"
 ])
 
 def _go_tool_transition_impl(settings, _attr):
@@ -236,6 +233,10 @@ def _go_tool_transition_impl(settings, _attr):
     new_settings = dict(settings, **_reset_transition_dict)
     for key in TOOL_INHERITED_SETTING_KEYS:
         new_settings[key] = _setting_before_go_transition(settings, key)
+
+    # Keeps nogo from running on nogo's own dependencies, which would be a
+    # dependency cycle.
+    new_settings["//go/private:bootstrap_nogo"] = True
     return new_settings
 
 go_tool_transition = transition(
@@ -258,9 +259,7 @@ def _non_go_tool_transition_impl(settings, _attr):
     Examples: This transition is applied to attributes referencing proto_library
     targets or protoc directly.
     """
-    settings = dict(settings, **_reset_transition_dict)
-    settings["//go/private:bootstrap_nogo"] = False
-    return settings
+    return dict(settings, **_reset_transition_dict)
 
 non_go_tool_transition = transition(
     implementation = _non_go_tool_transition_impl,
@@ -281,7 +280,6 @@ def _go_stdlib_transition_impl(settings, _attr):
         if label not in _stdlib_keep_keys:
             settings[label] = value
     settings["//go/config:tags"] = [t for t in settings["//go/config:tags"] if t in _TAG_AFFECTS_STDLIB]
-    settings["//go/private:bootstrap_nogo"] = False
     settings["//command_line_option:collect_code_coverage"] = False
     return settings
 
@@ -354,8 +352,8 @@ intermediate rule that allows users to apply these transitions.
 
 The '//go/config:static' and '//go/config:pure' settings are an exception: they are
 inherited from the value set on the command line, as they determine whether the tool
-can run on the execution platform. The 'static' and 'pure' attributes of an enclosing
-rule are still reset.
+can run on the execution platform. The 'pure' attribute of an enclosing rule is still
+reset.
 """,
 )
 

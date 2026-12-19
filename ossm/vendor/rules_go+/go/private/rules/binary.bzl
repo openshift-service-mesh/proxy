@@ -48,6 +48,10 @@ load(
     "GoSDK",
 )
 load(
+    "//go/private/actions:baseline_coverage.bzl",
+    "baseline_coverage_kwargs",
+)
+load(
     "//go/private/rules:transition.bzl",
     "go_transition",
     "non_go_transition",
@@ -132,6 +136,7 @@ def _go_binary_impl(ctx):
         maybe_needs_cc_toolchain = maybe_needs_cc_toolchain(ctx.attr, go_infos = ctx.attr.deps),
         goos = ctx.attr.goos,
         goarch = ctx.attr.goarch,
+        static = ctx.attr.static,
     )
 
     generated_srcs = []
@@ -218,7 +223,6 @@ def _go_binary_impl(ctx):
             "linkopts": {
                 "darwin": [],
                 "ios": [],
-                "windows": ["-mthreads"],
             }.get(go.mode.goos, ["-pthread"]),
         }
         cgo_exports = archive.cgo_exports.to_list()
@@ -247,6 +251,7 @@ def _go_binary_impl(ctx):
             source_attributes = ["srcs"],
             dependency_attributes = ["data", "deps", "embed", "embedsrcs"],
             extensions = ["go"],
+            **baseline_coverage_kwargs(go, ctx, ctx.files.srcs)
         ),
     )
 
@@ -477,6 +482,8 @@ def _go_binary_kwargs(go_cc_aspects = []):
                 doc = """Provides a pprof file to be used for profile guided optimization when compiling go targets.
                 A pprof file can also be provided via `--@io_bazel_rules_go//go/config:pgoprofile=<label of a pprof file>`.
                 Profile guided optimization is only supported on go 1.20+.
+                On go 1.23+, the profile is converted with `go tool preprofile` in a separate action.
+                A profile that has already been converted this way is accepted as is.
                 See https://go.dev/doc/pgo for more information.
                 """,
                 default = "//go/config:empty",
@@ -548,7 +555,11 @@ set GOTOOLCHAIN=local
 set GO111MODULE=off
 set GOTELEMETRY=off
 set GOENV=off
+set GOEXPERIMENT={goexperiment}
 {go} build -trimpath -ldflags \"-buildid='' {ldflags}\" -o {out_pack} cmd/pack
+if %ERRORLEVEL% EQU 0 (
+  {go} build -trimpath -ldflags \"-buildid='' {ldflags}\" -o {out_covdata} cmd/covdata
+)
 if %ERRORLEVEL% EQU 0 (
   {go} build -trimpath -ldflags \"-buildid='' {ldflags}\" -o {out} {srcs}
 )
@@ -559,8 +570,10 @@ exit /b %GO_EXIT_CODE%
 """.format(
             gotmp = gotmp.path.replace("/", "\\"),
             go = sdk.go.path.replace("/", "\\"),
+            goexperiment = sdk.experiments,
             out = out.path,
             out_pack = ctx.outputs.out_pack.path,
+            out_covdata = ctx.outputs.out_covdata.path,
             srcs = " ".join([f.path for f in ctx.files.srcs]),
             ldflags = ctx.attr.ldflags,
         )
@@ -576,13 +589,14 @@ exit /b %GO_EXIT_CODE%
                 transitive = [sdk.headers, sdk.srcs, sdk.tools],
             ),
             toolchain = None,
-            outputs = [out, ctx.outputs.out_pack, gotmp],
+            outputs = [out, ctx.outputs.out_pack, ctx.outputs.out_covdata, gotmp],
             mnemonic = "GoToolchainBinaryBuild",
         )
     else:
         # Pass (potentially) generated files in via args to support path mapping.
         args = ctx.actions.args()
         args.add(ctx.outputs.out_pack)
+        args.add(ctx.outputs.out_covdata)
         args.add(out)
         args.add_all(ctx.files.srcs)
 
@@ -610,6 +624,7 @@ exit /b %GO_EXIT_CODE%
                 "GO111MODULE": "off",
                 "GOTELEMETRY": "off",
                 "GOENV": "off",
+                "GOEXPERIMENT": sdk.experiments,
                 "GO_BINARY": sdk.go.path,
                 "LD_FLAGS": ctx.attr.ldflags,
             },
@@ -618,7 +633,7 @@ exit /b %GO_EXIT_CODE%
                 transitive = [sdk.headers, sdk.srcs, sdk.libs, sdk.tools],
             ),
             toolchain = None,
-            outputs = [out, ctx.outputs.out_pack],
+            outputs = [out, ctx.outputs.out_pack, ctx.outputs.out_covdata],
             execution_requirements = SUPPORTS_PATH_MAPPING_REQUIREMENT,
             mnemonic = "GoToolchainBinaryBuild",
         )
@@ -644,6 +659,7 @@ go_tool_binary = rule(
             doc = "Raw value to pass to go build via -ldflags without tokenization",
         ),
         "out_pack": attr.output(),
+        "out_covdata": attr.output(),
         "_binary_wrapper": attr.label(
             allow_single_file = True,
             default = "//go/private/rules:binary_wrapper.sh",
@@ -661,9 +677,9 @@ just have a main package and only depend on the standard library and don't
 require build constraints.
 
 It is currently only used to build the `builder` tool maintained as part of
-rules_go as well as the `pack` tool provided by the Go SDK in source form
-only as of Go 1.25. Combining both builds into a single action drastically
-reduces the overall build time due to Go's own caching mechanism.
+rules_go as well as the `pack` and `covdata` tools provided by the Go SDK in
+source form only as of Go 1.25. Combining these builds into a single action
+drastically reduces the overall build time due to Go's own caching mechanism.
 """,
     toolchains = [config_common.toolchain_type("@bazel_tools//tools/sh:toolchain_type", mandatory = False)],
 )

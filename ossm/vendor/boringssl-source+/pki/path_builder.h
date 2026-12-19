@@ -52,9 +52,6 @@ class OPENSSL_EXPORT CertPathBuilderDelegateData {
 // CertPathBuilderResultPath is the result of a successful certificate
 // verification.
 struct OPENSSL_EXPORT CertPathBuilderResultPath {
-  CertPathBuilderResultPath();
-  ~CertPathBuilderResultPath();
-
   // Returns true if the candidate path is valid. A "valid" path is one which
   // chains to a trusted root, and did not have any high severity errors added
   // to it during certificate verification.
@@ -80,13 +77,7 @@ struct OPENSSL_EXPORT CertPathBuilderResultPath {
   // For result paths where `IsValid()`, the final certificate is trusted.
   // However for failed or partially constructed paths the final certificate may
   // not be a trust anchor.
-  //
-  // This field is deprecated, use `trust_anchor.CertTrust()` instead.
   CertificateTrust last_cert_trust;
-
-  // Contains information about the trust anchor of the certificate chain,
-  // including whether or not it is trusted.
-  TrustAnchor trust_anchor;
 
   // The set of policies that the certificate is valid for (of the
   // subset of policies user requested during verification).
@@ -140,14 +131,12 @@ class OPENSSL_EXPORT CertPathBuilder {
   // Provides the overall result of path building. This includes the paths that
   // were attempted.
   struct OPENSSL_EXPORT Result {
-    Result();
-    Result(Result &&);
-
-    Result(const Result &) = delete;
-    Result &operator=(const Result &) = delete;
-
-    ~Result();
-    Result &operator=(Result &&);
+    // This type is not copyable due to `paths`, but we must define it
+    // explicitly as move-only type because `std::vector<T>` does not delete its
+    // copy constructor based on `T`.
+    Result() = default;
+    Result(Result &&) = default;
+    Result &operator=(Result &&) = default;
 
     // Returns true if there was a valid path.
     bool HasValidPath() const;
