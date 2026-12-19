@@ -15,6 +15,9 @@
 #include "trust_store_in_memory.h"
 
 #include <memory>
+#include <optional>
+#include <string>
+#include <utility>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -116,6 +119,22 @@ TEST_F(TrustStoreInMemoryTest, DistrustBySPKIOverridesTrust) {
             trust.ToDebugString());
 }
 
+TEST_F(TrustStoreInMemoryTest, AddCertificateMovesTrust) {
+  TrustStoreInMemory in_memory;
+  CertificateTrust trust = CertificateTrust::ForTrustAnchor();
+  trust.trusted_subtrees = TrustedSubtreeSet::Create({});
+  ASSERT_TRUE(trust.trusted_subtrees);
+  std::weak_ptr<const TrustedSubtreeSet> weak_subtrees = trust.trusted_subtrees;
+  EXPECT_EQ(weak_subtrees.use_count(), 1);
+
+  in_memory.AddCertificate(newroot_, std::move(trust));
+  EXPECT_EQ(weak_subtrees.use_count(), 1);
+
+  CertificateTrust stored = in_memory.GetTrust(newroot_.get());
+  EXPECT_EQ(stored.trusted_subtrees.get(), weak_subtrees.lock().get());
+  EXPECT_EQ(weak_subtrees.use_count(), 2);
+}
+
 TEST_F(TrustStoreInMemoryTest, IsEmptyClear) {
   TrustStoreInMemory in_memory;
 
@@ -129,155 +148,184 @@ TEST_F(TrustStoreInMemoryTest, IsEmptyClear) {
   // It is empty again after a call to Clear:
   in_memory.Clear();
   EXPECT_TRUE(in_memory.IsEmpty());
-
-  // After adding an MTC root, it is no longer empty:
-  static const uint8_t kMtcCaId[] = {42};  // relative OID of 42
-  // The ca_key doesn't need to be valid for this test.
-  UniquePtr<CRYPTO_BUFFER> ca_spki(CRYPTO_BUFFER_new({}, 0, nullptr));
-  std::vector<LogTrustedSubtrees> trusted_subtrees;
-  auto mtc_anchor = std::make_shared<MTCAnchor>(
-      MakeSpan(kMtcCaId), SignatureAlgorithm::kMldsa44, UpRef(ca_spki),
-      trusted_subtrees);
-  EXPECT_TRUE(mtc_anchor->IsValid());
-  EXPECT_TRUE(in_memory.AddMTCTrustAnchor(mtc_anchor));
-  EXPECT_FALSE(in_memory.IsEmpty());
-
-  // It is empty again after a call to Clear:
-  in_memory.Clear();
-  EXPECT_TRUE(in_memory.IsEmpty());
 }
 
-TEST_F(TrustStoreInMemoryTest, MTCAnchors) {
-  TrustStoreInMemory in_memory;
-
-  // AddMTCTrustAnchor should fail if the MTCAnchor is invalid.
-  static const uint8_t kValidCaId[] = {42};  // relative OID of 42
-  static const uint8_t kValidCaId2[] = {43};  // relative OID of 43
-  TrustedSubtree a;
-  a.range = Subtree{0, 4};
-  TrustedSubtree b;
-  b.range = Subtree{0, 6};
-  TrustedSubtree c;
-  c.range = Subtree{8, 9};
-  std::vector<LogTrustedSubtrees> valid_subtrees = {{1, {a, b, c}}};
-  // The ca_key doesn't need to be valid for this test.
-  UniquePtr<CRYPTO_BUFFER> ca_spki(CRYPTO_BUFFER_new({}, 0, nullptr));
-  {
-    std::shared_ptr<MTCAnchor> valid_anchor =
-        std::make_shared<MTCAnchor>(kValidCaId, SignatureAlgorithm::kMldsa44,
-                                    UpRef(ca_spki), valid_subtrees);
-    EXPECT_TRUE(valid_anchor->IsValid());
-    EXPECT_EQ(valid_anchor->ca_id(), kValidCaId);
-    EXPECT_TRUE(in_memory.AddMTCTrustAnchor(valid_anchor));
-  }
-
-  {
-    // Attempting to add another MTCTrustAnchor with the same CA ID should fail
-    TrustedSubtree d;
-    d.range = Subtree{16, 17};
-    std::vector<LogTrustedSubtrees> subtrees = {{1, {d}}};
-    std::shared_ptr<MTCAnchor> anchor = std::make_shared<MTCAnchor>(
-        kValidCaId, SignatureAlgorithm::kMldsa44, UpRef(ca_spki), subtrees);
-    EXPECT_TRUE(anchor->IsValid());
-    EXPECT_FALSE(in_memory.AddMTCTrustAnchor(anchor));
-  }
-
-  {
-    static const uint8_t kInvalidCaId[] = {
-        255};  // The high bit is set, indicating this relative OID has more
-               // bytes, but there are no more bytes.
-    std::shared_ptr<MTCAnchor> invalid_anchor =
-        std::make_shared<MTCAnchor>(kInvalidCaId, SignatureAlgorithm::kMldsa44,
-                                    UpRef(ca_spki), valid_subtrees);
-    EXPECT_FALSE(invalid_anchor->IsValid());
-    EXPECT_FALSE(in_memory.AddMTCTrustAnchor(invalid_anchor));
-  }
-
-  {
-    std::vector<LogTrustedSubtrees> invalid_subtrees = {{1, {b, a, c}}};
-    std::shared_ptr<MTCAnchor> invalid_anchor =
-        std::make_shared<MTCAnchor>(kValidCaId2, SignatureAlgorithm::kMldsa44,
-                                    UpRef(ca_spki), invalid_subtrees);
-    EXPECT_FALSE(invalid_anchor->IsValid());
-    EXPECT_FALSE(in_memory.AddMTCTrustAnchor(invalid_anchor));
-  }
-
-  {
+class TrustedSubtreeSetTest : public testing::Test {
+ protected:
+  // Returns a TrustedSubtree for [start, end) whose hash is filled with
+  // `hash_byte`, so that lookup results can be told apart.
+  static TrustedSubtree MakeSubtree(uint64_t start, uint64_t end,
+                                    uint8_t hash_byte) {
     TrustedSubtree subtree;
-    subtree.range = Subtree{4, 9};
-    std::vector<LogTrustedSubtrees> invalid_subtrees = {{1, {subtree}}};
-    std::shared_ptr<MTCAnchor> invalid_anchor =
-        std::make_shared<MTCAnchor>(kValidCaId2, SignatureAlgorithm::kMldsa44,
-                                    UpRef(ca_spki), invalid_subtrees);
-    EXPECT_FALSE(invalid_anchor->IsValid());
-    EXPECT_FALSE(in_memory.AddMTCTrustAnchor(invalid_anchor));
+    subtree.range = Subtree{start, end};
+    subtree.hash.fill(hash_byte);
+    return subtree;
   }
 
-  {
-    std::vector<LogTrustedSubtrees> invalid_log_order = {
-        {2, {a}},
-        {1, {b}},
-    };
-    std::shared_ptr<MTCAnchor> invalid_anchor =
-        std::make_shared<MTCAnchor>(kValidCaId2, SignatureAlgorithm::kMldsa44,
-                                    UpRef(ca_spki), invalid_log_order);
-    EXPECT_FALSE(invalid_anchor->IsValid());
-    EXPECT_FALSE(in_memory.AddMTCTrustAnchor(invalid_anchor));
+  // Returns the expected hash for a subtree made with MakeSubtree(...,
+  // `hash_byte`).
+  static std::vector<uint8_t> ExpectedHash(uint8_t hash_byte) {
+    return std::vector<uint8_t>(SHA256_DIGEST_LENGTH, hash_byte);
   }
 
-  {
-    std::vector<LogTrustedSubtrees> duplicate_log_number = {
-        {1, {a}},
-        {1, {b}},
-    };
-    std::shared_ptr<MTCAnchor> invalid_anchor =
-        std::make_shared<MTCAnchor>(kValidCaId2, SignatureAlgorithm::kMldsa44,
-                                    UpRef(ca_spki), duplicate_log_number);
-    EXPECT_FALSE(invalid_anchor->IsValid());
-    EXPECT_FALSE(in_memory.AddMTCTrustAnchor(invalid_anchor));
+  static std::optional<std::vector<uint8_t>> Lookup(
+      const TrustedSubtreeSet &set, uint16_t log_number, Subtree range) {
+    std::optional<TreeHashConstSpan> hash =
+        set.LookupSubtreeHash(log_number, range);
+    if (!hash) {
+      return std::nullopt;
+    }
+    return std::vector<uint8_t>(hash->begin(), hash->end());
   }
+};
 
-  {
-    std::vector<LogTrustedSubtrees> valid_multiple_logs = {
-        {1, {a, c}},
-        {2, {b}},
-    };
-    std::shared_ptr<MTCAnchor> valid_anchor =
-        std::make_shared<MTCAnchor>(kValidCaId2, SignatureAlgorithm::kMldsa44,
-                                    UpRef(ca_spki), valid_multiple_logs);
-    EXPECT_TRUE(valid_anchor->IsValid());
-    EXPECT_TRUE(in_memory.AddMTCTrustAnchor(valid_anchor));
+TEST_F(TrustedSubtreeSetTest, CreateValid) {
+  const TrustedSubtree a = MakeSubtree(0, 4, 1);
+  const TrustedSubtree b = MakeSubtree(0, 6, 2);
+  const TrustedSubtree c = MakeSubtree(8, 9, 3);
+
+  const struct {
+    const char *name;
+    std::vector<LogTrustedSubtrees> subtrees;
+  } kTests[] = {
+      {"Empty", {}},
+      {"OneLogNoSubtrees", {{1, {}}}},
+      {"OneLogOneSubtree", {{1, {a}}}},
+      {"OneLogSortedSubtrees", {{1, {a, b, c}}}},
+      {"MultipleSortedLogs", {{1, {a, c}}, {2, {b}}, {7, {a}}}},
+      {"MaxLogNumber", {{1, {a}}, {UINT16_MAX, {b}}}},
+  };
+  for (const auto &t : kTests) {
+    SCOPED_TRACE(t.name);
+    EXPECT_TRUE(TrustedSubtreeSet::Create(t.subtrees));
   }
 }
 
-TEST_F(TrustStoreInMemoryTest, ContainsMTCAnchor) {
-  TrustStoreInMemory in_memory1;
-  TrustStoreInMemory in_memory2;
+TEST_F(TrustedSubtreeSetTest, CreateInvalid) {
+  const TrustedSubtree a = MakeSubtree(0, 4, 1);
+  const TrustedSubtree b = MakeSubtree(0, 6, 2);
+  const TrustedSubtree c = MakeSubtree(8, 9, 3);
+  // Ragged left edge: 4 is only divisible by 4, but the subtree has 5 elements.
+  const TrustedSubtree ragged = MakeSubtree(4, 9, 4);
+  const TrustedSubtree backwards = MakeSubtree(9, 8, 5);
 
-  static const uint8_t kValidCaId1[] = {42};  // relative OID of 42
-  static const uint8_t kValidCaId2[] = {43};  // relative OID of 43
-  std::vector<LogTrustedSubtrees> subtrees;
-  // The ca_key doesn't need to be valid for this test.
-  UniquePtr<CRYPTO_BUFFER> ca_spki(CRYPTO_BUFFER_new({}, 0, nullptr));
+  const struct {
+    const char *name;
+    std::vector<LogTrustedSubtrees> subtrees;
+  } kTests[] = {
+      {"LogNumberZero", {{0, {a}}}},
+      {"LogNumberZeroBeforeValid", {{0, {a}}, {1, {b}}}},
+      {"LogsOutOfOrder", {{2, {a}}, {1, {b}}}},
+      {"DuplicateLogNumber", {{1, {a}}, {1, {b}}}},
+      {"RaggedSubtree", {{1, {ragged}}}},
+      {"BackwardsSubtree", {{1, {backwards}}}},
+      {"InvalidSubtreeInSecondLog", {{1, {a}}, {2, {ragged}}}},
+      {"SubtreesOutOfOrder", {{1, {b, a, c}}}},
+      {"SubtreesOutOfOrderInSecondLog", {{1, {a}}, {2, {c, a}}}},
+  };
+  for (const auto &t : kTests) {
+    SCOPED_TRACE(t.name);
+    EXPECT_FALSE(TrustedSubtreeSet::Create(t.subtrees));
+  }
+}
 
-  std::shared_ptr<MTCAnchor> anchor1 = std::make_shared<MTCAnchor>(
-      kValidCaId1, SignatureAlgorithm::kMldsa44, UpRef(ca_spki), subtrees);
-  std::shared_ptr<MTCAnchor> anchor1_dup = std::make_shared<MTCAnchor>(
-      kValidCaId1, SignatureAlgorithm::kMldsa44, UpRef(ca_spki), subtrees);
-  std::shared_ptr<MTCAnchor> anchor2 = std::make_shared<MTCAnchor>(
-      kValidCaId2, SignatureAlgorithm::kMldsa44, UpRef(ca_spki), subtrees);
-  std::shared_ptr<MTCAnchor> anchor2_dup = std::make_shared<MTCAnchor>(
-      kValidCaId2, SignatureAlgorithm::kMldsa44, UpRef(ca_spki), subtrees);
+// Duplicate subtree ranges within a log are accepted as valid, because
+// validation only rejects ranges that sort strictly before their predecessor.
+TEST_F(TrustedSubtreeSetTest, CreateDuplicateRanges) {
+  std::vector<LogTrustedSubtrees> subtrees = {
+      {1, {MakeSubtree(0, 4, 1), MakeSubtree(0, 4, 2)}}};
+  EXPECT_TRUE(TrustedSubtreeSet::Create(subtrees));
+}
 
-  ASSERT_TRUE(in_memory1.AddMTCTrustAnchor(anchor1));
-  ASSERT_TRUE(in_memory2.AddMTCTrustAnchor(anchor2));
+TEST_F(TrustedSubtreeSetTest, LookupSubtreeHash) {
+  std::shared_ptr<const TrustedSubtreeSet> set = TrustedSubtreeSet::Create({
+      {1, {MakeSubtree(0, 4, 1), MakeSubtree(0, 8, 2), MakeSubtree(8, 12, 3)}},
+      {3, {MakeSubtree(0, 4, 4), MakeSubtree(16, 32, 5)}},
+  });
+  ASSERT_TRUE(set);
 
-  EXPECT_TRUE(in_memory1.ContainsMTCAnchor(anchor1.get()));
-  EXPECT_TRUE(in_memory1.ContainsMTCAnchor(anchor1_dup.get()));
-  EXPECT_FALSE(in_memory1.ContainsMTCAnchor(anchor2.get()));
-  EXPECT_TRUE(in_memory2.ContainsMTCAnchor(anchor2.get()));
-  EXPECT_TRUE(in_memory2.ContainsMTCAnchor(anchor2_dup.get()));
-  EXPECT_FALSE(in_memory2.ContainsMTCAnchor(anchor1.get()));
+  // First, middle and last subtree in the first log.
+  EXPECT_EQ(Lookup(*set, 1, Subtree{0, 4}), ExpectedHash(1));
+  EXPECT_EQ(Lookup(*set, 1, Subtree{0, 8}), ExpectedHash(2));
+  EXPECT_EQ(Lookup(*set, 1, Subtree{8, 12}), ExpectedHash(3));
+
+  // The same range in a different log has a different hash.
+  EXPECT_EQ(Lookup(*set, 3, Subtree{0, 4}), ExpectedHash(4));
+  EXPECT_EQ(Lookup(*set, 3, Subtree{16, 32}), ExpectedHash(5));
+
+  // Unknown log numbers, including one between two known logs.
+  EXPECT_FALSE(Lookup(*set, 0, Subtree{0, 4}));
+  EXPECT_FALSE(Lookup(*set, 2, Subtree{0, 4}));
+  EXPECT_FALSE(Lookup(*set, 4, Subtree{0, 4}));
+
+  // Ranges not in the log: before the first, between two existing ranges,
+  // sharing only a start or end with an existing range, after the last, and a
+  // range present only in the other log.
+  EXPECT_FALSE(Lookup(*set, 3, Subtree{0, 2}));
+  EXPECT_FALSE(Lookup(*set, 1, Subtree{0, 6}));
+  EXPECT_FALSE(Lookup(*set, 1, Subtree{4, 8}));
+  EXPECT_FALSE(Lookup(*set, 1, Subtree{8, 10}));
+  EXPECT_FALSE(Lookup(*set, 1, Subtree{12, 16}));
+  EXPECT_FALSE(Lookup(*set, 1, Subtree{16, 32}));
+}
+
+TEST_F(TrustedSubtreeSetTest, LookupSubtreeHashEmpty) {
+  std::shared_ptr<const TrustedSubtreeSet> empty =
+      TrustedSubtreeSet::Create({});
+  ASSERT_TRUE(empty);
+  EXPECT_FALSE(Lookup(*empty, 1, Subtree{0, 4}));
+
+  std::shared_ptr<const TrustedSubtreeSet> empty_log =
+      TrustedSubtreeSet::Create({{1, {}}});
+  ASSERT_TRUE(empty_log);
+  EXPECT_FALSE(Lookup(*empty_log, 1, Subtree{0, 4}));
+}
+
+TEST_F(TrustedSubtreeSetTest, DebugString) {
+  std::shared_ptr<const TrustedSubtreeSet> set = TrustedSubtreeSet::Create({});
+  ASSERT_TRUE(set);
+  EXPECT_EQ(set->DebugString(), "none");
+
+  set = TrustedSubtreeSet::Create({{1, {}}});
+  ASSERT_TRUE(set);
+  EXPECT_EQ(set->DebugString(), "log 1:empty");
+
+  set = TrustedSubtreeSet::Create({
+      {1, {MakeSubtree(0, 4, 1), MakeSubtree(8, 12, 2)}},
+      {2, {}},
+      {3, {MakeSubtree(16, 32, 3)}},
+  });
+  ASSERT_TRUE(set);
+  EXPECT_EQ(set->DebugString(),
+            "log 1:2 subtrees(0..12), log 2:empty, log 3:1 subtrees(16..32)");
+}
+
+TEST_F(TrustedSubtreeSetTest, MtcCaCertTrust) {
+  CertificateTrust trust =
+      MakeMtcCaTrust({{1, {MakeSubtree(0, 4, 1), MakeSubtree(8, 12, 2)}}});
+  EXPECT_TRUE(trust.IsTrustAnchor());
+  ASSERT_TRUE(trust.trusted_subtrees);
+  EXPECT_EQ(trust.ToDebugString(),
+            "TRUSTED_ANCHOR+trusted_subtrees(log 1:2 subtrees(0..12))");
+}
+
+TEST_F(TrustedSubtreeSetTest, MtcCaCertTrustNoSubtrees) {
+  CertificateTrust trust = MakeMtcCaTrust({});
+  ASSERT_TRUE(trust.trusted_subtrees);
+  EXPECT_EQ(trust.ToDebugString(), "TRUSTED_ANCHOR+trusted_subtrees(none)");
+}
+
+TEST_F(TrustedSubtreeSetTest, NonMTCCertTrust) {
+  for (const CertificateTrust &trust :
+       {CertificateTrust::ForTrustAnchor(),
+        CertificateTrust::ForTrustAnchorOrLeaf(),
+        CertificateTrust::ForTrustedLeaf(), CertificateTrust::ForUnspecified(),
+        CertificateTrust::ForDistrusted()}) {
+    SCOPED_TRACE(trust.ToDebugString());
+    EXPECT_FALSE(trust.trusted_subtrees);
+    EXPECT_EQ(trust.ToDebugString().find("trusted_subtrees"),
+              std::string::npos);
+  }
 }
 
 }  // namespace

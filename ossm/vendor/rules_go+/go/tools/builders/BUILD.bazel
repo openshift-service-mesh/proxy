@@ -3,15 +3,6 @@ load("//go/private:common.bzl", "RULES_GO_STDLIB_PREFIX")
 load("//go/private/rules:transition.bzl", "go_reset_target")
 
 go_test(
-    name = "cgo_response_test",
-    size = "small",
-    srcs = [
-        "cgo_response.go",
-        "cgo_response_test.go",
-    ],
-)
-
-go_test(
     name = "filter_test",
     size = "small",
     srcs = [
@@ -25,6 +16,21 @@ go_test(
     ],
     deps = [
         "//go/runfiles",
+    ],
+)
+
+go_test(
+    name = "baseline_coverage_test",
+    size = "small",
+    srcs = [
+        "baseline_coverage.go",
+        "baseline_coverage_test.go",
+        "cover.go",
+        "edit.go",
+        "env.go",
+        "filter.go",
+        "flags.go",
+        "read.go",
     ],
 )
 
@@ -123,11 +129,13 @@ filegroup(
     srcs = [
         "ar.go",
         "asm.go",
+        "baseline_coverage.go",
         "builder.go",
+        "buildid.go",
         "buildinfo.go",
         "cc.go",
         "cgo2.go",
-        "cgo_response.go",
+        "codesign.go",
         "compilepkg.go",
         "constants.go",
         "cover.go",
@@ -143,6 +151,7 @@ filegroup(
         "link.go",
         "nogo.go",
         "nogo_validation.go",
+        "preprofile.go",
         "read.go",
         "replicate.go",
         "stdlib.go",

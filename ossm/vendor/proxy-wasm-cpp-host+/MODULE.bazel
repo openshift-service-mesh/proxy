@@ -1,7 +1,7 @@
 module(
     name = "proxy-wasm-cpp-host",
     repo_name = "proxy_wasm_cpp_host",
-    version = "0.0.0-260704-f2db56a.envoy.1",
+    version = "0.0.0-260704-f2db56a.envoy.2",
 )
 
 proxy_wasm_cpp_host = use_extension("//:extensions.bzl", "proxy_wasm_cpp_host")
@@ -25,4 +25,4 @@ bazel_dep(name = "rules_rust", version = "0.68.1")
 bazel_dep(name = "simdutf", version = "8.1.0.envoy")
 bazel_dep(name = "v8", version = "14.6.202.10.envoy")
 bazel_dep(name = "wamr", version = "2.4.5.envoy", repo_name = "com_github_bytecodealliance_wasm_micro_runtime")
-bazel_dep(name = "wasmtime", version = "49.0.5.envoy", repo_name = "com_github_wasmtime")
+bazel_dep(name = "wasmtime", version = "51.0.2.envoy", repo_name = "com_github_wasmtime")

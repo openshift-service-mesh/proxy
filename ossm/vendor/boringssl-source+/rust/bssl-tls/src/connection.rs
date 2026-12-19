@@ -16,7 +16,6 @@
 
 use alloc::boxed::Box;
 use core::{
-    ffi::c_int,
     marker::PhantomData,
     mem::{
         forget,
@@ -36,11 +35,6 @@ use crate::{
         methods::waker_data_ref_from_ssl, //
     },
     context::TlsMode,
-    errors::{
-        Error,
-        TlsRetryReason, //
-    },
-    io::IoStatus,
     sessions::TlsSession, //
 };
 
@@ -168,6 +162,12 @@ pub struct TlsConnection<Role, Mode = TlsMode> {
 /// or reference-counted but immutable, including `SSL_SESSION`s and `SSL_CTX`s.
 unsafe impl<R, M> Send for TlsConnection<R, M> {}
 
+impl<R, M> core::fmt::Debug for TlsConnection<R, M> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("TlsConnection").finish_non_exhaustive()
+    }
+}
+
 impl<R, M> Drop for TlsConnection<R, M> {
     fn drop(&mut self) {
         unsafe {
@@ -178,24 +178,6 @@ impl<R, M> Drop for TlsConnection<R, M> {
 }
 
 impl<R, M> TlsConnection<R, M> {
-    /// Call this method whenever I/O is performed on the connection.
-    pub(crate) fn categorise_error_for_io(&self, rc: c_int) -> Result<IoStatus, Error> {
-        let reason = unsafe {
-            // Safety: we only want to extract the last I/O error on an existing valid connection.
-            bssl_sys::SSL_get_error(self.ptr(), rc)
-        };
-        let res = match TlsRetryReason::try_from(reason) {
-            Ok(TlsRetryReason::PeerCloseNotify) => Ok(IoStatus::EndOfStream),
-            Ok(reason) => Ok(IoStatus::Retry(reason)),
-            Err(_) => Err(Error::extract_lib_err()),
-        };
-        unsafe {
-            // Safety: we only clear the error on the current thread.
-            bssl_sys::ERR_clear_error();
-        }
-        res
-    }
-
     /// Get a handle of the connection object.
     ///
     /// # Safety

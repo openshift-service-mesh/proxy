@@ -1,0 +1,9 @@
+{
+    "url": "https://github.com/bytecodealliance/wasmtime/archive/refs/tags/v51.0.2.tar.gz",
+    "integrity": "sha256-uCAwUIU3374QtUicEiFyMZDltAPPlo22E3e/9Yggr9Y=",
+    "strip_prefix": "wasmtime-51.0.2",
+    "overlay": {
+        "BUILD.bazel": "sha256-1rpW66VDOIEteKeMgcbEWrqQBVoC9t9tL1ToaR2mEvo=",
+        "cargo-bazel-lock.json": "sha256-O5HORCKMK00ixD7xX1gZAqRD7gnPB9KxmA5Fan0ea5Y="
+    }
+}

@@ -14,7 +14,7 @@ settings:
   '#10': See the expand_version.py for all the quirks here
   core_version: 56.0.0
   csharp_major_version: 2
-  g_stands_for: garden
+  g_stands_for: gimbal
   protobuf_version: 5.35.1
   supported_python_versions:
   - '3.10'
@@ -22,7 +22,8 @@ settings:
   - '3.12'
   - '3.13'
   - '3.14'
-  version: 1.83.0
+  - '3.15'
+  version: 1.84.0
 configs:
   asan:
     CC: clang

@@ -430,8 +430,8 @@
   "moduleExtensions": {
     "//compile:extensions.bzl%libcxx_extension": {
       "general": {
-        "bzlTransitiveDigest": "Hw9UPsN1/zZpYTV8h+4zTyVqbCbHLw7ja/n9BkFvoFY=",
-        "usagesDigest": "OVLOKx6rUybEdSGTSpen4rUuQzVPxLB/ejZvsOUehCY=",
+        "bzlTransitiveDigest": "g+3LGB1MCXqZZtd74fST0b5ABXyBj1PiSXOEhklFB7A=",
+        "usagesDigest": "RsyufMrwpA2ZNMx4GObEfu356WN/OkUnt8sd+iswFzE=",
         "recordedInputs": [],
         "generatedRepoSpecs": {
           "llvm_libcxx_aarch64": {
@@ -455,14 +455,14 @@
     },
     "//compile:extensions.bzl%libcxx_libs_extension": {
       "general": {
-        "bzlTransitiveDigest": "Hw9UPsN1/zZpYTV8h+4zTyVqbCbHLw7ja/n9BkFvoFY=",
-        "usagesDigest": "S7Bj5K6Lp/vHaFZjtgYZ41HQmNC2VnpljtuijcyNanU=",
+        "bzlTransitiveDigest": "g+3LGB1MCXqZZtd74fST0b5ABXyBj1PiSXOEhklFB7A=",
+        "usagesDigest": "dQx+mWnGdepmzUuhfjiGKHB7plz0srIE6RnfvuFs+tk=",
         "recordedInputs": [],
         "generatedRepoSpecs": {
           "libcxx_libs_aarch64": {
             "repoRuleId": "@@//compile:libcxx_libs.bzl%libcxx_libs",
             "attributes": {
-              "version": "0.2.36",
+              "version": "0.2.42",
               "sha256": "b3bd8dfc1c250d5c2c36de174138ffef9754402b33e54abe9b5efb25982fa2f7",
               "arch": "aarch64"
             }
@@ -470,7 +470,7 @@
           "libcxx_libs_x86_64": {
             "repoRuleId": "@@//compile:libcxx_libs.bzl%libcxx_libs",
             "attributes": {
-              "version": "0.2.36",
+              "version": "0.2.42",
               "sha256": "e40f39338ffe561dfa26541557c9e548fc7760db9d99f7b6c5de237b725482aa",
               "arch": "x86_64"
             }
@@ -480,8 +480,8 @@
     },
     "//compile:extensions.bzl%llvm_minimal_build_extension": {
       "general": {
-        "bzlTransitiveDigest": "Hw9UPsN1/zZpYTV8h+4zTyVqbCbHLw7ja/n9BkFvoFY=",
-        "usagesDigest": "rpua97Bc48oSLQUy0M1rhCVyUwHJqyiYVrR/rKiONbQ=",
+        "bzlTransitiveDigest": "g+3LGB1MCXqZZtd74fST0b5ABXyBj1PiSXOEhklFB7A=",
+        "usagesDigest": "TWatK7OhrCMZ9lUKZy4uShFox4dOFlcDKBEubNRar/Y=",
         "recordedInputs": [],
         "generatedRepoSpecs": {
           "llvm_tarball_linux_x86_64": {
@@ -516,14 +516,14 @@
     },
     "//compile:extensions.bzl%llvm_minimal_extension": {
       "general": {
-        "bzlTransitiveDigest": "Hw9UPsN1/zZpYTV8h+4zTyVqbCbHLw7ja/n9BkFvoFY=",
-        "usagesDigest": "mPxagnQw3yszeHpXeWVDktHjmMXrqU8HdA/AJlaxqXw=",
+        "bzlTransitiveDigest": "g+3LGB1MCXqZZtd74fST0b5ABXyBj1PiSXOEhklFB7A=",
+        "usagesDigest": "msgB2edAVqEVGZaCapMXOBW5fROeOZcDQ17n+ppMN6E=",
         "recordedInputs": [],
         "generatedRepoSpecs": {
           "llvm_minimal_linux_x64": {
             "repoRuleId": "@@//compile:llvm_minimal.bzl%llvm_minimal_repo",
             "attributes": {
-              "url": "https://github.com/envoyproxy/toolshed/releases/download/bins-v0.2.36/llvm-minimal-22.1.8-Linux-X64.tar.zst",
+              "url": "https://github.com/envoyproxy/toolshed/releases/download/bins-v0.2.42/llvm-minimal-22.1.8-Linux-X64.tar.zst",
               "sha256": "a12891b93faaf8fc1293db6232bf71fcdade9df10e978fe92dbac78d7379130d",
               "strip_prefix": "llvm-minimal-22.1.8-Linux-X64"
             }
@@ -531,7 +531,7 @@
           "llvm_minimal_linux_arm64": {
             "repoRuleId": "@@//compile:llvm_minimal.bzl%llvm_minimal_repo",
             "attributes": {
-              "url": "https://github.com/envoyproxy/toolshed/releases/download/bins-v0.2.36/llvm-minimal-22.1.8-Linux-ARM64.tar.zst",
+              "url": "https://github.com/envoyproxy/toolshed/releases/download/bins-v0.2.42/llvm-minimal-22.1.8-Linux-ARM64.tar.zst",
               "sha256": "a4a8a3545ca213117e9629aa4b0abd6fd1232556109af31b3dacf16b1b59ffa1",
               "strip_prefix": "llvm-minimal-22.1.8-Linux-ARM64"
             }
@@ -539,7 +539,7 @@
           "llvm_minimal_macos_arm64": {
             "repoRuleId": "@@//compile:llvm_minimal.bzl%llvm_minimal_repo",
             "attributes": {
-              "url": "https://github.com/envoyproxy/toolshed/releases/download/bins-v0.2.36/llvm-minimal-22.1.8-macOS-ARM64.tar.zst",
+              "url": "https://github.com/envoyproxy/toolshed/releases/download/bins-v0.2.42/llvm-minimal-22.1.8-macOS-ARM64.tar.zst",
               "sha256": "ca6c644a6d285d52d62bf7cb206d839623668eaf86cdc25bc0a709cd137a2017",
               "strip_prefix": "llvm-minimal-22.1.8-macOS-ARM64"
             }
@@ -549,14 +549,14 @@
     },
     "//compile:extensions.bzl%llvm_toolchain_alias_extension": {
       "general": {
-        "bzlTransitiveDigest": "Hw9UPsN1/zZpYTV8h+4zTyVqbCbHLw7ja/n9BkFvoFY=",
-        "usagesDigest": "bb+0aapWHje2Wn0CPswH1WghPn7iAqxyOkeMgWoDyT8=",
+        "bzlTransitiveDigest": "g+3LGB1MCXqZZtd74fST0b5ABXyBj1PiSXOEhklFB7A=",
+        "usagesDigest": "x4m4cgJdampK5OxzuNK8qx4ipeTfTX1sNk1av4Y3Jj4=",
         "recordedInputs": [],
         "generatedRepoSpecs": {
           "llvm_minimal_linux_x64": {
             "repoRuleId": "@@//compile:llvm_minimal.bzl%llvm_minimal_repo",
             "attributes": {
-              "url": "https://github.com/envoyproxy/toolshed/releases/download/bins-v0.2.36/llvm-minimal-22.1.8-Linux-X64.tar.zst",
+              "url": "https://github.com/envoyproxy/toolshed/releases/download/bins-v0.2.42/llvm-minimal-22.1.8-Linux-X64.tar.zst",
               "sha256": "a12891b93faaf8fc1293db6232bf71fcdade9df10e978fe92dbac78d7379130d",
               "strip_prefix": "llvm-minimal-22.1.8-Linux-X64"
             }
@@ -564,7 +564,7 @@
           "llvm_minimal_linux_arm64": {
             "repoRuleId": "@@//compile:llvm_minimal.bzl%llvm_minimal_repo",
             "attributes": {
-              "url": "https://github.com/envoyproxy/toolshed/releases/download/bins-v0.2.36/llvm-minimal-22.1.8-Linux-ARM64.tar.zst",
+              "url": "https://github.com/envoyproxy/toolshed/releases/download/bins-v0.2.42/llvm-minimal-22.1.8-Linux-ARM64.tar.zst",
               "sha256": "a4a8a3545ca213117e9629aa4b0abd6fd1232556109af31b3dacf16b1b59ffa1",
               "strip_prefix": "llvm-minimal-22.1.8-Linux-ARM64"
             }
@@ -572,7 +572,7 @@
           "llvm_minimal_macos_arm64": {
             "repoRuleId": "@@//compile:llvm_minimal.bzl%llvm_minimal_repo",
             "attributes": {
-              "url": "https://github.com/envoyproxy/toolshed/releases/download/bins-v0.2.36/llvm-minimal-22.1.8-macOS-ARM64.tar.zst",
+              "url": "https://github.com/envoyproxy/toolshed/releases/download/bins-v0.2.42/llvm-minimal-22.1.8-macOS-ARM64.tar.zst",
               "sha256": "ca6c644a6d285d52d62bf7cb206d839623668eaf86cdc25bc0a709cd137a2017",
               "strip_prefix": "llvm-minimal-22.1.8-macOS-ARM64"
             }
@@ -591,7 +591,7 @@
     "//coverage/grcov:extensions.bzl%grcov_extension": {
       "general": {
         "bzlTransitiveDigest": "QUP/WzigwonW/hjUKRYfJjp0K1WE0xufDbWc7EHFTVc=",
-        "usagesDigest": "NenKHHp6v1lW9ZzHvAWGg2ECNzrXCHNV3a13k22HSFI=",
+        "usagesDigest": "lESw/6C7o0fK7ZxbQJpUfox6KytVFiEeh1rPoTTcPS8=",
         "recordedInputs": [
           "REPO_MAPPING:,bazel_tools bazel_tools"
         ],
@@ -606,7 +606,7 @@
     "//dependency/test:reachability_test_extension.bzl%reachability_test_extension": {
       "general": {
         "bzlTransitiveDigest": "XQ29jldKZrofMxse6SyWwTha5NHmIp+pOD0+X5RKSRY=",
-        "usagesDigest": "oq1lszNtoyQ00m7BLr0yvVzJcVzx8TNq9ku/w0FAe58=",
+        "usagesDigest": "10mVZFyRH1lvVRGSP0v3oJe2pk6vY4p2KOyNaw9habk=",
         "recordedInputs": [],
         "generatedRepoSpecs": {
           "apparent_excluded_transitive_repo": {
@@ -626,8 +626,8 @@
     },
     "//git:extensions.bzl%git_prebuilt_extension": {
       "general": {
-        "bzlTransitiveDigest": "d6Rx37vKlETPRPRtoqj84+EggV+2TvksTD1l4Nwe/bE=",
-        "usagesDigest": "rehwDpxCMmvEr2a7+1O/zbk9ktpOJOtH6WRduBugIhk=",
+        "bzlTransitiveDigest": "XLuUOCJikoroE/QdEEYx0uC5saZabLa/s7s0t4Bl6qg=",
+        "usagesDigest": "pGWthf7DMJPXD4kVefkJHUnYkMBEykwREZHPf2jiSrM=",
         "recordedInputs": [],
         "generatedRepoSpecs": {
           "cacert": {
@@ -642,7 +642,7 @@
             "attributes": {
               "sha256": "a0618fbe88c742faa7954f72d5e630c9644fc4b1909614f9cd21353f194b116b",
               "strip_prefix": "git-2.55.0-linux-aarch64",
-              "url": "https://github.com/envoyproxy/toolshed/releases/download/bins-v0.2.36/git-2.55.0-linux-aarch64.tar.zst"
+              "url": "https://github.com/envoyproxy/toolshed/releases/download/bins-v0.2.42/git-2.55.0-linux-aarch64.tar.zst"
             }
           },
           "git_prebuilt_linux_x86_64": {
@@ -650,7 +650,7 @@
             "attributes": {
               "sha256": "e64a3bac2d21552076b7dfe6e09d08f873d9391f38818f9bf2f9ea1aa4b2ebb1",
               "strip_prefix": "git-2.55.0-linux-x86_64",
-              "url": "https://github.com/envoyproxy/toolshed/releases/download/bins-v0.2.36/git-2.55.0-linux-x86_64.tar.zst"
+              "url": "https://github.com/envoyproxy/toolshed/releases/download/bins-v0.2.42/git-2.55.0-linux-x86_64.tar.zst"
             }
           },
           "git_toolchains": {
@@ -668,8 +668,8 @@
     },
     "//git:extensions.bzl%git_source_extension": {
       "general": {
-        "bzlTransitiveDigest": "d6Rx37vKlETPRPRtoqj84+EggV+2TvksTD1l4Nwe/bE=",
-        "usagesDigest": "/SwlimkJI95K9minnZCxbXfDt7G94pV65G/J16ZnR48=",
+        "bzlTransitiveDigest": "XLuUOCJikoroE/QdEEYx0uC5saZabLa/s7s0t4Bl6qg=",
+        "usagesDigest": "Ie8BF03RaO84hn1/3pHLQ249UlKJXxKhROy5jKzACO0=",
         "recordedInputs": [
           "REPO_MAPPING:,cacert +git_prebuilt_extension+cacert",
           "REPO_MAPPING:,curl curl+",
@@ -697,8 +697,8 @@
     },
     "//hunspell:extensions.bzl%hunspell_prebuilt_extension": {
       "general": {
-        "bzlTransitiveDigest": "snVCnVhy2aGrfD+9NLzEp0ruqEHO02vehQYFXlMR8Kw=",
-        "usagesDigest": "Cz7voKQtJdf06HtUbg2+DYIZSamG5lezSGvz0I16SpE=",
+        "bzlTransitiveDigest": "7QgQYXk4p/MGYckdwyG5Q6PMKWyYKTXr46SWvDx4Nw0=",
+        "usagesDigest": "jOo/SdIvQi1oBZDX7C2KLCjD3vJ8GaabzVcDOe8D7u0=",
         "recordedInputs": [],
         "generatedRepoSpecs": {
           "hunspell_prebuilt_linux_aarch64": {
@@ -706,7 +706,7 @@
             "attributes": {
               "sha256": "fd0b06e7d41d6781ed1531d961cf21a9c8417cf6fdfa9c7be3c303717f2fa99b",
               "strip_prefix": "hunspell-1.7.6-linux-aarch64",
-              "url": "https://github.com/envoyproxy/toolshed/releases/download/bins-v0.2.36/hunspell-1.7.6-linux-aarch64.tar.zst"
+              "url": "https://github.com/envoyproxy/toolshed/releases/download/bins-v0.2.42/hunspell-1.7.6-linux-aarch64.tar.zst"
             }
           },
           "hunspell_prebuilt_linux_x86_64": {
@@ -714,7 +714,7 @@
             "attributes": {
               "sha256": "8a8f5fed83891053b59bc4d01c91d3a87dfe4e7985eb51c7bcc62aa052bca2c1",
               "strip_prefix": "hunspell-1.7.6-linux-x86_64",
-              "url": "https://github.com/envoyproxy/toolshed/releases/download/bins-v0.2.36/hunspell-1.7.6-linux-x86_64.tar.zst"
+              "url": "https://github.com/envoyproxy/toolshed/releases/download/bins-v0.2.42/hunspell-1.7.6-linux-x86_64.tar.zst"
             }
           },
           "hunspell_toolchains": {
@@ -731,8 +731,8 @@
     },
     "//pgp:extensions.bzl%sq_prebuilt_extension": {
       "general": {
-        "bzlTransitiveDigest": "jC7kGrGRYor2E+0MMjF+zxo04hFg75XombDvOjB9K+o=",
-        "usagesDigest": "o1fLjeDALVnaOFe7bF7dg59/y1PIXICjdwSb+hTv1Pw=",
+        "bzlTransitiveDigest": "fdCDKGQ8+dYiUHaYO4kModM5exZQnAxblwX1jkA050w=",
+        "usagesDigest": "mIw1jAKUyHgmYM5J4NsZy4ZOXkRYD1KSnkjW0RuuPbY=",
         "recordedInputs": [],
         "generatedRepoSpecs": {
           "sq_prebuilt_linux_aarch64": {
@@ -740,7 +740,7 @@
             "attributes": {
               "sha256": "b0520af4b16d4ee5efaf4ecfbea2d60d6de11e29dcd003924d191a315cb211ae",
               "strip_prefix": "sq-1.4.0-Linux-ARM64",
-              "url": "https://github.com/envoyproxy/toolshed/releases/download/bins-v0.2.36/sq-1.4.0-Linux-ARM64.tar.zst"
+              "url": "https://github.com/envoyproxy/toolshed/releases/download/bins-v0.2.42/sq-1.4.0-Linux-ARM64.tar.zst"
             }
           },
           "sq_prebuilt_linux_x86_64": {
@@ -748,7 +748,7 @@
             "attributes": {
               "sha256": "82c13d003a924b5560822f363df1af7733839cd82546a3074b2a32de0c5e99fb",
               "strip_prefix": "sq-1.4.0-Linux-X64",
-              "url": "https://github.com/envoyproxy/toolshed/releases/download/bins-v0.2.36/sq-1.4.0-Linux-X64.tar.zst"
+              "url": "https://github.com/envoyproxy/toolshed/releases/download/bins-v0.2.42/sq-1.4.0-Linux-X64.tar.zst"
             }
           },
           "sq_toolchains": {
@@ -765,8 +765,8 @@
     },
     "//pgp:extensions.bzl%sq_source_extension": {
       "general": {
-        "bzlTransitiveDigest": "jC7kGrGRYor2E+0MMjF+zxo04hFg75XombDvOjB9K+o=",
-        "usagesDigest": "WXdfena/Lx2vBOcLtAlzNc1NofwALPRB5syNQ979EmY=",
+        "bzlTransitiveDigest": "fdCDKGQ8+dYiUHaYO4kModM5exZQnAxblwX1jkA050w=",
+        "usagesDigest": "AKvgUiEKfMvs3aSty7//86amXY83OK/R2Mww51qngqs=",
         "recordedInputs": [
           "REPO_MAPPING:,sq sq+"
         ],
@@ -786,8 +786,8 @@
     },
     "//pigz:extensions.bzl%pigz_prebuilt_extension": {
       "general": {
-        "bzlTransitiveDigest": "TCEMKr4nhnhGhzkBhO0RsgvB3uqd5Fh6Kgt1Jxumi28=",
-        "usagesDigest": "/5+6X48BGOjsny0VoqZb4mZPkF1RNiz7x5acKqOx9mE=",
+        "bzlTransitiveDigest": "K/Xt3p8Tow2b42c3Iiw8qqQybvbB8rV+d4+5itD76S8=",
+        "usagesDigest": "r+Sn5MA3UutZaFErFKY1IGp8bAFPGt8nTn3R/9ev8G8=",
         "recordedInputs": [],
         "generatedRepoSpecs": {
           "pigz_prebuilt_linux_aarch64": {
@@ -795,7 +795,7 @@
             "attributes": {
               "sha256": "05a3f170340ed7c5de9b4f0ecf06035705441ba71624e6e11e7d4e532d92634d",
               "strip_prefix": "pigz-2.8.bcr.3-linux-aarch64",
-              "url": "https://github.com/envoyproxy/toolshed/releases/download/bins-v0.2.36/pigz-2.8.bcr.3-linux-aarch64.tar.zst"
+              "url": "https://github.com/envoyproxy/toolshed/releases/download/bins-v0.2.42/pigz-2.8.bcr.3-linux-aarch64.tar.zst"
             }
           },
           "pigz_prebuilt_linux_x86_64": {
@@ -803,7 +803,7 @@
             "attributes": {
               "sha256": "ea1b320f220005816e4073be6c79988873f47ab47bf1c82e8e1ac56bbfa594e8",
               "strip_prefix": "pigz-2.8.bcr.3-linux-x86_64",
-              "url": "https://github.com/envoyproxy/toolshed/releases/download/bins-v0.2.36/pigz-2.8.bcr.3-linux-x86_64.tar.zst"
+              "url": "https://github.com/envoyproxy/toolshed/releases/download/bins-v0.2.42/pigz-2.8.bcr.3-linux-x86_64.tar.zst"
             }
           },
           "pigz_toolchains": {
@@ -822,7 +822,7 @@
     "//repository:extensions.bzl%arch_alias_extension": {
       "general": {
         "bzlTransitiveDigest": "oZ1GQvsh/sFXd5CnpYRnLm8vjQfhyjI/+hujmuRzNkY=",
-        "usagesDigest": "UW1cWkdoC+H8IQ9U6v5XEVjelAiFTkkOuaoP9PR8+QI=",
+        "usagesDigest": "rtEmvU95TQhBWtCgFIKA4zpF/+116viUHI5Qr67NpD4=",
         "recordedInputs": [],
         "generatedRepoSpecs": {
           "toolshed_arch_alias_smoke": {
@@ -839,8 +839,8 @@
     },
     "//sysroot:extensions.bzl%macos_sysroot_build_extension": {
       "general": {
-        "bzlTransitiveDigest": "Y4W0HgcibeTdevD2tzNCOCJxAwJdCoFskQ8ZttiDaww=",
-        "usagesDigest": "8eEJ1lthiioJvDC7tSbMJc45zufL+MJcnRWxP5YCQxQ=",
+        "bzlTransitiveDigest": "Z/K9vjbpnIREHp4n1wq/TW5DhwBFXKiLTMEmpjy/Suw=",
+        "usagesDigest": "8EjQvmbccrnxc5wMQkKcwozT/RBde2vx7CHVmDYsacA=",
         "recordedInputs": [],
         "generatedRepoSpecs": {
           "pkgutil_linux_amd64": {
@@ -868,15 +868,15 @@
     },
     "//sysroot:extensions.bzl%sysroot_extension": {
       "general": {
-        "bzlTransitiveDigest": "Y4W0HgcibeTdevD2tzNCOCJxAwJdCoFskQ8ZttiDaww=",
-        "usagesDigest": "3Dto79meRtoELMbUgMjH8U01S5REtrB4X0Tppd5vFgk=",
+        "bzlTransitiveDigest": "Z/K9vjbpnIREHp4n1wq/TW5DhwBFXKiLTMEmpjy/Suw=",
+        "usagesDigest": "vtnrlQBF87b+ImrzaeX7E6GOHGByFGLiYRG0vIUwkU0=",
         "recordedInputs": [],
         "generatedRepoSpecs": {
           "sysroot_linux_amd64": {
             "repoRuleId": "@@//sysroot:sysroot.bzl%sysroot",
             "attributes": {
-              "version": "0.2.36",
-              "sha256": "5936ad112775006c48d2485d37755b1ac5857126bb7220373583821d39989154",
+              "version": "0.2.42",
+              "sha256": "ea34319b5ff764d945d5afce03cd4e86bc6836a27b53ba8a80c818eae01c23a7",
               "arch": "amd64",
               "glibc_version": "2.31"
             }
@@ -884,8 +884,8 @@
           "sysroot_linux_arm64": {
             "repoRuleId": "@@//sysroot:sysroot.bzl%sysroot",
             "attributes": {
-              "version": "0.2.36",
-              "sha256": "c3270d13bb03abb18004cf865b5cd8e20230e1bd704befc225f7faef57836889",
+              "version": "0.2.42",
+              "sha256": "6ed98c02db73c67eea0a755d4e81e2e89a0f421c9f01d17bebc0cc967e1f137a",
               "arch": "arm64",
               "glibc_version": "2.31"
             }
@@ -893,8 +893,8 @@
           "libstdcxx_sysroot_linux_amd64": {
             "repoRuleId": "@@//sysroot:sysroot.bzl%sysroot",
             "attributes": {
-              "version": "0.2.36",
-              "sha256": "588ffa0d63f097704d059bfd0b5e72d789c23d0e105cb8c3bb50b2342d2cae99",
+              "version": "0.2.42",
+              "sha256": "fe072ad939f96adb10f9b287d4c92e24c992e8b853fc62cc4feb1674f32b4cec",
               "arch": "amd64",
               "glibc_version": "2.31",
               "stdcc_version": "13"
@@ -903,8 +903,8 @@
           "libstdcxx_sysroot_linux_arm64": {
             "repoRuleId": "@@//sysroot:sysroot.bzl%sysroot",
             "attributes": {
-              "version": "0.2.36",
-              "sha256": "ddcc245aeb4f5fcbe63108663b96c1b73a62889ed5faae1738496a57f72a1eed",
+              "version": "0.2.42",
+              "sha256": "c209ec75f745ed0c8162b40751c80fb9446a5580cf9a31a80207bda650b2aeec",
               "arch": "arm64",
               "glibc_version": "2.31",
               "stdcc_version": "13"

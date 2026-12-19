@@ -1507,6 +1507,10 @@ type ProtocolBugs struct {
 	// signature algorithm preferences to be ignored.
 	IgnorePeerSignatureAlgorithmPreferences bool
 
+	// ExpectPeerSignatureAlgorithmPreferences, if not nil, asserts that the
+	// peer's signature algorithm preferences were the specified list.
+	ExpectPeerSignatureAlgorithmPreferences []signatureAlgorithm
+
 	// IgnorePeerCurvePreferences, if true, causes the peer's curve
 	// preferences to be ignored.
 	IgnorePeerCurvePreferences bool
@@ -2414,31 +2418,29 @@ func (c *Config) verifySignatureAlgorithms() []signatureAlgorithm {
 }
 
 const (
-	certPropTrustAnchorID          uint16 = 0
-	certPropTrustAnchorGroups      uint16 = 1
-	certPropTrustAnchorNegotiation uint16 = 2
+	certPropTrustAnchorID     uint16 = 0
+	certPropTrustAnchorGroups uint16 = 1
 )
 
 type CertificatePropertyList struct {
-	TrustAnchorID          []byte
-	TrustAnchorGroups      [][]byte
-	TrustAnchorNegotiation bool
+	TrustAnchorID     []byte
+	TrustAnchorGroups [][]byte
 }
 
 func (c *CertificatePropertyList) Empty() bool {
-	return len(c.TrustAnchorID) == 0 && len(c.TrustAnchorGroups) == 0
+	return c.TrustAnchorID == nil && c.TrustAnchorGroups == nil
 }
 
 func (c *CertificatePropertyList) Marshal() []byte {
 	bb := cryptobyte.NewBuilder(nil)
 	bb.AddUint16LengthPrefixed(func(props *cryptobyte.Builder) {
-		if len(c.TrustAnchorID) != 0 {
+		if c.TrustAnchorID != nil {
 			props.AddUint16(certPropTrustAnchorID)
 			// The ID is encoded directly in the property data, with
 			// no additional length prefix.
 			addUint16LengthPrefixedBytes(props, c.TrustAnchorID)
 		}
-		if len(c.TrustAnchorGroups) != 0 {
+		if c.TrustAnchorGroups != nil {
 			props.AddUint16(certPropTrustAnchorGroups)
 			props.AddUint16LengthPrefixed(func(prop *cryptobyte.Builder) {
 				prop.AddUint16LengthPrefixed(func(ranges *cryptobyte.Builder) {
@@ -2447,10 +2449,6 @@ func (c *CertificatePropertyList) Marshal() []byte {
 					}
 				})
 			})
-		}
-		if c.TrustAnchorNegotiation {
-			props.AddUint16(certPropTrustAnchorNegotiation)
-			props.AddUint16(0) // Zero-length property
 		}
 	})
 	return bb.BytesOrPanic()
@@ -2778,13 +2776,11 @@ var (
 	downgradeJDK11 = []byte{0xed, 0xbf, 0xb4, 0xa8, 0xc2, 0x47, 0x10, 0xff}
 )
 
-func containsGREASE(values []uint16) bool {
-	return slices.ContainsFunc(values, isGREASEValue)
-}
+type GREASEable interface{ ~uint16 }
 
-func containsSigAlgsGREASE(values []signatureAlgorithm) bool {
-	return slices.ContainsFunc(values, func(s signatureAlgorithm) bool {
-		return isGREASEValue(uint16(s))
+func containsGREASE[T GREASEable](values []T) bool {
+	return slices.ContainsFunc(values, func(val T) bool {
+		return isGREASEValue(uint16(val))
 	})
 }
 
