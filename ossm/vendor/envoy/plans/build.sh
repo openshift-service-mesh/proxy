@@ -52,10 +52,6 @@ export BAZEL_BUILD_EXTRA_OPTIONS="--jobs=20 --local_resources=memory=HOST_RAM*.6
 # hotrestart_test: bazel sandbox Permission Denied on overlay2 inside Docker
 # file_system_buffer: async file I/O times out with HTTP/2 upstream; filter is upstream wip
 EXCLUDED_TESTS="-//test/integration:hotrestart_test -//test/extensions/filters/http/file_system_buffer:file_system_buffer_integration_test"
-# ssl_socket_test:
-#   ClientSessionResumption*: OpenSSL delivers Connected events in different order than
-#     BoringSSL, deadlocking InSequence mock expectations in testClientSessionResumption
-export BAZEL_EXTRA_TEST_OPTIONS="--test_env=GTEST_FILTER=-SslSocketTest.ClientSessionResumptionEnabledTls12:SslSocketTest.ClientSessionResumptionEnabledTls13"
 
 echo "=== Disk before build ==="
 df -h / /home /tmp 2>/dev/null | sort -u || true
