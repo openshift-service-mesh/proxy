@@ -20,6 +20,7 @@ from tools.convert.common import (
     _dict_literal,
     _list_literal,
     _platform_exceptions,
+    header_patterns,
     headers_glob,
     source_label,
 )
@@ -90,6 +91,18 @@ def _registry_covered(name: str, state: ProjectState) -> bool:
     return bool(words) and all(word.startswith("-l") and word[2:] in state.configure_libs for word in words)
 
 
+def _template_var_toolchains(
+    defines: list[str], define_arms: dict[str, list[str]], state: ProjectState
+) -> dict[str, AttrValue]:
+    """`toolchains` naming the main autoconf target when a define reads one of its make
+    variables (`PPPD_RUNTIME_DIR=\\"$(PPPD_RUNTIME_DIR)\\"`, a value option's); nothing otherwise.
+    The target is the root package's, where the value options live."""
+    if not any("$(" in d for d in [*defines, *(d for arm in define_arms.values() for d in arm)]):
+        return {}
+    label = ":autoconf" if state.package_path in ("", ".") else "//:autoconf"
+    return {"toolchains": [label]}
+
+
 def _ensure_linkopts(package: Package, link_vars: list[str]) -> None:
     """The one `autoconf_linkopts` target every program and library links against."""
     rule = next((s for s in package.after if isinstance(s, Rule) and s.kind == "autoconf_linkopts"), None)
@@ -133,12 +146,25 @@ def _link_items(
     """An LDADD / LIBADD line as Bazel deps (libraries of the tree, registry modules for the
     `-l` names tools/convert/libraries.py knows) and linkopts (other `-l`, `-L`); anything else
     is a `link` decision.  With `state`, the configure-found registry libraries (LIBS) join every
-    target's deps, and a pkg-config `$(X_LIBS)` is the registry library it stands for.  With
-    `under_condition`, the line is one automake conditional's words and the caller puts the
-    result in that conditional's select() arm: LIBS are not seeded again (they are in the
-    unconditional deps already) and a library found under an option is not noted as linked
+    target's deps (one configure only probes under an option, `state.library_arms`, joins that
+    option's arm of `dep_arms`), and a pkg-config `$(X_LIBS)` is the registry library it stands
+    for.  With `under_condition`, the line is one automake conditional's words and the caller
+    puts the result in that conditional's select() arm: LIBS are not seeded again (they are in
+    the unconditional deps already) and a library found under an option is not noted as linked
     unconditionally."""
-    deps: list[str] = [] if state is None or under_condition else list(state.configure_libs.values())
+    seeded = [] if state is None or under_condition else list(state.configure_libs.values())
+    deps: list[str] = [label for label in seeded if state is None or label not in state.library_arms]
+    for label in seeded:
+        arm = state.library_arms.get(label) if state is not None else None
+        if arm is None:
+            continue
+        if dep_arms is None:
+            deps.append(label)
+            notes.append(
+                f"{makefile_name}: {owner} links {label}, found under {arm}, unconditionally (no select() here)"
+            )
+        elif label not in dep_arms.setdefault(arm, []):
+            dep_arms[arm].append(label)
     linkopts: list[str] = []
     directory = makefile_name[: -len("Makefile.am")].rstrip("/") or "."
     for item in items:
@@ -216,7 +242,21 @@ def _link_items(
                     deps.append(decision.dep)
             elif decision.linkopt is not None:
                 linkopts.append(decision.linkopt)
+    if dep_arms:
+        # A library the line links on its own (`-lgmp` in LDADD) is unconditional whatever arm
+        # its probe sat in; Bazel rejects a label in both the list and a select() arm.
+        for arm_deps in dep_arms.values():
+            arm_deps[:] = [label for label in arm_deps if label not in deps]
     return deps, linkopts
+
+
+def _deps_value(deps: list[str], arms: dict[str, list[str]]) -> list[str] | Raw:
+    """The deps of a target: the list, plus one `select()` per arm label whose labels apply only
+    there (a library linked under an automake conditional, a registry library probed under one
+    configure option)."""
+    if not arms:
+        return deps
+    return Raw(_list_literal(deps, "    ") + " + " + " + ".join(_arm_selects(arms, sorted)))
 
 
 def _programs_tree(
@@ -424,7 +464,12 @@ def _programs_tree(
         link_vars = _link_vars(items, state)
         if link_vars:
             _ensure_linkopts(package, link_vars)
-        deps, linkopts = _link_items(items, libraries, notes, makefile_name, library.archive, decisions, state)
+        # The registry libraries configure only probes under an option (`state.library_arms`)
+        # go into that option's select() arm of the deps, as a program's do.
+        dep_arms: dict[str, list[str]] = {}
+        deps, linkopts = _link_items(
+            items, libraries, notes, makefile_name, library.archive, decisions, state, dep_arms
+        )
         # `pppoatm_la_LIBADD = -latm` under `if WITH_LIBATM`: the words join as the conditional
         # resolves (an am_conditional decision, or a flag-free condition that lowers to a
         # constant); an arm a select() would need is reported, not modeled for a library.
@@ -432,7 +477,7 @@ def _programs_tree(
             verdict, _arm = _resolve_conditional(cond, state, decisions)
             if verdict is True:
                 arm_deps, arm_linkopts = _link_items(
-                    [word], libraries, notes, makefile_name, library.archive, decisions, state
+                    [word], libraries, notes, makefile_name, library.archive, decisions, state, dep_arms
                 )
                 deps += [d for d in arm_deps if d not in deps]
                 linkopts += [o for o in arm_linkopts if o not in linkopts]
@@ -447,7 +492,11 @@ def _programs_tree(
         linked_gnulib = {lib.label for lib in state.gnulib_libraries if lib.label in deps}
         if probe_label:
             deps.append(probe_label)  # the conditional sources reach the compiler through deps
-        deps += [t for t in probe_arm_labels.values() if t not in deps]  # the arm sources' headers, every platform
+        # The arm sources' headers, in the arm alone: off its platform the target's conditions
+        # name checks the autoconf target does not run there, and analyzing it fails.
+        for arm_label, arm_target in probe_arm_labels.items():
+            if arm_target not in dep_arms.setdefault(arm_label, []):
+                dep_arms[arm_label].append(arm_target)
         deps += [d for d in links_after.get(f":{name}", []) if d not in deps]
         deps += [d for d in _config_deps(state) if d not in deps]
         if link_vars:
@@ -478,7 +527,7 @@ def _programs_tree(
                     "cc_library",
                     private_lib,
                     {
-                        "hdrs": headers_glob([f"{d}/**/*.h" for d in private_dirs], exclude=public_under),
+                        "hdrs": headers_glob(header_patterns(src, private_dirs), exclude=public_under),
                         # The module's own test packages (tests/, as the overlays lay them out)
                         # include private headers as upstream's -I$(top_srcdir)/lib lets them.
                         "includes": private_dirs,
@@ -513,9 +562,18 @@ def _programs_tree(
             attrs["includes"] = includes_value(
                 sorted(set(strings(attrs.get("includes"))) | set(flag_includes) | set(gen_includes)), include_arms
             )
-        public_deps, implementation_deps = _split_deps(
-            sorted(deps, key=label_sort_key), exports, _includes_of(src, public_headers)
-        )
+        public_includes = _includes_of(src, public_headers)
+        public_deps, implementation_deps = _split_deps(sorted(deps, key=label_sort_key), exports, public_includes)
+        # The arms split the same way: a registry library in an option's arm is an
+        # implementation detail there unless a public header includes one of its headers.
+        public_arms: dict[str, list[str]] = {}
+        implementation_arms: dict[str, list[str]] = {}
+        for arm_label, arm_deps in dep_arms.items():
+            arm_public, arm_private = _split_deps(sorted(arm_deps, key=label_sort_key), exports, public_includes)
+            if arm_public:
+                public_arms[arm_label] = arm_public
+            if arm_private:
+                implementation_arms[arm_label] = arm_private
         if library.include_prefix and public_headers:
             # The installed headers under their install subdirectory, as consumers include
             # them (`<readline/readline.h>`); the library's own sources keep the bare names.
@@ -544,12 +602,13 @@ def _programs_tree(
                 "copts": _copts_value(flag_copts, copt_arms),
                 "local_defines": _defines_value(["HAVE_CONFIG_H"] + defines, define_arms),
                 **_public(library.installed),
+                **_template_var_toolchains(defines, define_arms, state),
             }
         )
-        if public_deps:
-            attrs["deps"] = public_deps
-        if implementation_deps:
-            attrs["implementation_deps"] = implementation_deps
+        if public_deps or public_arms:
+            attrs["deps"] = _deps_value(public_deps, public_arms)
+        if implementation_deps or implementation_arms:
+            attrs["implementation_deps"] = _deps_value(implementation_deps, implementation_arms)
         if linkopts:
             attrs["linkopts"] = linkopts
         if name in gates:
@@ -738,7 +797,7 @@ def _include_dir_deps(
                         "cc_library",
                         name,
                         {
-                            "hdrs": headers_glob(["**/*.h"]),
+                            "hdrs": headers_glob(header_patterns(src, ["."])),
                             "strip_include_prefix": "/",
                             "visibility": ["//:__subpackages__"],
                         },
@@ -775,7 +834,7 @@ def _include_dir_deps(
                 "cc_library",
                 name,
                 {
-                    "hdrs": headers_glob([f"{directory}/**/*.h"]),
+                    "hdrs": headers_glob(header_patterns(src, [directory])),
                     "includes": [directory],
                     "visibility": ["//:__subpackages__"],
                 },
@@ -936,12 +995,19 @@ def _split_deps(
     for dep in deps:
         exported = exports.get(dep)
         if exported is None and dep.startswith("@"):
-            # A registry library (`@xz//:lzma`): its headers are guessed from the label.  It
-            # stays an implementation detail unless a public header includes one, so that its
-            # own include directories (xz publishes a config.h) come after the project's.
+            # A registry library (`@xz//:lzma`): its headers are the table's (`mpfr.h` for
+            # `@mpfr//:mpfr`), plus the names the label suggests for one the table has no
+            # headers for.  It stays an implementation detail unless a public header includes
+            # one, so that its own include directories (xz publishes a config.h) come after the
+            # project's.
             module, _, target = dep[1:].partition("//")
             target = target.rsplit(":", 1)[-1]
-            exported = {f"{target}.h", f"{module}.h", f"{module}/{module}.h", f"{target}/{target}.h"}
+            exported = registry_libraries.headers_of_label(dep) | {
+                f"{target}.h",
+                f"{module}.h",
+                f"{module}/{module}.h",
+                f"{target}/{target}.h",
+            }
         if exported is not None and dep == f":{CONFIG_HEADERS}":
             # The config headers library also globs the root's other headers (TOP_HEADERS), which
             # a public header may include; only the configuration headers themselves make it
@@ -1013,7 +1079,12 @@ def _programs(
     link_vars: list[str] = []
     link_items: dict[str, list[str]] = {}
     for canonical, program in mk.programs.items():
-        items = _expand_make_vars(program.ldadd or mk.variables.get("LDADD", []), mk)
+        words = program.ldadd or mk.variables.get("LDADD", [])
+        # A Makefile.in variable that is configure's substitution of itself (`TERMCAP_LIB =
+        # @TERMCAP_LIB@`) is a link variable, as a Makefile.am's `$(X_LIB)`: kept as the
+        # reference, which expansion would turn into a bare `@TERMCAP_LIB@` and lose.
+        kept = [w for w in words if (n := make_var_name(w)) is not None and mk.variables.get(n) == [f"@{n}@"]]
+        items = kept + _expand_make_vars([w for w in words if w not in kept], mk)
         link_items[canonical] = items
         link_vars += [v for v in _link_vars(items, state) if v not in link_vars]
     if link_vars:
@@ -1022,7 +1093,7 @@ def _programs(
     if prefix:
         headers_lib = f"{prefix}headers"
         headers_attrs: dict[str, AttrValue] = {
-            "hdrs": headers_glob([f"{prefix}**/*.h"]),
+            "hdrs": headers_glob(header_patterns(src, [prefix])),
             "includes": [prefix.rstrip("/")],
         }
         if _config_deps(state):
@@ -1228,7 +1299,7 @@ def _programs(
                     Rule(
                         "cc_library",
                         headers_name,
-                        {"hdrs": headers_glob([f"{d}/**/*.h" for d in source_dirs]), "strip_include_prefix": "/"},
+                        {"hdrs": headers_glob(header_patterns(src, source_dirs)), "strip_include_prefix": "/"},
                         comments=[
                             (
                                 f"{makefile_name}: the headers under {', '.join(source_dirs)}/, which "
@@ -1241,13 +1312,10 @@ def _programs(
             deps.append(f":{headers_name}")
             flag_includes = [d for d in flag_includes if d != "."]
         elif source_dirs:
-            srcs_value = _with_headers(package, srcs_value, source_dirs)
+            srcs_value = _with_headers(package, src, srcs_value, source_dirs)
         include_deps, flag_includes = _include_dir_deps(package, flag_includes, src, {}, notes, prefix.rstrip("/"))
         deps += [d for d in include_deps if d not in deps]
-        sorted_deps = sorted(deps, key=label_sort_key)
-        deps_value: list[str] | Raw = sorted_deps
-        if dep_arms:
-            deps_value = Raw(_list_literal(sorted_deps, "    ") + " + " + " + ".join(_arm_selects(dep_arms, sorted)))
+        deps_value = _deps_value(sorted(deps, key=label_sort_key), dep_arms)
         attrs: dict[str, AttrValue] = {
             "srcs": srcs_value,
             "copts": _copts_value(flag_copts, copt_arms),
@@ -1255,6 +1323,7 @@ def _programs(
             "deps": deps_value,
         }
         attrs.update(_public(program.installed))
+        attrs.update(_template_var_toolchains(defines, define_arms, state))
         if flag_includes or gen_includes or include_arms:
             attrs["includes"] = includes_value(sorted(set(flag_includes) | set(gen_includes)), include_arms)
         _record_makefile_standards(standards, state)
@@ -1308,10 +1377,9 @@ def _substituted_program_attrs(
     program under a condition: unconditionally (a plain target), under a host-OS condition
     (`target_compatible_with`), or under a probe result, which a target's existence cannot depend
     on: `tags = ["manual"]` so `//...` leaves it alone, the condition in a comment and in the
-    report.  A `program:` decision overrides: ALWAYS, NEVER or the platforms it builds on.
+    report.  A `program:` decision overrides, for any program: ALWAYS, NEVER, MANUAL or the
+    platforms it builds on (readline's examples/rlptytest, Linux only).
     """
-    if not program.substituted:
-        return {}
     target = f"{prefix}{program.name}"
     bare = program.name.rsplit("/", 1)[-1]
     listed = [
@@ -1332,11 +1400,17 @@ def _substituted_program_attrs(
             return None
         if decision.always:
             return {}
+        if decision.manual:
+            state.manual_programs.append((target, f"{key} is MANUAL"))
+            return {"tags": ["manual"], "_comment": f"{key} is MANUAL: defined, left out of `//...`"}
         return {"target_compatible_with": _compatible_with(decision.platforms or [], only=True)}
+    if not program.substituted:
+        return {}
     if not listed:
         notes.append(
-            f"{makefile_name}: {program.name} is an EXTRA_PROGRAMS candidate configure never "
-            f"adds to the programs it builds; no target (decide {key} to build it)"
+            f"{makefile_name}: {program.name} is not among the programs configure builds (an "
+            f"EXTRA_PROGRAMS candidate it never adds, or a rule `all` does not reach); no target "
+            f"(decide {key} to build it)"
         )
         return None
     cond = df.disj(*(e.cond for e in listed))

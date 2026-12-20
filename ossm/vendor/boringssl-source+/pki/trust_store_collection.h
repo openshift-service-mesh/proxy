@@ -28,12 +28,10 @@ BSSL_NAMESPACE_BEGIN
 // the order the stores were added.
 class OPENSSL_EXPORT TrustStoreCollection : public TrustStore {
  public:
-  TrustStoreCollection();
+  TrustStoreCollection() = default;
 
   TrustStoreCollection(const TrustStoreCollection &) = delete;
   TrustStoreCollection &operator=(const TrustStoreCollection &) = delete;
-
-  ~TrustStoreCollection() override;
 
   // Includes results from `store` in the combined output. `store` must
   // outlive the TrustStoreCollection.
@@ -43,8 +41,6 @@ class OPENSSL_EXPORT TrustStoreCollection : public TrustStore {
   void SyncGetIssuersOf(const ParsedCertificate *cert,
                         ParsedCertificateList *issuers) override;
   CertificateTrust GetTrust(const ParsedCertificate *cert) override;
-  std::shared_ptr<const MTCAnchor> GetTrustedMTCIssuerOf(
-      const ParsedCertificate *cert) override;
 
  private:
   std::vector<TrustStore *> stores_;

@@ -19,10 +19,11 @@ from tools.convert.common import (
     TOP_HEADERS,
     _dict_of_lists,
     _list_literal,
+    header_patterns,
     headers_glob,
     source_label,
 )
-from tools.convert.ir import Assign, Call, Package, Raw, Rule, Target, strings
+from tools.convert.ir import Assign, AttrValue, Call, Package, Raw, Rule, Target, strings
 from tools.convert.makefiles import (
     _am_block,
     _expand_make_text,
@@ -338,7 +339,17 @@ def _preprocessor_flags(
         (`cppflag:`); None when it is left out."""
         name, eq, value = item[2:].partition("=")
         value = _shell_unquote(_expand_make_text(value, mk, state))
-        if "$" in value or "@" in value or "$" in name:
+        # `-DPPPD_RUNTIME_DIR='"@PPPD_RUNTIME_DIR@"'` of a value option's variable: the make
+        # variable `$(PPPD_RUNTIME_DIR)` of the main autoconf target's build setting,
+        # which the owner lists in `toolchains`, so the define follows the flag as the
+        # substitution does.
+        templated = [var for var in state.template_vars if f"@{var}@" in value]
+        for var in templated:
+            value = value.replace(f"@{var}@", f"$({var})")
+        plain = value
+        for var in templated:
+            plain = plain.replace(f"$({var})", "")
+        if "$" in plain or "@" in plain or "$" in name:
             # `-DSHLIBEXT=$(SHLIBEXT)`: a value only configure computes.
             decision = decisions.resolve(
                 dec.Request(
@@ -1051,19 +1062,20 @@ def _probe_conditioned_srcs(
     """`autoconf_srcs` targets for the sources compiled when a probe expression holds: one for
     the sources of every platform, and one per platform arm (`probe_arms`) for the sources a
     platform case and a probe both gate.  Returns the first's label and the arms' (arm label ->
-    target label); the owner lists them in `srcs` (the arm ones in that arm of its select) and
-    all of them in `deps`, through which the sources reach the compiler.  Off its platform an
-    arm target has nothing to say: its conditions are not evaluated there."""
+    target label); the owner lists them in `srcs` and `deps` (the arm ones in that arm of each
+    select), through which the sources reach the compiler.  An arm target's conditions name
+    checks only that platform's arm of the autoconf target runs (libpcap's netfilter probe under
+    `host_os = linux*`), so it is `manual`: a wildcard build elsewhere would fail evaluating
+    them, and the owner reaches it only in that arm.  Not `target_compatible_with`: that would
+    make any consumer listing it outside the arm incompatible too, and a wildcard build would
+    silently drop the consumer rather than report the misplaced dependency."""
 
-    def rule(name: str, sources: dict[str, str], comment: str) -> str:
+    def rule(name: str, sources: dict[str, str], comment: str, arm: str | None = None) -> str:
+        attrs: dict[str, AttrValue] = {"srcs": dict(sorted(sources.items())), "wrap": "include", "deps": [":autoconf"]}
+        if arm is not None:
+            attrs["tags"] = ["manual"]
         package.after.append(
-            Rule(
-                "autoconf_srcs",
-                name,
-                {"srcs": dict(sorted(sources.items())), "wrap": "include", "deps": [":autoconf"]},
-                comments=[comment],
-                load_from="//autoconf:autoconf_srcs.bzl",
-            )
+            Rule("autoconf_srcs", name, attrs, comments=[comment], load_from="//autoconf:autoconf_srcs.bzl")
         )
         return f":{name}"
 
@@ -1079,6 +1091,7 @@ def _probe_conditioned_srcs(
             f"{target}_conditional_srcs_{slug(arm.split(':')[-1])}",
             sources,
             f"{target}: sources configure compiles on {arm} when a check's result says so.",
+            arm,
         )
         for arm, sources in sorted((probe_arms or {}).items())
     }
@@ -1140,7 +1153,7 @@ def _srcs_value(srcs: list[str], arms: dict[str, list[str]], package: Package | 
     return Raw(f"{_list_literal(srcs, '    ')} + {selects}")
 
 
-def _with_headers(package: Package, srcs_value: list[str] | Raw, dirs: list[str]) -> Raw:
+def _with_headers(package: Package, src: Path, srcs_value: list[str] | Raw, dirs: list[str]) -> Raw:
     """The headers next to a program's sources in subdirectories of a
     non-recursive Makefile.am (make's `src/`, pkgconf's `cli/`): no headers
     library serves them, so they are private sources of the program.  The
@@ -1151,7 +1164,7 @@ def _with_headers(package: Package, srcs_value: list[str] | Raw, dirs: list[str]
         package.after.append(
             Assign(
                 name,
-                headers_glob([f"{d}/**/*.h" for d in dirs], indent=""),
+                headers_glob(header_patterns(src, dirs), indent=""),
                 comments=[
                     (
                         f"The headers under {', '.join(dirs)}/: private sources of each program there, which "

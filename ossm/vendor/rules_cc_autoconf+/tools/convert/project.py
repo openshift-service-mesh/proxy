@@ -18,9 +18,10 @@ from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from tools.convert import dataflow as df
 from tools.convert import decisions as dec
-from tools.convert import licenses, lower, ownership
-from tools.convert.automake import _programs_tree
+from tools.convert import gnulibmk, licenses, lower, ownership
+from tools.convert.automake import _programs_tree, _resolve_conditional
 from tools.convert.common import (
     BOOL_OPTIONS,
     CONFIG_HEADERS,
@@ -28,9 +29,12 @@ from tools.convert.common import (
     STANDARD_CONSTANTS,
     STANDARD_FEATURES_TODO,
     TOP_HEADERS,
+    _compatible_with,
     _dict_literal,
     _inside_project,
     _list_literal,
+    _platform_exceptions,
+    _platform_labels,
     generated_docstring,
     headers_glob,
     module_name,
@@ -52,7 +56,7 @@ from tools.convert.gnulib_lib import (
     _template_variables,
 )
 from tools.convert.index import PortIndex
-from tools.convert.ir import Assign, AttrValue, Call, Each, Package, Raw, Rule, Statement, Target
+from tools.convert.ir import Assign, AttrValue, Call, Each, Package, Raw, Rule, Statement, Target, strings
 from tools.convert.makefiles import (
     _configured_subdirs,
     _literal_substs,
@@ -66,6 +70,7 @@ from tools.convert.modulebazel import (  # noqa: F401
     load_repos,
     source_tree_loads,
 )
+from tools.convert.ports import PortSnapshot, is_mirrored, mirror
 from tools.convert.results import (
     SYSTEM_EXTENSION_DEFINES,
     _condition_providers,
@@ -93,6 +98,8 @@ from tools.convert.translate import (
     basename,
     condition_names,
     default_tarname,
+    describe,
+    iso_standard,
     provided_names,
     slug,
 )
@@ -119,11 +126,19 @@ class ProjectResult:
     homepage: str | None = None
     """AC_INIT's URL, or the www.gnu.org page of a GNU package."""
     subdirs: list[str] = field(default_factory=list)
-    """AC_CONFIG_SUBDIRS with a configure.ac of their own."""
+    """AC_CONFIG_SUBDIRS with a configure.ac of their own, the ones a `subdir:` decision rules out left out."""
+    subdir_gates: dict[str, SubdirGate] = field(default_factory=dict)
+    """Sub-configure -> how its package builds, for the ones configure enters conditionally (gawk's
+    extension/ only where it finds dlfcn.h; see `_subdir_gates`)."""
+    manual_package: str | None = None
+    """Why every target of this package is tagged `manual`, when it is one (`_gate_package`)."""
     tarname: str = ""
     """AC_INIT's tarname: `flex`, where the name is "the fast lexical analyser generator"."""
     extra_files: dict[str, str] = field(default_factory=dict)
     """Written next to BUILD.bazel (autoheader's config.h.in)."""
+    option_names: list[str] = field(default_factory=list)
+    """The options this package declares flags for; a sub-configure declaring one of them keys
+    on this package's setting instead of a flag of its own (`ProjectState.shared_options`)."""
     state: ProjectState | None = None
     """What the translation learned (templates, conditions): vendoring reads it."""
     source_tree_modules: list[str] = field(default_factory=list)
@@ -247,6 +262,128 @@ MODULE_PACKAGES = ["//:__subpackages__"]
 """A builder's spelling for "the module's own packages": normalized to the confinement."""
 
 
+@dataclass(frozen=True)
+class SubdirGate:
+    """How a sub-configure's package builds: under `compatible_with` (its targets'
+    `target_compatible_with`), or defined but tagged `manual` (`manual_reason` says why: the
+    `subdir:` decision is MANUAL, or still undecided)."""
+
+    compatible_with: Raw | None = None
+    manual_reason: str | None = None
+
+
+def _subdir_gates(
+    src: Path, state: ProjectState, decisions: dec.Decisions, subdirs: list[str], notes: list[str]
+) -> tuple[list[str], dict[str, SubdirGate]]:
+    """The sub-configures to convert and, for the ones configure enters only sometimes, the
+    `target_compatible_with` their packages' targets get.
+
+    configure enters gawk's extension/ only when `$enable_extensions` is yes, which its dlfcn.h
+    probe settles, and the Makefile.am lists the directory under `if ENABLE_EXTENSIONS`: a host
+    without dlfcn.h (MSVC) builds no extensions.  A target's existence cannot follow a probe, so
+    a `subdir:<dir>` decision says where the package builds: ALWAYS, NEVER (not converted),
+    MANUAL (defined, `tags = ["manual"]`) or the configuration labels (`!<label>,...` for
+    everywhere but those).  Without one, a condition that is purely about the host OS, or an
+    automake conditional that resolves to a constant or to one config_setting, is taken as it
+    stands; anything else asks for the decision, and the package's targets are `manual` until it
+    is made, as a program configure builds only when a probe holds is (`_program_build_attrs`)."""
+    am_conditions: dict[str, list[str]] = {}
+    makefile = src / "Makefile.am"
+    if makefile.is_file():
+        mk = gnulibmk.parse(makefile.read_text(encoding="utf-8", errors="replace"))
+        for word, am_cond in mk.conditional_variables.get("SUBDIRS", []):
+            am_conditions.setdefault(word.strip("/"), []).append(am_cond)
+    kept: list[str] = []
+    gates: dict[str, SubdirGate] = {}
+    for subdir in subdirs:
+        key = f"subdir:{subdir}"
+        cond = state.subdir_conditions.get(subdir, df.TRUE)
+        conditionals = am_conditions.get(subdir, [])
+        decision = decisions.optional(key, "subdir")
+        if decision is not None:
+            if decision.never:
+                notes.append(f"{subdir}/: not converted ({key} is NEVER)")
+                continue
+            kept.append(subdir)
+            if decision.manual:
+                gates[subdir] = SubdirGate(manual_reason=f"{key} is MANUAL")
+                notes.append(f"{subdir}/: its targets are defined but tagged manual ({key} is MANUAL)")
+            elif decision.platforms:
+                gates[subdir] = SubdirGate(compatible_with=_compatible_with(decision.platforms, only=True))
+                notes.append(f"{subdir}/: its targets build under {', '.join(decision.platforms)} only ({key})")
+            continue
+        gate: Raw | None = None
+        reasons: list[str] = []
+        if cond is not df.TRUE:
+            excluded = _platform_exceptions(cond)
+            included = _platform_labels(cond) if excluded is None else None
+            if excluded:
+                gate = _compatible_with(excluded, only=False)
+            elif included:
+                gate = _compatible_with(included, only=True)
+            elif excluded is None and included is None:
+                reasons.append(f"AC_CONFIG_SUBDIRS({subdir}) runs under `{describe(cond)}`")
+        never = False
+        for conditional in conditionals:
+            verdict, arm = _resolve_conditional(conditional, state, decisions)
+            if verdict is False:
+                notes.append(f"{subdir}/: not converted (SUBDIRS lists it under `if {conditional}`, never true here)")
+                never = True
+                break
+            if verdict is True:
+                continue
+            if arm is not None:
+                gate = gate or _compatible_with([arm], only=True)
+            else:
+                reasons.append(f"SUBDIRS lists it under `if {conditional}` ({verdict})")
+        if never:
+            continue
+        kept.append(subdir)
+        if reasons:
+            decisions.resolve(
+                dec.Request(
+                    key,
+                    "subdir",
+                    "configure.ac",
+                    f"configure enters {subdir}/ only sometimes, and a target's existence cannot depend on a "
+                    "probe result: say where its package builds",
+                    {"condition": reasons},
+                )
+            )
+            why = f"{key} undecided: {'; '.join(reasons)}"
+            gates[subdir] = SubdirGate(manual_reason=why)
+            notes.append(f"{subdir}/: its targets are defined but tagged manual until {key} is decided ({why})")
+        elif gate is not None:
+            gates[subdir] = SubdirGate(compatible_with=gate)
+            notes.append(f"{subdir}/: its targets build where configure enters it: {gate.text.replace(chr(10), ' ')}")
+    return kept, gates
+
+
+_GATED_RULE_KINDS = frozenset({"cc_binary", "cc_import", "cc_library", "cc_shared_library", "cc_test"})
+
+
+def _gate_package(package: Package, gate: SubdirGate, notes: list[str]) -> None:
+    """Apply a sub-configure's gate to every C/C++ rule of its package: `target_compatible_with`
+    where a rule has none of its own (the package builds where the parent configure enters the
+    directory), or `tags = ["manual"]` (defined, out of `//...`) for a MANUAL or undecided one."""
+    count = 0
+    for statement in package.after:
+        if not isinstance(statement, Rule) or statement.kind not in _GATED_RULE_KINDS:
+            continue
+        if gate.manual_reason is not None:
+            tags = strings(statement.attrs.get("tags"))
+            if "manual" not in tags:
+                statement.attrs["tags"] = [*tags, "manual"]
+                count += 1
+        elif gate.compatible_with is not None and "target_compatible_with" not in statement.attrs:
+            statement.attrs["target_compatible_with"] = gate.compatible_with
+            count += 1
+    if gate.manual_reason is not None:
+        notes.append(f"{count} target(s) tagged manual, out of `//...` ({gate.manual_reason})")
+    else:
+        notes.append(f"{count} target(s) build where the parent configure enters this directory (its subdir: gate)")
+
+
 def confined_visibility(root_package: str, shared: bool) -> str:
     """The visibility of what the conversion keeps to itself: private, or every package of the
     converted tree when it has more than one (`shared`: a sub-configure, a hand-written `tests/`),
@@ -296,6 +433,9 @@ def convert_project(
     extra_modules: dict[str, str] | None = None,
     repo_file: bool = True,
     root_package: str = "",
+    gate: SubdirGate | None = None,
+    shared_options: AbstractSet[str] = frozenset(),
+    ports: PortSnapshot | None = None,
 ) -> ProjectResult:
     """Translate a whole project into a root package.  `command` is the
     `bazel run` line that reproduces the conversion, for the banners; `source_root` the
@@ -343,6 +483,7 @@ def convert_project(
         hand_targets=dict(hand_targets or {}),
         hand_packages=set(hand_packages),
         hand_build=hand_build,
+        shared_options=set(shared_options),
     )
     options = Options(repo="@rules_cc_autoconf", in_repo=False, layout="package")
     translator = Translator(
@@ -364,6 +505,19 @@ def convert_project(
     package.targets = [t for t in package.targets if not t.is_empty]
     notes = list(translator.report.notes) + notes_libraries
 
+    if state.template_vars:
+        # The value options' variables: the main target reads each string_flag as a
+        # `build_settings` entry, so `@VAR@` substitutes in the generated files and `$(VAR)` is
+        # a make variable for the Makefiles' `-DVAR` defines, whose targets list the main
+        # target in `toolchains`.
+        main.attrs["build_settings"] = [
+            Call(
+                "checks.AC_BUILD_SETTING",
+                [],
+                {"name": f"ac_cv_subst_{var}", "subst": var, "target": f":{flag}"},
+            )
+            for var, flag in sorted(state.template_vars.items())
+        ]
     notes += _drop_duplicate_defines(main, package.targets, index, list(state.gnulib_packages.values()))
     for target in [*package.targets, main]:
         notes += _rename_repeated_probes(target)
@@ -600,6 +754,9 @@ def convert_project(
     if any(isinstance(st, Rule) and st.kind in ("cc_library", "cc_binary", "cc_test") for st in package.after):
         package.before.append(no_warnings_statement())
         notes += _module_flags(package, decisions, package_path or ".")
+    if ports is not None:
+        notes += _inline_ports(package, ports)
+    notes += _standard_decisions(state, decisions, package_path or ".")
     _standard_flags(package, state)
     root = package_path in ("", ".")
     license_loads = _license_rules(package, src, decisions, package_path, notes, repo_defaults=repo_file and root)
@@ -644,6 +801,9 @@ def convert_project(
             f"{subdir}/: has a configure.ac of its own and the Makefile.am's SUBDIRS is computed by "
             "configure (texlive's $(MAKE_SUBDIRS)); converted as a package of this module"
         )
+    subdirs, subdir_gates = _subdir_gates(src, state, decisions, subdirs, notes)
+    if gate is not None:
+        _gate_package(package, gate, notes)
     extra_files.update(state.extra_templates)
     if repo_file and root:
         repo_bazel = _repo_bazel(state, metadata=bool(license_loads))
@@ -666,6 +826,9 @@ def convert_project(
         source_tree_modules=source_modules,
         external_modules=dict(state.external_modules),
         subdirs=subdirs,
+        subdir_gates=subdir_gates,
+        option_names=state.option_names,
+        manual_package=gate.manual_reason if gate is not None else None,
         tarname=state.tarname or "",
         module_attrs=dict(module_attrs or {}),
         uses_skylib=uses_skylib,
@@ -1135,6 +1298,12 @@ def _module_flags(package: Package, decisions: dec.Decisions, package_path: str)
             Assign(name, value, comments=[f"decisions.bzl: {kind}:{package_path}, for every target of the package."])
         )
         notes.append(f"{kind}:{package_path}: every target compiles with {' '.join(words)}")
+        for word in words:
+            if word.startswith(("-std=", "/std:")):
+                notes.append(
+                    f"{kind}:{package_path} carries {word}, which the checks do not see: a language standard is a "
+                    f"standard:{package_path}:<C|CXX> decision, pinned on every target and check alike"
+                )
     at = next(i for i, st in enumerate(package.before) if isinstance(st, Assign) and st.name == NO_WARNINGS) + 1
     package.before[at:at] = constants
     for rule in package.after:
@@ -1153,6 +1322,66 @@ def _module_flags(package: Package, decisions: dec.Decisions, package_path: str)
 
 
 _STANDARD_ATTRS = {"C": "conlyopts", "CXX": "cxxopts"}
+
+_GNULIB_CONSTANTS = ("GNULIB_M4_DEPS", "GNULIB_M4_DEFAULT_DEPS")
+
+
+def _inline_ports(package: Package, ports: PortSnapshot) -> list[str]:
+    """`--inline-checks`: the gnulib ports `GNULIB_M4_DEPS` and `GNULIB_M4_DEFAULT_DEPS` name,
+    and every port those reach, declared in the package (`ports.mirror`) in place of the
+    dependencies on `@rules_cc_autoconf//gnulib/...`, so their checks compile under the
+    package's own flags: a dependency's checks run in the dependency's configuration, which
+    knows nothing of the package's `C_STD_OPTS`, and gnulib's gl_C_BOOL then answers for the
+    toolchain's default mode while the package compiles in another.  `_standard_flags` pins the
+    mirrors as it pins the package's own targets.  `//autoconf/...` ports stay dependencies."""
+    assigns = [st for st in package.before if isinstance(st, Assign) and st.name in _GNULIB_CONSTANTS]
+    if not assigns:
+        return []
+    roots = [label for assign in assigns for label in strings(assign.value)]
+    mirrored = mirror(ports, roots, repo="@rules_cc_autoconf", local=":")
+    for assign in assigns:
+        assign.value = sorted(
+            {mirrored.labels[ports.resolve(label)] if is_mirrored(label) else label for label in strings(assign.value)}
+        )
+        assign.comments.append(
+            "--inline-checks: the ports are declared below, their checks compiled under this package's flags."
+        )
+    at = package.before.index(assigns[0])
+    package.before[at:at] = mirrored.constants
+    package.targets.extend(mirrored.targets)
+    package.after.extend(mirrored.rules)
+    package.loads.extend(mirrored.loads)
+    return [
+        (
+            f"--inline-checks: {len(mirrored.targets)} gnulib port targets and {len(mirrored.rules)} defaults and "
+            "settings are declared in the package in place of the @rules_cc_autoconf//gnulib dependencies; their "
+            "checks compile under the package's flags"
+        )
+    ]
+
+
+def _standard_decisions(state: ProjectState, decisions: dec.Decisions, package_path: str) -> list[str]:
+    """The never-requested `standard:<package>:C` / `standard:<package>:CXX` decisions: the mode
+    every target and check of the package compiles in when the script pins none and the project
+    must (gawk's gnu11: its vendored regex makes implicit declarations clang >= 16 rejects in
+    strict ISO modes).  Taken as a macro's or a Makefile's pin is (`pinned_standards`, rendered
+    by `_standard_flags` as `C_STD_OPTS` / `CXX_STD_OPTS` on the cc targets and the autoconf
+    targets alike), over whatever the script set: a `-std=` on the hand-written targets alone
+    would leave the checks in the toolchain's default mode, and the two disagree on gcc >= 15,
+    where C23 has `bool` built in and config.h then skips <stdbool.h>."""
+    notes: list[str] = []
+    for lang in ("C", "CXX"):
+        key = f"standard:{package_path}:{lang}"
+        decision = decisions.optional(key, "standard")
+        if decision is None or not isinstance(decision.value, str):
+            continue
+        previous = state.pinned_standards.get(lang)
+        state.pinned_standards[lang] = decision.value
+        state.standard_origins[lang] = f"decisions.bzl: {key}"
+        state.required_standards.add(iso_standard(decision.value))
+        over = f", over the {previous} the script set" if previous and previous != decision.value else ""
+        notes.append(f"{key}: every target and check compiles in {decision.value} mode{over}")
+    return notes
 
 
 def _standard_flags(package: Package, state: ProjectState) -> None:
@@ -1309,6 +1538,16 @@ def _option_rules(package: Package, state: ProjectState) -> list[Statement]:
     for name in state.flags:
         if f'":{name}_enabled"' in body or f'":{name}_enabled"' in state.hand_build:
             by_option.setdefault(name, set()).add("yes")
+    # A value option (`--with-runtime-dir=DIR`) is a flag whether or not a select() keys on it:
+    # its value feeds the template variables.
+    for name, info in state.flags.items():
+        if info.takes_value:
+            by_option.setdefault(name, set())
+    # An option a sub-configure shares with the root is the root's flag (`shared_options`): the
+    # sub-package keys on `//:<name>_enabled` and declares nothing of its own.
+    for name in state.shared_options:
+        by_option.pop(name, None)
+    state.option_names = sorted(by_option)
     rules: list[Statement] = []
     taken = {s.name for s in [*package.targets, *package.after] if hasattr(s, "name")}
     # The yes/no options, as one table with a `bool_flag` and a `config_setting` comprehension
@@ -1319,8 +1558,13 @@ def _option_rules(package: Package, state: ProjectState) -> list[Statement]:
     table_comments: list[str] = []
     for name in sorted(by_option):
         flag = state.flags[name]
-        if by_option[name] <= {"yes"} and name not in taken and not {name, f"{name}_enabled"} & set(state.hand_targets):
-            table[name] = flag.default
+        if (
+            by_option[name] <= {"yes"}
+            and not flag.takes_value
+            and name not in taken
+            and not {name, f"{name}_enabled"} & set(state.hand_targets)
+        ):
+            table[name] = flag.generated_default
             table_comments.append(f"{name}: configure.ac: {flag.macro}([{flag.option}]): {flag.help}".rstrip(": "))
     if len(table) < 2:
         table = {}
@@ -1361,12 +1605,31 @@ def _option_rules(package: Package, state: ProjectState) -> list[Statement]:
         flag_name = (
             f"{name}_option" if name in taken or (hand_kind is not None and hand_kind not in FLAG_KINDS) else name
         )
+        if flag.takes_value:
+            # `--with-x=VALUE`, the value copied into a substituted variable: a string_flag with
+            # configure's default (the main target reads it as a build setting); its config_settings, when
+            # the script also compares the value, follow.
+            rules.append(
+                Rule(
+                    "string_flag",
+                    flag_name,
+                    {"build_setting_default": flag.value_default, "visibility": ["//visibility:public"]},
+                    comments=[
+                        comment + f" (--{'enable' if flag.macro == 'AC_ARG_ENABLE' else 'with'}-{flag.option}=VALUE)"
+                    ],
+                    load_from="@bazel_skylib//rules:common_settings.bzl",
+                )
+            )
+            for value in sorted(values):
+                setting = f"{name}_enabled" if value == "yes" else f"{name}_{slug(value)}"
+                rules.append(Rule("config_setting", setting, {"flag_values": {f":{flag_name}": value}}))
+            continue
         if values <= {"yes"}:
             rules.append(
                 Rule(
                     "bool_flag",
                     flag_name,
-                    {"build_setting_default": flag.default, "visibility": ["//visibility:public"]},
+                    {"build_setting_default": flag.generated_default, "visibility": ["//visibility:public"]},
                     comments=[comment],
                     load_from="@bazel_skylib//rules:common_settings.bzl",
                 )
@@ -1379,7 +1642,7 @@ def _option_rules(package: Package, state: ProjectState) -> list[Statement]:
                 )
             )
             continue
-        default = state.flag_defaults.get(name) or ("yes" if flag.default else "no")
+        default = state.flag_defaults.get(name) or ("yes" if flag.generated_default else "no")
         allowed = sorted(values | {default, "yes", "no"})
         if all(re.fullmatch(r"-?[0-9]+", v) for v in values | {default}):
             rules.append(

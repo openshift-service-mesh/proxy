@@ -16,6 +16,7 @@ package buildinfo_test
 
 import (
 	"encoding/json"
+	"runtime"
 	"testing"
 
 	"github.com/bazelbuild/rules_go/go/tools/bazel_testing"
@@ -25,8 +26,9 @@ func TestMain(m *testing.M) {
 	bazel_testing.TestMain(m, bazel_testing.Args{
 		Main: `
 -- BUILD.bazel --
-load("@io_bazel_rules_go//go:def.bzl", "go_binary", "go_test")
+load("@io_bazel_rules_go//go:def.bzl", "go_binary", "go_library", "go_test")
 load("@package_metadata//rules:package_metadata.bzl", "package_metadata")
+load(":direct_link_binary.bzl", "direct_link_binary")
 
 package_metadata(
     name = "main_package_metadata",
@@ -43,6 +45,19 @@ go_binary(
     ],
 )
 
+go_library(
+    name = "embedded_main",
+    srcs = ["with_dep.go"],
+    importpath = "example.com/main/cmd/embedded_wrapper",
+    applicable_licenses = [":main_package_metadata"],
+    deps = ["@com_github_google_go_cmp//cmp:go_default_library"],
+)
+
+go_binary(
+    name = "embedded_wrapper",
+    embed = [":embedded_main"],
+)
+
 go_test(
     name = "with_dep_test",
     srcs = ["with_dep_test.go"],
@@ -50,9 +65,58 @@ go_test(
     deps = ["@com_github_google_go_cmp//cmp:go_default_library"],
 )
 
+package_metadata(
+    name = "unused_lib_metadata",
+    purl = "pkg:golang/example.com/unused@v1.0.0",
+)
+
+go_library(
+    name = "unused_lib",
+    srcs = ["stdlib_only.go"],
+    importpath = "example.com/unused",
+    applicable_licenses = [":unused_lib_metadata"],
+)
+
+go_library(
+    name = "embedded_lib",
+    srcs = ["with_dep.go"],
+    importpath = "example.com/main/cmd/embedded_lib",
+    deps = ["@com_github_google_go_cmp//cmp:go_default_library"],
+)
+
+# Depends on embedded_lib the normal (non-embed) way because _recompile_external_deps
+# bails out early unless its label is also reachable through a regular dependency edge.
+go_library(
+    name = "dep_on_embedded_lib",
+    srcs = ["stdlib_only.go"],
+    importpath = "example.com/dep_on_embedded_lib",
+    deps = [":embedded_lib"],
+)
+
+# Regression test for the stub GoArchive branch reached above, which unused_lib
+# takes since it doesn't depend on embedded_lib.
+go_test(
+    name = "embedded_test",
+    srcs = ["embedded_test.go"],
+    embed = [":embedded_lib"],
+    applicable_licenses = [":main_package_metadata"],
+    deps = [
+        "@com_github_google_go_cmp//cmp:go_default_library",
+        ":unused_lib",  # Declared but not imported.
+        ":dep_on_embedded_lib",
+    ],
+)
+
 go_binary(
     name = "stdlib_only",
     srcs = ["stdlib_only.go"],
+)
+
+direct_link_binary(
+    name = "custom_direct_link",
+    srcs = ["stdlib_only.go"],
+    importpath = "example.com/main/cmd/custom_direct_link",
+    applicable_licenses = [":main_package_metadata"],
 )
 
 go_binary(
@@ -65,6 +129,71 @@ go_binary(
     name = "with_vendored_dep",
     srcs = ["with_vendored_dep.go"],
     deps = ["//third_party/vendored:vendored"],
+)
+
+package_metadata(
+    name = "colliding_leaf_metadata",
+    purl = "pkg:golang/example.com/colliding_leaf@v1.0.0",
+)
+
+go_library(
+    name = "colliding_leaf",
+    srcs = ["colliding_leaf.go"],
+    importpath = "example.com/colliding_leaf",
+    applicable_licenses = [":colliding_leaf_metadata"],
+)
+
+go_library(
+    name = "colliding_middle",
+    srcs = ["colliding_middle.go"],
+    importpath = "example.com/colliding",
+    deps = [":colliding_leaf"],
+)
+
+# Regression test: importpath is cosmetic on a go_binary (a main package always
+# compiles as "main"), so it can collide with a dependency's real importpath.
+go_binary(
+    name = "with_colliding_importpath",
+    srcs = ["with_colliding_importpath.go"],
+    importpath = "example.com/colliding",
+    deps = [":colliding_middle"],
+)
+-- direct_link_binary.bzl --
+load("@io_bazel_rules_go//go:def.bzl", "go_context", "go_rule", "new_go_info")
+
+def _direct_link_binary_impl(ctx):
+    go = go_context(ctx, maybe_needs_cc_toolchain = False)
+    source = new_go_info(
+        go,
+        ctx.attr,
+        importable = False,
+        is_main = True,
+    )
+    archive = go.archive(go, source)
+    executable = go.actions.declare_file(ctx.label.name)
+    go.link(
+        go,
+        archive = archive,
+        executable = executable,
+        version_file = ctx.version_file,
+        info_file = ctx.info_file,
+    )
+    return [
+        archive,
+        DefaultInfo(
+            files = depset([executable]),
+            executable = executable,
+        ),
+    ]
+
+direct_link_binary = go_rule(
+    _direct_link_binary_impl,
+    executable = True,
+    attrs = {
+        "srcs": attr.label_list(allow_files = [".go"]),
+        "importpath": attr.string(mandatory = True),
+        "_go_context_data": attr.label(default = "@io_bazel_rules_go//:go_context_data"),
+    },
 )
 -- with_dep.go --
 package main
@@ -80,14 +209,24 @@ import (
 type dep struct {
     Path    string ` + "`json:\"path\"`" + `
     Version string ` + "`json:\"version\"`" + `
+    Sum     string ` + "`json:\"sum\"`" + `
 }
 
 type output struct {
-    OK          bool   ` + "`json:\"ok\"`" + `
-    Path        string ` + "`json:\"path\"`" + `
-    MainPath    string ` + "`json:\"main_path\"`" + `
-    MainVersion string ` + "`json:\"main_version\"`" + `
-    Deps        []dep  ` + "`json:\"deps\"`" + `
+    OK          bool              ` + "`json:\"ok\"`" + `
+    Path        string            ` + "`json:\"path\"`" + `
+    MainPath    string            ` + "`json:\"main_path\"`" + `
+    MainVersion string            ` + "`json:\"main_version\"`" + `
+    Settings    map[string]string ` + "`json:\"settings\"`" + `
+    Deps        []dep             ` + "`json:\"deps\"`" + `
+}
+
+func buildSettings(info *debug.BuildInfo) map[string]string {
+    settings := make(map[string]string, len(info.Settings))
+    for _, setting := range info.Settings {
+        settings[setting.Key] = setting.Value
+    }
+    return settings
 }
 
 func main() {
@@ -99,8 +238,9 @@ func main() {
         out.Path = info.Path
         out.MainPath = info.Main.Path
         out.MainVersion = info.Main.Version
+        out.Settings = buildSettings(info)
         for _, module := range info.Deps {
-            out.Deps = append(out.Deps, dep{Path: module.Path, Version: module.Version})
+            out.Deps = append(out.Deps, dep{Path: module.Path, Version: module.Version, Sum: module.Sum})
         }
     }
     _ = json.NewEncoder(os.Stdout).Encode(out)
@@ -123,6 +263,9 @@ func TestBuildInfoDeps(t *testing.T) {
     if !ok {
         t.Fatal("ReadBuildInfo returned ok=false")
     }
+	if info.Main.Path != "example.com/main" || info.Main.Version != "v1.0.0" {
+		t.Fatalf("got Main %+v; want example.com/main@v1.0.0", info.Main)
+	}
 
     foundCmp := false
     for _, dep := range info.Deps {
@@ -135,6 +278,38 @@ func TestBuildInfoDeps(t *testing.T) {
     }
     if !foundCmp {
         t.Fatalf("missing github.com/google/go-cmp@v0.6.0 in %+v", info.Deps)
+    }
+}
+
+-- embedded_test.go --
+package main
+
+import (
+    "runtime/debug"
+    "testing"
+
+    "github.com/google/go-cmp/cmp"
+)
+
+func TestBuildInfoDepsEmbeddedLib(t *testing.T) {
+    _ = cmp.Equal("use cmp", "use cmp")
+
+    info, ok := debug.ReadBuildInfo()
+    if !ok {
+        t.Fatal("ReadBuildInfo returned ok=false")
+    }
+
+    foundCmp := false
+    for _, dep := range info.Deps {
+        if dep.Path == "example.com/unused" {
+            t.Fatalf("got unimported declared dependency example.com/unused in %+v", info.Deps)
+        }
+        if dep.Path == "github.com/google/go-cmp" {
+            foundCmp = true
+        }
+    }
+    if !foundCmp {
+        t.Fatalf("missing github.com/google/go-cmp in %+v", info.Deps)
     }
 }
 
@@ -241,6 +416,44 @@ func main() {
     _ = json.NewEncoder(os.Stdout).Encode(out)
 }
 
+-- colliding_leaf.go --
+package collidingleaf
+-- colliding_middle.go --
+package collidingmiddle
+
+import _ "example.com/colliding_leaf"
+-- with_colliding_importpath.go --
+package main
+
+import (
+    "encoding/json"
+    "os"
+    "runtime/debug"
+
+    _ "example.com/colliding"
+)
+
+type dep struct {
+    Path    string ` + "`json:\"path\"`" + `
+    Version string ` + "`json:\"version\"`" + `
+}
+
+type output struct {
+    OK   bool  ` + "`json:\"ok\"`" + `
+    Deps []dep ` + "`json:\"deps\"`" + `
+}
+
+func main() {
+    info, ok := debug.ReadBuildInfo()
+    out := output{OK: ok}
+    if info != nil {
+        for _, module := range info.Deps {
+            out.Deps = append(out.Deps, dep{Path: module.Path, Version: module.Version})
+        }
+    }
+    _ = json.NewEncoder(os.Stdout).Encode(out)
+}
+
 -- third_party/vendored/BUILD.bazel --
 load("@io_bazel_rules_go//go:def.bzl", "go_library")
 load("@package_metadata//rules:package_metadata.bzl", "package_metadata")
@@ -276,7 +489,7 @@ load("@package_metadata//rules:package_metadata.bzl", "package_metadata")
 
 package_metadata(
     name = "package_metadata",
-    purl = "pkg:golang/github.com/google/go-cmp@v0.6.0",
+    purl = "pkg:golang/github.com/google/go-cmp@v0.6.0?checksum=h1:ofyhxvXcZhMsU5ulbFiLKl%2FXBFqE1GSq7atu8tAmTRI%3D",
     visibility = ["//:__subpackages__"],
 )
 
@@ -362,14 +575,16 @@ local_path_override(
 type dep struct {
 	Path    string `json:"path"`
 	Version string `json:"version"`
+	Sum     string `json:"sum"`
 }
 
 type withDepOutput struct {
-	OK          bool   `json:"ok"`
-	Path        string `json:"path"`
-	MainPath    string `json:"main_path"`
-	MainVersion string `json:"main_version"`
-	Deps        []dep  `json:"deps"`
+	OK          bool              `json:"ok"`
+	Path        string            `json:"path"`
+	MainPath    string            `json:"main_path"`
+	MainVersion string            `json:"main_version"`
+	Settings    map[string]string `json:"settings"`
+	Deps        []dep             `json:"deps"`
 }
 
 type stdlibOnlyOutput struct {
@@ -396,33 +611,92 @@ func TestReadBuildInfoDeps(t *testing.T) {
 	if got.Path != "with_dep" {
 		t.Fatalf("got Path %q; want %q", got.Path, "with_dep")
 	}
-	if got.MainPath != "" || got.MainVersion != "" {
-		t.Fatalf("got Main %q %q; want empty", got.MainPath, got.MainVersion)
+	if got.Settings["-buildmode"] != expectedBuildMode() {
+		t.Fatalf("got -buildmode %q; want %q", got.Settings["-buildmode"], expectedBuildMode())
+	}
+	if got.Settings["-compiler"] != "gc" {
+		t.Fatalf("got -compiler %q; want gc", got.Settings["-compiler"])
+	}
+	if got.Settings["-trimpath"] != "true" {
+		t.Fatalf("got -trimpath %q; want true", got.Settings["-trimpath"])
+	}
+	if got.Settings["GOOS"] != runtime.GOOS {
+		t.Fatalf("got GOOS %q; want %q", got.Settings["GOOS"], runtime.GOOS)
+	}
+	if got.Settings["GOARCH"] != runtime.GOARCH {
+		t.Fatalf("got GOARCH %q; want %q", got.Settings["GOARCH"], runtime.GOARCH)
+	}
+	if got.MainPath != "example.com/main" || got.MainVersion != "v1.0.0" {
+		t.Fatalf("got Main %q %q; want example.com/main v1.0.0", got.MainPath, got.MainVersion)
 	}
 	if len(got.Deps) == 0 {
 		t.Fatalf("got no deps: %+v", got)
 	}
 
 	foundCmp := false
-	foundUnusedDeclaredDep := false
 	for _, dep := range got.Deps {
 		if dep.Path == "github.com/google/go-cmp" && dep.Version == "v0.6.0" {
 			foundCmp = true
+			wantSum := "h1:ofyhxvXcZhMsU5ulbFiLKl/XBFqE1GSq7atu8tAmTRI="
+			if dep.Sum != wantSum {
+				t.Fatalf("got go-cmp Sum %q; want %q", dep.Sum, wantSum)
+			}
 		}
-		if dep.Path == "example.com/versionless" && dep.Version == "(devel)" {
-			foundUnusedDeclaredDep = true
+		if dep.Path == "example.com/versionless" {
+			t.Fatalf("got unimported declared dependency example.com/versionless in %+v", got.Deps)
 		}
 	}
 	if !foundCmp {
 		t.Fatalf("missing github.com/google/go-cmp@v0.6.0 in %+v", got.Deps)
 	}
-	if !foundUnusedDeclaredDep {
-		t.Fatalf("missing unused declared dependency example.com/versionless@(devel) in %+v", got.Deps)
-	}
 	for _, dep := range got.Deps {
 		if dep.Path == "example.com/main" {
 			t.Fatalf("binary's own metadata was included as a dependency: %+v", got.Deps)
 		}
+	}
+}
+
+func TestReadBuildInfoEmbeddedMain(t *testing.T) {
+	stdout, err := bazel_testing.BazelOutput("run", "//:embedded_wrapper")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var got withDepOutput
+	if err := json.Unmarshal(stdout, &got); err != nil {
+		t.Fatalf("unmarshal output %q: %v", stdout, err)
+	}
+	if got.MainPath != "example.com/main" || got.MainVersion != "v1.0.0" {
+		t.Fatalf("got Main %q %q; want example.com/main v1.0.0", got.MainPath, got.MainVersion)
+	}
+	for _, dep := range got.Deps {
+		if dep.Path == "example.com/main" {
+			t.Fatalf("embedded main module was included as a dependency: %+v", got.Deps)
+		}
+	}
+}
+
+func expectedBuildMode() string {
+	switch runtime.GOOS {
+	case "android", "darwin", "ios", "windows":
+		return "pie"
+	default:
+		return "exe"
+	}
+}
+
+func TestReadBuildInfoTags(t *testing.T) {
+	stdout, err := bazel_testing.BazelOutput("run", "--@io_bazel_rules_go//go/config:tags=foo,bar", "//:with_dep")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var got withDepOutput
+	if err := json.Unmarshal(stdout, &got); err != nil {
+		t.Fatalf("unmarshal output %q: %v", stdout, err)
+	}
+	if got.Settings["-tags"] != "foo,bar" {
+		t.Fatalf("got -tags %q; want foo,bar", got.Settings["-tags"])
 	}
 }
 
@@ -450,6 +724,21 @@ func TestReadBuildInfoWithoutMetadata(t *testing.T) {
 	}
 }
 
+func TestGoContextDirectLinkBuildInfo(t *testing.T) {
+	stdout, err := bazel_testing.BazelOutput("run", "//:custom_direct_link")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var got stdlibOnlyOutput
+	if err := json.Unmarshal(stdout, &got); err != nil {
+		t.Fatalf("unmarshal output %q: %v", stdout, err)
+	}
+	if got.MainPath != "example.com/main" || got.MainVersion != "v1.0.0" {
+		t.Fatalf("got Main %q %q; want example.com/main v1.0.0", got.MainPath, got.MainVersion)
+	}
+}
+
 func TestGoTestBuildInfoDeps(t *testing.T) {
 	if _, err := bazel_testing.BazelOutput("test", "//:with_dep_test"); err != nil {
 		t.Fatal(err)
@@ -458,6 +747,12 @@ func TestGoTestBuildInfoDeps(t *testing.T) {
 
 func TestGoTestBuildInfoDepsWithCoverage(t *testing.T) {
 	if _, err := bazel_testing.BazelOutput("coverage", "//:with_dep_test"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestGoTestBuildInfoDepsEmbeddedLib(t *testing.T) {
+	if _, err := bazel_testing.BazelOutput("test", "//:embedded_test"); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -511,4 +806,26 @@ func TestReadBuildInfoVendoredDep(t *testing.T) {
 		}
 	}
 	t.Fatalf("missing example.com/vendored@v1.2.3 in %+v", got.Deps)
+}
+
+func TestReadBuildInfoCollidingImportpath(t *testing.T) {
+	stdout, err := bazel_testing.BazelOutput("run", "//:with_colliding_importpath")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var got withDepOutput
+	if err := json.Unmarshal(stdout, &got); err != nil {
+		t.Fatalf("unmarshal output %q: %v", stdout, err)
+	}
+	if !got.OK {
+		t.Fatalf("ReadBuildInfo returned ok=false: %+v", got)
+	}
+
+	for _, dep := range got.Deps {
+		if dep.Path == "example.com/colliding_leaf" && dep.Version == "v1.0.0" {
+			return
+		}
+	}
+	t.Fatalf("missing example.com/colliding_leaf@v1.0.0 in %+v", got.Deps)
 }

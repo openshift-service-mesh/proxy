@@ -128,6 +128,9 @@ def cgo_configure(go, srcs, cdeps, cppopts, copts, cxxopts, clinkopts):
             cc_system_includes = d[CcInfo].compilation_context.system_includes.to_list()
             for inc in cc_system_includes:
                 _include_unique(cppopts, "-isystem", inc, seen_system_includes)
+            if hasattr(d[CcInfo].compilation_context, "external_includes"):
+                for inc in d[CcInfo].compilation_context.external_includes.to_list():
+                    _include_unique(cppopts, "-isystem", inc, seen_system_includes)
             for lib in cc_libs:
                 # If both static and dynamic variants are available, Bazel will only give
                 # us the static variant. We'll get one file for each transitive dependency,
@@ -163,20 +166,8 @@ def cgo_configure(go, srcs, cdeps, cppopts, copts, cxxopts, clinkopts):
                     needs_cxx_runtime = True
             clinkopts.extend(cc_link_flags)
 
-        elif hasattr(d, "objc"):
-            cppopts.extend(["-D" + define for define in d.objc.define.to_list()])
-            for inc in d.objc.include.to_list():
-                _include_unique(cppopts, "-I", inc, seen_includes)
-            for inc in d.objc.iquote.to_list():
-                _include_unique(cppopts, "-iquote", inc, seen_quote_includes)
-            for inc in d.objc.include_system.to_list():
-                _include_unique(cppopts, "-isystem", inc, seen_system_includes)
-
-            # TODO(jayconrod): do we need to link against dynamic libraries or
-            # frameworks? We link against *_fully_linked.a, so maybe not?
-
         else:
-            fail("unknown library has neither cc nor objc providers: %s" % d.label)
+            fail("unknown library has no cc provider: %s" % d.label)
 
     inputs = depset(direct = inputs_direct, transitive = inputs_transitive)
     deps = depset(direct = deps_direct)

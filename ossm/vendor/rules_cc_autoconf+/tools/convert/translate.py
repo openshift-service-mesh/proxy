@@ -31,6 +31,7 @@ from tools.convert import decisions as dec
 from tools.convert import libraries, lower, m4args
 from tools.convert import shparse as sh
 from tools.convert.index import PortIndex, Resolution
+from tools.convert.install_dirs import expand_install_dirs
 from tools.convert.ir import (
     PLATFORM_FAMILIES,
     AttrValue,
@@ -226,7 +227,27 @@ class FlagInfo:
     help: str
     """The option's help text (AS_HELP_STRING's description)."""
     default: bool = False
-    """Whether the bool_flag is on by default (what configure does when the option is not given)."""
+    """Whether the option is on when configure runs without it: what its not-given action does.
+    The arms of a select() over the option are read from this (`lower.flag_arms`)."""
+    build_default: bool | None = None
+    """A `flag:` decision's default for the generated bool_flag, when it differs from configure's.
+    Only the flag's `build_setting_default` reads it: the arms keep configure's own default, so a
+    flipped default changes what a build does by default, not which code the option gates (gawk's
+    `flag:mpfr: False` once made the MPFR deps and checks unconditional)."""
+
+    takes_value: bool = False
+    """`--with-x=VALUE`: configure copies the option's value into a variable
+    (`PPPD_RUNTIME_DIR="$with_runtime_dir"`) and tests it for emptiness alone.  A `string_flag`
+    rather than a bool, read by the main target as a build setting (`value_option_parts`)."""
+    value_default: str = ""
+    """The string_flag's default: what configure assigns when the option is not given, at the
+    install directories' defaults (`${runstatedir}/pppd` is `/usr/local/var/run/pppd`), or a
+    `flag:` decision's string."""
+
+    @property
+    def generated_default(self) -> bool:
+        """The bool_flag's `build_setting_default`: the decision's, else configure's."""
+        return self.default if self.build_default is None else self.build_default
 
 
 @dataclass
@@ -306,6 +327,8 @@ class ProjectState:
     """AC_CONFIG_HEADERS entries (`config.h`, `lib/config.h:lib/config.hin`)."""
     config_subdirs: list[str] = field(default_factory=list)
     """AC_CONFIG_SUBDIRS: sub-configures, literal names."""
+    subdir_conditions: dict[str, df.Cond] = field(default_factory=dict)
+    """Sub-configure -> the condition its AC_CONFIG_SUBDIRS call ran under (`project._subdir_gates`)."""
     config_files: list[str] = field(default_factory=list)
     """AC_CONFIG_FILES entries (`Makefile`, `src/Makefile`)."""
     am_conditionals: dict[str, df.Cond] = field(default_factory=dict)
@@ -372,6 +395,17 @@ class ProjectState:
     # Configure options as `select()` keys: the config_setting labels the
     # output uses (only those get a flag rendered) and the values the
     # project compares each option with (`--with-ssl=openssl`).
+    option_names: list[str] = field(default_factory=list)
+    """The options the package renders flags for (`project._option_rules`), what a sub-configure
+    may share."""
+    template_vars: dict[str, str] = field(default_factory=dict)
+    """Substituted variable -> the value option it takes (`PPPD_RUNTIME_DIR` -> `runtime_dir`):
+    the main target reads the flag as a `build_settings` entry, which substitutes `@VAR@` and
+    is the make variable a `-D` of it in a Makefile's CPPFLAGS reads (`$(PPPD_RUNTIME_DIR)`)."""
+    shared_options: set[str] = field(default_factory=set)
+    """The root package's options this sub-configure's script declares too (gawk's extension/
+    runs the same MPFR macro): its selects key on the root's `//:<name>_enabled`, and it declares
+    no flag of its own, so one `--//:<name>` switches the whole module."""
     option_settings: dict[str, tuple[str, str]] = field(default_factory=dict)
     """Label -> (option, value)."""
     flag_values: dict[str, set[str]] = field(default_factory=dict)
@@ -384,6 +418,11 @@ class ProjectState:
     configure_libs: dict[str, str] = field(default_factory=dict)
     """Registry libraries configure puts in LIBS (AC_CHECK_LIB, AC_SEARCH_LIBS, `-l` by hand), which
     every target links: `-l` name -> label."""
+    library_arms: dict[str, str] = field(default_factory=dict)
+    """Label of a `configure_libs` library -> the one configure-option `select()` arm every check
+    that probes it sits in (gawk's `-lmpfr -lgmp` under --enable-mpfr): what links it depends on
+    it in that arm, as configure only finds it there (`results._library_check_targets`).  A
+    library probed unconditionally, or by no check at all, is not listed and is every target's."""
     configure_link_vars: list[str] = field(default_factory=list)
     """Substitutions holding the `-l` flag of a system library configure appends to LIBS (an
     AC_SEARCH_LIBS result, AC_CHECK_LIB's default action), which every target links through the
@@ -436,7 +475,8 @@ class ProjectState:
         return re.sub(r"[^a-z0-9_.-]", "_", (self.tarname or "").lower())
 
     def label(self, name: str, value: str) -> str:
-        label = f":{name}_enabled" if value == "yes" else f":{name}_{slug(value)}"
+        package = "//" if name in self.shared_options else ""
+        label = f"{package}:{name}_enabled" if value == "yes" else f"{package}:{name}_{slug(value)}"
         self.option_settings[label] = (name, value)
         return label
 
@@ -1399,7 +1439,10 @@ class Translator:
             )
         decision = self.decisions.optional(f"flag:{flag_name}", "flag")
         if decision is not None:
-            info.default = bool(decision.default)
+            if isinstance(decision.value, str):
+                info.value_default = decision.value  # a value option's default, if it turns out to be one
+            else:
+                info.build_default = bool(decision.default)
             if decision.ignore:
                 del state.flags[flag_name]
                 return ""
@@ -1603,6 +1646,10 @@ class Translator:
                 ctx.target.checks.append(item)
         if not calls or guard is df.FALSE:
             return
+        if guard is df.TRUE:
+            calls = self._volunteered_guards(calls, ctx)
+            if not calls:
+                return
         if not lower.platform_atoms(guard) and not df.flag_atoms(guard):
             self._place_arm(calls, guard, ctx.target.checks, ctx)
             return
@@ -1659,6 +1706,40 @@ class Translator:
                 existing = strings(call.kwargs.get("requires"))
                 call.kwargs["requires"] = existing + [r for r in reqs if r not in existing]
             _append_unique(dest, call)
+
+    def _volunteered_guards(self, calls: list[Call], ctx: _Ctx) -> list[Call]:
+        """Unconditional checks a `guard:` decision nobody asked for applies to: the entry adds a
+        condition the script lacks (ppp's `<crypt.h>` check after `AC_CHECK_LIB([crypt])`, so a
+        sysroot with the header and no library does not compile crypt() calls it cannot link).
+        The key names one check, `guard:<target>:AC_CHECK_HEADER:crypt_h`; a header or function
+        of a grouped `macros.AC_CHECK_HEADERS([...])` call is split out of the group under its
+        singular key.  Returns the calls left to place as they were."""
+        remaining: list[Call] = []
+        for call in calls:
+            short = call.fn.split(".")[-1]
+            first = call.args[0] if call.args else None
+            if call.fn.startswith("macros.") and short.endswith("S") and isinstance(first, list):
+                kept: list[str] = []
+                for subject in strings(first):
+                    decision = self.decisions.optional(f"guard:{ctx.target.name}:{short[:-1]}:{slug(subject)}", "guard")
+                    if decision is None:
+                        kept.append(subject)
+                        continue
+                    single = clone(call)
+                    single.args = [[subject], *call.args[1:]]
+                    self._apply_guard_decision([single], decision, ctx)
+                if kept:
+                    if len(kept) != len(strings(first)):
+                        call = clone(call)
+                        call.args = [kept, *call.args[1:]]
+                    remaining.append(call)
+                continue
+            decision = self.decisions.optional(f"guard:{ctx.target.name}:{check_key(call)}", "guard")
+            if decision is None:
+                remaining.append(call)
+            else:
+                self._apply_guard_decision([call], decision, ctx)
+        return remaining
 
     def _guard_decision(self, calls: list[Call], cond: df.Cond, ctx: _Ctx, reason: str) -> dec.Decision | None:
         key = f"guard:{ctx.target.name}:{check_key(calls[0])}"
@@ -2620,9 +2701,17 @@ class Translator:
             # them at configure time and is reported, not followed.
             words = m4args.words(args[0]) if args else []
             state.config_subdirs.extend(w for w in words if "$" not in w)
+            # The condition configure enters the sub-configure under (gawk's extension/ only when
+            # `$enable_extensions` is yes): `project._subdir_gates` turns it into the
+            # sub-package's `target_compatible_with`, or asks a `subdir:` decision.
+            guard = self._guard(node, ctx)
             for word in words:
                 if "$" in word:
                     self.report.note(f"AC_CONFIG_SUBDIRS({word}): computed at configure time; not followed")
+                elif word in state.subdir_conditions:
+                    state.subdir_conditions[word] = df.disj(state.subdir_conditions[word], guard)
+                else:
+                    state.subdir_conditions[word] = guard
             return True
         if name in ("AC_ARG_ENABLE", "AC_ARG_WITH"):
             # The option itself is modeled by the synthesized shell around its placeholder
@@ -2962,6 +3051,8 @@ class Translator:
             value = args[1]
             if "$" in value or "`" in value:
                 resolved = self._shell_value(value, ctx)
+                if resolved is None and self._subst_from_value_option(var, value, ctx):
+                    return []
                 if resolved is None:
                     decision = self._request(
                         f"variable:{var}",
@@ -4162,6 +4253,54 @@ class Translator:
                 self._apply_guard_decision([stripped], decision, ctx, items)
         return dropped_any
 
+    def _subst_from_value_option(self, var: str, value: str, ctx: _Ctx) -> bool:
+        """`AC_SUBST([PPPD_PLUGIN_DIR], ["$PPPD_PLUGIN_DIR"])`, the two-argument form naming a
+        variable that takes a configure option's value: the same template variable as the
+        one-argument form gets from the variables pass, and no decision."""
+        match = _VAR_REF_RE.fullmatch(value.strip())
+        if not match:
+            return False
+        decisions = ctx.analysis.decisions(match.group(1))
+        return bool(decisions) and self._value_option(var, _last_wins(decisions, lambda d: d.cond))
+
+    def _value_option(self, var: str, decisions: list[df.Assignment]) -> bool:
+        """A substituted variable that takes a configure option's value: ppp's
+        `AS_IF([test -n "$with_runtime_dir"], [PPPD_RUNTIME_DIR="$with_runtime_dir"],
+        [PPPD_RUNTIME_DIR="${runstatedir}/pppd"])`.  No check expresses "the value the user
+        gave", and a `variable:` decision could only pin a constant, which is how a published ppp
+        hard-coded `/run/pppd`.  The option becomes a `string_flag` with configure's default,
+        and the variable a `build_settings` entry of the main target, published as a make
+        variable; the Makefile's `-DPPPD_RUNTIME_DIR` follows through it.  True when handled so."""
+        parts = value_option_parts(decisions)
+        if parts is None:
+            return False
+        flag, absent = parts
+        info = self._state.flags.get(flag)
+        if info is None:
+            return False
+        if not info.value_default:
+            literal = absent[-1].value if absent else None
+            text = literal.text if isinstance(literal, (df.Lit, df.UnknownValue)) else ""
+            init = [*(self._state.init_args or []), "", "", "", ""]
+            tarname = self.tarname or ""
+            substs = {
+                **self._state.literal_substs,
+                "PACKAGE_NAME": init[0],
+                "VERSION": init[1],
+                "PACKAGE_VERSION": init[1],
+                "PACKAGE": tarname,
+                "PACKAGE_TARNAME": tarname,
+            }
+            info.value_default = expand_install_dirs(sh.unquote_word(text), substs)
+        info.takes_value = True
+        self._state.template_vars[var] = flag
+        option = f"--{'with' if info.macro == 'AC_ARG_WITH' else 'enable'}-{info.option}"
+        self.report.note(
+            f"{var}: takes {option}=VALUE: the string_flag `{flag}` (default `{info.value_default}`), a "
+            f"build setting of the main target; a Makefile's -D{var} reads it as $({var})"
+        )
+        return True
+
     def _variable_request(
         self,
         var: str,
@@ -4216,6 +4355,9 @@ class Translator:
         has_flag = bool(df.flag_atoms(whole))
         labels = [lower.DEFAULT_ARM]
         split_fn: Callable[[df.Cond, str], df.Cond] | None = None
+
+        if has_flag and kind == "checks.AC_SUBST" and self._value_option(var, decisions):
+            return
         if has_flag:
             arms = (
                 lower.flag_arms(whole, self.project, [d.cond for d in decisions]) if self.project is not None else None
@@ -4370,6 +4512,41 @@ def describe(cond: df.Cond) -> str:
     if lowered.ok:
         return lowered.expr or "always"
     return lowered.unknown or "?"
+
+
+def value_option_parts(decisions: list[df.Assignment]) -> tuple[str, list[df.Assignment]] | None:
+    """The option a variable's assignments take their value from, and the assignments of the
+    option-not-given invocation (the default), when the assignments have that shape: every one
+    that runs with the option given assigns the option's own value, the rest run without it and
+    assign a literal, and no other condition is mixed in.  None otherwise."""
+    conds = [d.cond for d in decisions]
+    whole = df.Or(tuple(conds)) if len(conds) > 1 else (conds[0] if conds else df.FALSE)
+    names = df.option_names(whole)
+    if len(names) != 1:
+        return None
+    (flag,) = names
+    given = [d for d in decisions if df.substitute_option(d.cond, flag, "VALUE") is df.TRUE]
+    absent = [d for d in decisions if df.substitute_option(d.cond, flag, None) is df.TRUE]
+    if not given or len(given) + len(absent) != len(decisions):
+        return None
+    if not all(_is_option_value_text(d.value, flag) for d in given):
+        return None
+    if not all(isinstance(d.value, (df.Lit, df.UnknownValue)) for d in absent):
+        return None
+    return flag, absent
+
+
+def _is_option_value_text(value: df.Value, flag: str) -> bool:
+    """Whether an assigned value is the option's own: the evaluator's option-value reference, or
+    the shell spelling the body uses (`"$with_runtime_dir"`, `${enable_x}`, `$withval`), opaque
+    to the evaluator because the option variable is set on one path and emptied on the other."""
+    if isinstance(value, df.Ref):
+        return value.name == f"{df.OPTVAL_PREFIX}{flag}"
+    if not isinstance(value, (df.Lit, df.UnknownValue)):
+        return False
+    text = sh.unquote_word(value.text).strip()
+    names = {f"with_{flag}", f"enable_{flag}", "withval", "enableval", f"{df.OPTVAL_PREFIX}{flag}"}
+    return text in {f"${n}" for n in names} | {f"${{{n}}}" for n in names}
 
 
 def check_key(call: Call) -> str:

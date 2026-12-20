@@ -44,9 +44,15 @@ func TestModuleFromPURL(t *testing.T) {
 			wantOK: true,
 		},
 		{
-			name:   "normalizes version and strips qualifiers",
+			name:   "normalizes version and strips non-checksum qualifiers",
 			purl:   "pkg:golang/example.com/module@1.2.3?goos=linux#cmd/tool",
 			want:   moduleInfo{path: "example.com/module", version: "v1.2.3"},
+			wantOK: true,
+		},
+		{
+			name:   "preserves checksum qualifier",
+			purl:   "pkg:golang/example.com/module@1.2.3?checksum=h1:AbCd%2FEfGh%2BIjKl%3D",
+			want:   moduleInfo{path: "example.com/module", version: "v1.2.3", sum: "h1:AbCd/EfGh+IjKl="},
 			wantOK: true,
 		},
 		{
@@ -161,18 +167,23 @@ func TestBuildInfoDepsSortAndDedup(t *testing.T) {
 		{path: "github.com/google/go-cmp", version: "v0.6.0"},
 		{path: "golang.org/x/text", version: "v0.15.0"},
 		{path: "golang.org/x/text", version: "v0.16.0"},
+		{path: "example.com/module", version: "1.2.3", sum: "h1:aaa="},
+		{path: "example.com/module", version: "1.2.3", sum: "h1:aaa="},
+		{path: "example.com/module", version: "1.2.3", sum: "h1:bbb="},
 		{path: "", version: "v1.0.0"},
 		{path: "example.com/missing/version", version: ""},
-	})
+	}, moduleInfo{})
 
 	got := make([]string, 0, len(deps))
 	for _, dep := range deps {
-		got = append(got, dep.Path+"@"+dep.Version)
+		got = append(got, dep.Path+"@"+dep.Version+";"+dep.Sum)
 	}
 	want := []string{
-		"github.com/google/go-cmp@v0.6.0",
-		"golang.org/x/text@v0.15.0",
-		"golang.org/x/text@v0.16.0",
+		"example.com/module@1.2.3;h1:aaa=",
+		"example.com/module@1.2.3;h1:bbb=",
+		"github.com/google/go-cmp@v0.6.0;",
+		"golang.org/x/text@v0.15.0;",
+		"golang.org/x/text@v0.16.0;",
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got deps %v; want %v", got, want)
@@ -180,10 +191,15 @@ func TestBuildInfoDepsSortAndDedup(t *testing.T) {
 }
 
 func TestModInfoDataRoundTrip(t *testing.T) {
-	info := parseModInfoData(t, modInfoData("example.com/cmd/tool", []moduleInfo{
-		{path: "golang.org/x/sync", version: "v0.8.0"},
-		{path: "github.com/google/go-cmp", version: "v0.6.0"},
-		{path: "github.com/google/go-cmp", version: "v0.6.0"},
+	settings := []debug.BuildSetting{
+		{Key: "-buildmode", Value: "exe"},
+		{Key: "-compiler", Value: "gc"},
+		{Key: "GOARCH", Value: "arm64"},
+	}
+	info := parseModInfoData(t, modInfoData("example.com/cmd/tool", moduleInfo{}, settings, []moduleInfo{
+		{path: "golang.org/x/sync", version: "v0.8.0", sum: "h1:3NFvSEYkUoMifnESzZl15y791HH1qU2xm6eCJU5ZPXQ="},
+		{path: "github.com/google/go-cmp", version: "v0.6.0", sum: "h1:ofyhxvXcZhMsU5ulbFiLKl/XBFqE1GSq7atu8tAmTRI="},
+		{path: "github.com/google/go-cmp", version: "v0.6.0", sum: "h1:ofyhxvXcZhMsU5ulbFiLKl/XBFqE1GSq7atu8tAmTRI="},
 	}))
 
 	if info.Path != "example.com/cmd/tool" {
@@ -195,19 +211,42 @@ func TestModInfoDataRoundTrip(t *testing.T) {
 
 	got := make([]string, 0, len(info.Deps))
 	for _, dep := range info.Deps {
-		got = append(got, dep.Path+"@"+dep.Version)
+		got = append(got, dep.Path+"@"+dep.Version+";"+dep.Sum)
 	}
 	want := []string{
-		"github.com/google/go-cmp@v0.6.0",
-		"golang.org/x/sync@v0.8.0",
+		"github.com/google/go-cmp@v0.6.0;h1:ofyhxvXcZhMsU5ulbFiLKl/XBFqE1GSq7atu8tAmTRI=",
+		"golang.org/x/sync@v0.8.0;h1:3NFvSEYkUoMifnESzZl15y791HH1qU2xm6eCJU5ZPXQ=",
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got deps %v; want %v", got, want)
 	}
+	if !reflect.DeepEqual(info.Settings, settings) {
+		t.Fatalf("got settings %+v; want %+v", info.Settings, settings)
+	}
+}
+
+func TestModInfoDataMainModule(t *testing.T) {
+	info := parseModInfoData(t, modInfoData(
+		"example.com/cmd/tool",
+		moduleInfo{path: "example.com/main", version: "v1.2.3"},
+		nil,
+		[]moduleInfo{
+			{path: "example.com/main", version: "v1.2.3"},
+			{path: "example.com/main", version: "v1.1.0"},
+			{path: "example.com/dep", version: "v0.1.0"},
+		},
+	))
+
+	if info.Main.Path != "example.com/main" || info.Main.Version != "v1.2.3" {
+		t.Fatalf("got Main %+v; want example.com/main@v1.2.3", info.Main)
+	}
+	if len(info.Deps) != 1 || info.Deps[0].Path != "example.com/dep" {
+		t.Fatalf("got Deps %+v; want only example.com/dep", info.Deps)
+	}
 }
 
 func TestModInfoDataWithoutDeps(t *testing.T) {
-	info := parseModInfoData(t, modInfoData("example.com/cmd/tool", nil))
+	info := parseModInfoData(t, modInfoData("example.com/cmd/tool", moduleInfo{}, nil, nil))
 	if info.Path != "example.com/cmd/tool" {
 		t.Fatalf("got Path %q; want %q", info.Path, "example.com/cmd/tool")
 	}
@@ -217,7 +256,10 @@ func TestModInfoDataWithoutDeps(t *testing.T) {
 }
 
 func TestModInfoDataFormat(t *testing.T) {
-	got := modInfoData("example.com/cmd/tool", []moduleInfo{
+	got := modInfoData("example.com/cmd/tool", moduleInfo{}, []debug.BuildSetting{
+		{Key: "-buildmode", Value: "exe"},
+		{Key: "-tags", Value: "foo,bar"},
+	}, []moduleInfo{
 		{path: "github.com/google/go-cmp", version: "v0.6.0"},
 		{path: "golang.org/x/sync", version: "v0.8.0"},
 	})
@@ -225,6 +267,8 @@ func TestModInfoDataFormat(t *testing.T) {
 		"path\texample.com/cmd/tool\n" +
 		"dep\tgithub.com/google/go-cmp\tv0.6.0\t\n" +
 		"dep\tgolang.org/x/sync\tv0.8.0\t\n" +
+		"build\t-buildmode=exe\n" +
+		"build\t-tags=foo,bar\n" +
 		buildInfoEnd
 	if got != want {
 		t.Fatalf("got %q; want %q", got, want)
@@ -232,12 +276,91 @@ func TestModInfoDataFormat(t *testing.T) {
 }
 
 func TestModInfoDataWithoutPathOrDeps(t *testing.T) {
-	info := parseModInfoData(t, modInfoData("", nil))
+	info := parseModInfoData(t, modInfoData("", moduleInfo{}, nil, nil))
 	if info.Path != "" {
 		t.Fatalf("got Path %q; want empty", info.Path)
 	}
 	if len(info.Deps) != 0 {
 		t.Fatalf("got %d deps; want 0", len(info.Deps))
+	}
+	if len(info.Settings) != 0 {
+		t.Fatalf("got %d settings; want 0", len(info.Settings))
+	}
+}
+
+func TestBuildInfoSettingsFromEnv(t *testing.T) {
+	env := map[string]string{
+		"CGO_ENABLED":  "1",
+		"GOARCH":       "amd64",
+		"GOEXPERIMENT": "rangefunc",
+		"GOOS":         "linux",
+		"GOAMD64":      "v3",
+	}
+	got := buildInfoSettingsFromEnv("pie", []string{"foo", "race", "bar"}, true, false, true, false, func(key string) string {
+		return env[key]
+	})
+	want := []debug.BuildSetting{
+		{Key: "-buildmode", Value: "pie"},
+		{Key: "-compiler", Value: "gc"},
+		{Key: "-cover", Value: "true"},
+		{Key: "-race", Value: "true"},
+		{Key: "-tags", Value: "foo,bar"},
+		{Key: "-trimpath", Value: "true"},
+		{Key: "CGO_ENABLED", Value: "1"},
+		{Key: "GOARCH", Value: "amd64"},
+		{Key: "GOEXPERIMENT", Value: "rangefunc"},
+		{Key: "GOOS", Value: "linux"},
+		{Key: "GOAMD64", Value: "v3"},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got settings %+v; want %+v", got, want)
+	}
+}
+
+func TestBuildInfoSettingsPreservesExplicitInstrumentationTags(t *testing.T) {
+	got := buildInfoSettingsFromEnv("normal", []string{"race", "foo", "race"}, true, false, false, false, func(string) string {
+		return ""
+	})
+	want := []debug.BuildSetting{
+		{Key: "-buildmode", Value: "exe"},
+		{Key: "-compiler", Value: "gc"},
+		{Key: "-race", Value: "true"},
+		{Key: "-tags", Value: "race,foo"},
+		{Key: "-trimpath", Value: "true"},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got settings %+v; want %+v", got, want)
+	}
+}
+
+func TestBuildInfoArchSetting(t *testing.T) {
+	testCases := []struct {
+		name              string
+		goarch            string
+		go123ArchSettings bool
+		env               map[string]string
+		wantKey           string
+		wantValue         string
+	}{
+		{name: "amd64 default", goarch: "amd64", wantKey: "GOAMD64", wantValue: "v1"},
+		{name: "arm default unknown", goarch: "arm"},
+		{name: "arm android default", goarch: "arm", env: map[string]string{"GOOS": "android"}, wantKey: "GOARM", wantValue: "7"},
+		{name: "arm explicit", goarch: "arm", env: map[string]string{"GOARM": "6"}, wantKey: "GOARM", wantValue: "6"},
+		{name: "arm64 before Go 1.23", goarch: "arm64"},
+		{name: "arm64 from Go 1.23", goarch: "arm64", go123ArchSettings: true, wantKey: "GOARM64", wantValue: "v8.0"},
+		{name: "riscv64 before Go 1.23", goarch: "riscv64"},
+		{name: "riscv64 from Go 1.23", goarch: "riscv64", go123ArchSettings: true, wantKey: "GORISCV64", wantValue: "rva20u64"},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			gotKey, gotValue := buildInfoArchSetting(tc.goarch, tc.go123ArchSettings, func(key string) string {
+				return tc.env[key]
+			})
+			if gotKey != tc.wantKey || gotValue != tc.wantValue {
+				t.Fatalf("got %q=%q; want %q=%q", gotKey, gotValue, tc.wantKey, tc.wantValue)
+			}
+		})
 	}
 }
 

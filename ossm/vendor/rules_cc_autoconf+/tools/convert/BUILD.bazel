@@ -36,6 +36,7 @@ py_binary(
         "gnulib_lib.py",
         "gnulibmk.py",
         "index.py",
+        "install_dirs.py",
         "ir.py",
         "libraries.py",
         "licenses.py",
@@ -46,6 +47,7 @@ py_binary(
         "markers.py",
         "modulebazel.py",
         "ownership.py",
+        "ports.py",
         "project.py",
         "results.py",
         "sedtext.py",
@@ -61,6 +63,7 @@ py_binary(
         "instrument.m4",
         "libraries.toml",
         "pkg_stub.m4",
+        "//:MODULE.bazel",
         "//:version.bzl",
         "//gnulib/m4:decisions.bzl",
     ],
@@ -82,7 +85,17 @@ autotools_cc_binary(
 py_binary(
     name = "update_index",
     srcs = ["update_index.py"],
+    data = ["@buildifier_prebuilt//:buildifier"],
     main = "update_index.py",
+    deps = [
+        ":convert_bin",
+        "@rules_venv//python/runfiles",
+    ],
+)
+
+py_library(
+    name = "update_libraries_lib",
+    srcs = ["update_libraries.py"],
     deps = [":convert_bin"],
 )
 
@@ -90,7 +103,7 @@ py_binary(
     name = "update_libraries",
     srcs = ["update_libraries.py"],
     main = "update_libraries.py",
-    deps = [":convert_bin"],
+    deps = [":update_libraries_lib"],
 )
 
 py_binary(
@@ -123,6 +136,7 @@ py_library(
         deps = [
             ":convert_bin",
             ":test_helpers",
+            ":update_libraries_lib",
         ],
     )
     for test in [
@@ -137,6 +151,7 @@ py_library(
         "index_test",
         "libraries_test",
         "licenses_test",
+        "ports_test",
         "m4args_test",
         "markers_test",
         "modulebazel_test",

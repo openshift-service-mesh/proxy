@@ -44,10 +44,11 @@ load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load(
     "//go/platform:apple.bzl",
     "apple_ensure_options",
+    "apple_macos_minimum_os",
 )
 load(
-    "//go/private/rules:transition.bzl",
-    "non_request_nogo_transition",
+    "//go/private/actions:preprofile.bzl",
+    "emit_preprofile",
 )
 load(
     ":common.bzl",
@@ -116,13 +117,10 @@ def go_rule(implementation, attrs = {}, fragments = [], toolchains = [], **kwarg
     )
 
 # cgo requires a gcc/clang style compiler.
-# We use a denylist instead of an allowlist:
-# - Bazel's auto-detected toolchains used to set the compiler name to "compiler"
-#   for gcc (fixed in 6.0.0), which defeats the purpose of an allowlist.
-# - The compiler name field is free-form and user-defined, so we would have to
-#   provide a way to override this list.
-# TODO: Convert to a denylist once we can assume Bazel 6.0.0 or later and have a
-#       way for users to extend the list.
+# We use a denylist instead of an allowlist because the compiler name field is
+# free-form and user-defined, so we would have to provide a way to override
+# this list.
+# TODO: Convert to an allowlist once there is a way for users to extend it.
 _UNSUPPORTED_C_COMPILERS = {
     "msvc-cl": None,
     "clang-cl": None,
@@ -376,7 +374,6 @@ def new_go_info(
         generated_srcs = [],
         pathtype = None,
         deps = None,
-        include_package_metadata = True,
         verify_resolver_deps = False):
     if not importpath:
         importpath = go.importpath
@@ -400,12 +397,10 @@ def new_go_info(
     if deps == None:
         deps = [get_archive(dep) for dep in getattr(attr, "deps", [])]
 
-    package_metadata = None
-    if include_package_metadata:
-        package_metadata = package_metadata_file_from_metadata(
-            getattr(attr, "package_metadata", ()),
-            getattr(attr, "applicable_licenses", ()),
-        )
+    package_metadata = package_metadata_file_from_metadata(
+        getattr(attr, "package_metadata", ()),
+        getattr(attr, "applicable_licenses", ()),
+    )
 
     go_info = {
         "name": go.label.name if not name else name,
@@ -436,9 +431,6 @@ def new_go_info(
 
     for e in getattr(attr, "embed", []):
         _merge_embed(go_info, e)
-
-    if not include_package_metadata:
-        go_info["_package_metadata"] = None
 
     go_info["deps"] = _dedup_archives(go_info["deps"])
 
@@ -602,7 +594,8 @@ def go_context(
         go_context_data = None,
         maybe_needs_cc_toolchain = True,
         goos = "auto",
-        goarch = "auto"):
+        goarch = "auto",
+        static = "auto"):
     """Returns an API used to build Go code.
 
     See /go/toolchains.rst#go-context
@@ -663,6 +656,15 @@ def go_context(
             mode_kwargs["pure"] = True
         mode = GoConfigInfo(**mode_kwargs)
         validate_mode(mode)
+
+    if static not in ("on", "off", "auto"):
+        fail('static: must be "on", "off", or "auto", got "{}"'.format(static))
+
+    # Static linking only affects the link action of the rule it is set on, so
+    # the static attribute is applied here rather than through a configuration
+    # transition, which would give every dependency a configuration of its own.
+    # It is kept out of mode since that describes how archives are compiled.
+    static_link = mode.static if static == "auto" else static == "on"
 
     if stdlib:
         goroot = stdlib.root_file.dirname
@@ -763,6 +765,8 @@ def go_context(
         toolchain = toolchain,
         sdk = toolchain.sdk,
         mode = mode,
+        macos_minimum_os = apple_macos_minimum_os(ctx, mode.goos),
+        static_link = static_link,
         stdlib = stdlib,
         actions = ctx.actions,
         cc_toolchain_files = cc_toolchain_files,
@@ -813,7 +817,7 @@ def _go_context_data_impl(ctx):
 
     return [
         GoContextInfo(
-            coverdata = ctx.attr.coverdata[0][GoArchive],
+            coverdata = ctx.attr.coverdata[GoArchive],
         ),
         ctx.attr.stdlib[GoStdLib],
         ctx.attr.go_config[GoConfigInfo],
@@ -824,7 +828,6 @@ go_context_data = rule(
     attrs = {
         "coverdata": attr.label(
             mandatory = True,
-            cfg = non_request_nogo_transition,
             providers = [GoArchive],
         ),
         "go_config": attr.label(
@@ -834,9 +837,6 @@ go_context_data = rule(
         "stdlib": attr.label(
             mandatory = True,
             providers = [GoStdLib],
-        ),
-        "_allowlist_function_transition": attr.label(
-            default = "@bazel_tools//tools/allowlists/function_transition_allowlist",
         ),
     },
     doc = """go_context_data gathers information about the build configuration.
@@ -1064,11 +1064,13 @@ def cgo_context_data_impl(ctx):
     )
 
 def _go_config_impl(ctx):
+    toolchain = ctx.toolchains[GO_TOOLCHAIN]
+
     pgo_profiles = ctx.attr.pgoprofile.files.to_list()
     if len(pgo_profiles) > 2:
         fail("providing more than one pprof file to pgoprofile is not supported")
     if len(pgo_profiles) == 1:
-        pgoprofile = pgo_profiles[0]
+        pgoprofile = emit_preprofile(ctx, toolchain, pgo_profiles[0])
     else:
         pgoprofile = None
 
@@ -1083,8 +1085,6 @@ def _go_config_impl(ctx):
     msan = ctx.attr.msan[BuildSettingInfo].value
     if msan:
         tags.append("msan")
-
-    toolchain = ctx.toolchains[GO_TOOLCHAIN]
 
     linkmode = ctx.attr.linkmode[BuildSettingInfo].value
     if linkmode == "auto":

@@ -12,6 +12,7 @@ Subcommands:
 from __future__ import annotations
 
 import argparse
+import ast
 import cProfile
 import dataclasses
 import json
@@ -24,6 +25,7 @@ import subprocess
 import sys
 import tempfile
 from collections.abc import Callable
+from collections.abc import Set as AbstractSet
 from pathlib import Path
 from typing import TypedDict
 
@@ -41,6 +43,7 @@ from tools.convert.common import DEFAULT_COMMAND, TOP_HEADERS
 from tools.convert.decisions import MIGRATION_GUIDE, Decisions
 from tools.convert.index import PortIndex, ports_checkout
 from tools.convert.ir import Package
+from tools.convert.ports import PortSnapshot
 from tools.convert.translate import Options, Translator
 
 
@@ -253,6 +256,13 @@ def _cleanup(args: argparse.Namespace, work: Path, tooldir: Path) -> None:
     shutil.rmtree(tooldir, ignore_errors=True)
 
 
+def load_ports(args: argparse.Namespace) -> PortSnapshot:
+    """The ports for `--inline-checks`, lifted from their BUILD files: those of the checkout
+    `bazel run` started from, else of the one `--index` names (`_ports_workspace`).  The BUILD
+    files are the only source; an entry carries the ports of the tree its rules version names."""
+    return PortSnapshot.from_workspace(_ports_workspace(args, "--inline-checks"))
+
+
 def load_index(spec: str) -> PortIndex | None:
     """`--index`: a workspace path, `snapshot`, `auto` or `none`.
 
@@ -289,23 +299,41 @@ def find_buildifier(spec: str) -> str | None:
     return spec
 
 
-def rules_version() -> str:
-    """The rules_cc_autoconf version of this checkout (version.bzl)."""
+def _checkout_file(name: str) -> Path | None:
+    """A top-level file of this rules_cc_autoconf checkout (`version.bzl`, `MODULE.bazel`): under
+    the directory `bazel run` was invoked from, or in the runfiles."""
     candidates = []
     root = os.environ.get("BUILD_WORKSPACE_DIRECTORY")
     if root:
-        candidates.append(Path(root) / "version.bzl")
+        candidates.append(Path(root) / name)
     runfiles = Runfiles.Create()
     if runfiles:
-        found = runfiles.Rlocation("_main/version.bzl", "_main" if IS_WINDOWS else None)
+        found = runfiles.Rlocation(f"_main/{name}", "_main" if IS_WINDOWS else None)
         if found:
             candidates.append(Path(found))
-    for candidate in candidates:
-        if candidate.is_file():
-            match = re.search(r'VERSION\s*=\s*"([^"]+)"', candidate.read_text(encoding="utf-8"))
-            if match:
-                return match.group(1)
+    return next((c for c in candidates if c.is_file()), None)
+
+
+def rules_version() -> str:
+    """The rules_cc_autoconf version of this checkout (version.bzl)."""
+    candidate = _checkout_file("version.bzl")
+    if candidate is not None:
+        match = re.search(r'VERSION\s*=\s*"([^"]+)"', candidate.read_text(encoding="utf-8"))
+        if match:
+            return match.group(1)
     return "0.0.0"
+
+
+def rules_bazel_floor() -> str | None:
+    """The oldest Bazel this checkout's MODULE.bazel declares it works with (the `>=` entry of
+    its `bazel_compatibility`), which a generated module declares too; None when it declares
+    none."""
+    candidate = _checkout_file("MODULE.bazel")
+    if candidate is None:
+        return None
+    text = modulebazel_mod.existing_module(candidate)[0].get("bazel_compatibility")
+    entries = ast.literal_eval(text) if text else []
+    return next((entry[2:] for entry in entries if isinstance(entry, str) and entry.startswith(">=")), None)
 
 
 def _apply_entry(args: argparse.Namespace) -> None:
@@ -357,16 +385,37 @@ def _apply_entry(args: argparse.Namespace) -> None:
         # An entry's edges to the registry's other tool modules (bison, flex, m4) point at the
         # newest version the checkout holds, so that a set cut together depends on itself.
 
-        pinned = [
-            n for n, m in modulebazel_mod.MODULES.items() if m.role in ("tool", "loaded") and ".bcr." in m.version
-        ]
-        for name, version in bcr.newest_versions(entry.registry, pinned).items():
+        # Newest of the same upstream release: a registry re-cut (`.bcr.N`) is taken, another
+        # upstream version only for the modules `--allow-upstream` names.
+        allow_upstream = set(args.allow_upstream or [])
+        tools = {
+            n: m.version
+            for n, m in modulebazel_mod.MODULES.items()
+            if m.role in ("tool", "loaded") and ".bcr." in m.version
+        }
+        for name, version in bcr.newest_versions(
+            entry.registry, tools, current=tools, allow_upstream=allow_upstream
+        ).items():
             modulebazel_mod.MODULES[name] = dataclasses.replace(modulebazel_mod.MODULES[name], version=version)
         # The registry libraries likewise (gmp for mpc): the checkout's newest over the snapshot's.
-
+        # A library the entry already pins (its MODULE.bazel, or the previous version's for a
+        # fresh `.bcr.N`) keeps that upstream release rather than the table's: ppp stays on
+        # openssl 3.5.5 after the table moved to 4.0.1.  The table's version serves the
+        # libraries the entry never pinned.
+        held = {lib.module: lib.version for lib in libraries_mod.table().values()}
+        pinned = bcr.entry_pins(entry)
+        current = {name: pinned.get(name, version) for name, version in held.items()}
         libraries_mod.pin_versions(
-            bcr.newest_versions(entry.registry, {lib.module for lib in libraries_mod.table().values()})
+            bcr.newest_versions(entry.registry, held, current=current, allow_upstream=allow_upstream)
         )
+        depends_on = {**tools, **current}
+        for name, version in sorted(bcr.upstream_bumps(entry.registry, depends_on).items()):
+            if name not in allow_upstream:
+                print(
+                    f"note: the registry has {name} {version}, another upstream release than the "
+                    f"{depends_on[name]} this entry depends on; pass --allow-upstream {name} to take it",
+                    file=sys.stderr,
+                )
     # A new entry has no overlay yet; the conversion writes into it either way.
     entry.overlay.mkdir(parents=True, exist_ok=True)
     if not args.out:
@@ -474,6 +523,7 @@ def cmd_convert(args: argparse.Namespace) -> int:
     args.reproduce = _reproduce_command(args)  # as given, before the flags below are adjusted
     out = _resolve(args.out)
     index = load_index(args.index)
+    ports = load_ports(args) if getattr(args, "inline_checks", False) else None
     # Library macros with a port are recorded as calls so they become deps;
     # in project mode every public autoconf macro is, so that the internals
     # of AC_PROG_CC and friends do not pass for the project's own checks.
@@ -491,7 +541,7 @@ def cmd_convert(args: argparse.Namespace) -> int:
     try:
         tree = markers.parse(expansion.read())
         if args.wrap_library:
-            return _convert_project(args, out, expansion, tree, index)
+            return _convert_project(args, out, expansion, tree, index, ports)
         return _convert_files(args, out, expansion, tree, index, work, layout)
     finally:
         _cleanup(args, work, tooldir)
@@ -751,21 +801,25 @@ def _http_archive_entry(
 
 
 def _manual_programs_section(result: project_mod.ProjectResult, package_path: str = "") -> list[str]:
-    """The programs emitted with `tags = ["manual"]`, so a reviewer sees what `//...` leaves out."""
+    """The programs emitted with `tags = ["manual"]`, and a whole package tagged so because its
+    sub-configure's `subdir:` decision is MANUAL or undecided, so a reviewer sees what `//...` leaves out."""
     manual = result.state.manual_programs if result.state is not None else []
-    if not manual:
+    if not manual and result.manual_package is None:
         return []
     where = f" in {package_path}" if package_path else ""
-    return [
+    lines = [
         "",
-        f"## Programs tagged manual{where}",
+        f"## Targets tagged manual{where}",
         "",
         "configure builds these only when a probe holds. A target's existence cannot depend on a",
         "probe result, so they are defined but left out of `//...`; tests that use them should carry",
         "`target_compatible_with` for the platforms they build on. To build one in `//...`, decide",
         "the key given with the platforms (a label list), or `decision.ALWAYS` / `decision.NEVER`.",
         "",
-    ] + [f"- `{name}` ({why}): `program:{name}`" for name, why in sorted(manual)]
+    ]
+    if result.manual_package is not None:
+        lines.append(f"- every C/C++ target of this package: {result.manual_package}")
+    return lines + [f"- `{name}` ({why}): `program:{name}`" for name, why in sorted(manual)]
 
 
 def _write_report(
@@ -865,17 +919,17 @@ def _bundled_decisions(args: argparse.Namespace) -> Decisions | None:
     return Decisions.load(Path(found)) if found and Path(found).is_file() else None
 
 
-def _ports_workspace(args: argparse.Namespace) -> Path:
-    """The rules_cc_autoconf checkout whose ports are vendored: the one `bazel run` started
-    from, else `--index <path>`."""
+def _ports_workspace(args: argparse.Namespace, flag: str = "--vendor-ports") -> Path:
+    """The rules_cc_autoconf checkout whose ports `flag` copies or inlines: the one `bazel run`
+    started from, else `--index <path>`."""
     root = ports_checkout()
     if root is not None:
         return root
     if args.index not in ("auto", "snapshot", "none") and (_resolve(args.index) / "gnulib/m4").is_dir():
         return _resolve(args.index)
     raise SystemExit(
-        "--vendor-ports needs the rules_cc_autoconf checkout the ports are copied from: run the "
-        "converter from it with `bazel run`, or pass --index <path-to-checkout>"
+        f"{flag} needs the rules_cc_autoconf checkout the ports come from: run the converter from it "
+        "with `bazel run`, or pass --index <path-to-checkout>"
     )
 
 
@@ -915,7 +969,12 @@ def _vendor(
 
 
 def _convert_project(
-    args: argparse.Namespace, out: Path, expansion: expand_mod.Expansion, tree: markers.Tree, index: PortIndex | None
+    args: argparse.Namespace,
+    out: Path,
+    expansion: expand_mod.Expansion,
+    tree: markers.Tree,
+    index: PortIndex | None,
+    ports: PortSnapshot | None = None,
 ) -> int:
     """Project mode: the root package from `project.convert_project`, written as `autoconf.bzl`
     (formatted with buildifier when available) beside the hand-written BUILD.bazel that loads
@@ -956,6 +1015,7 @@ def _convert_project(
     # A MODULE.bazel already at the destination: its module() entry is kept (bazel_compatibility,
     # compatibility_level), the rest is regenerated and anything else it held is reported.
     module_attrs, module_others = modulebazel_mod.existing_module(_destination_module(args, out))
+    module_attrs, floor_note = modulebazel_mod.with_bazel_floor(module_attrs, rules_bazel_floor())
     result = project_mod.convert_project(
         tree,
         expansion,
@@ -975,6 +1035,7 @@ def _convert_project(
         extra_modules=extra_modules,
         root_package=_root_package(args, out),
         repo_file=not args.http_archive_entry,
+        ports=ports,
     )
     # Rendered into a staging directory, then placed: the destination (the scratch output, a
     # registry entry's overlay, the project tree) holds hand-written files too, and the converter
@@ -984,7 +1045,7 @@ def _convert_project(
         _vendor(args, result, index, staging)
         if not args.annotate:
             emit.strip_annotations(result.package)
-        report_lines = _manual_programs_section(result) + _module_report(module_attrs, module_others)
+        report_lines = _manual_programs_section(result) + _module_report(module_attrs, module_others, floor_note)
         buildifier = find_buildifier(args.buildifier)
         build = staging / "BUILD.bazel"
         if args.http_archive_entry:
@@ -998,7 +1059,19 @@ def _convert_project(
         if result.notes:
             report_lines += ["", "## Notes", ""] + [f"- {n}" for n in result.notes]
         _convert_subprojects(
-            args, staging, _source(args), result.subdirs, index, decisions, report_lines, dev_override, buildifier, hand
+            args,
+            staging,
+            _source(args),
+            result.subdirs,
+            index,
+            decisions,
+            report_lines,
+            dev_override,
+            buildifier,
+            hand,
+            gates=result.subdir_gates,
+            shared_options=set(result.option_names),
+            ports=ports,
         )
         # The packages that got an autoconf.bzl: each gets its hand-written BUILD.bazel once placed.
         generated = sorted(
@@ -1052,9 +1125,10 @@ def _convert_project(
         shutil.rmtree(staging, ignore_errors=True)
 
 
-def _module_report(module_attrs: dict[str, str], module_others: list[str]) -> list[str]:
+def _module_report(module_attrs: dict[str, str], module_others: list[str], floor_note: str | None) -> list[str]:
     """The report sections on the MODULE.bazel found at the destination: the `module()` attributes
-    kept and the statements not carried over (`modulebazel.existing_module`)."""
+    kept and the statements not carried over (`modulebazel.existing_module`), and the Bazel floor
+    raised to the rules' (`modulebazel.with_bazel_floor`)."""
     lines: list[str] = []
     if module_attrs:
         lines += [
@@ -1064,6 +1138,8 @@ def _module_report(module_attrs: dict[str, str], module_others: list[str]) -> li
             "The `module()` attributes the file at the destination had besides name and version:",
             "",
         ] + [f"- `{attr} = {text}`" for attr, text in module_attrs.items()]
+    if floor_note:
+        lines += ["", "## MODULE.bazel: Bazel floor", "", f"- {floor_note}"]
     if module_others:
         lines += [
             "",
@@ -1139,16 +1215,24 @@ def _convert_subprojects(
     hand: dict[str, HandBuild],
     depth: int = 1,
     prefix: str = "",
+    gates: dict[str, project_mod.SubdirGate] | None = None,
+    inherited_gate: project_mod.SubdirGate | None = None,
+    shared_options: AbstractSet[str] = frozenset(),
+    ports: PortSnapshot | None = None,
 ) -> list[Path]:
     """`AC_CONFIG_SUBDIRS`: each sub-configure becomes a package of the same
     module, at its directory (texlive's `libs/*`, `texk/*`), converted from its
     own configure.ac and Makefile.am tree; its own AC_CONFIG_SUBDIRS are
-    followed in turn.  One MODULE.bazel, one decisions file, one report."""
+    followed in turn.  One MODULE.bazel, one decisions file, one report.
+    `gates` (`ProjectResult.subdir_gates`) is the `target_compatible_with` of
+    the packages their configure enters conditionally; a sub-sub-configure
+    inherits its parent's unless it has one of its own."""
 
     written: list[Path] = []
     if depth > 4:
         return written
     for subdir in subdirs:
+        gate = (gates or {}).get(subdir, inherited_gate)
         package_path = f"{prefix}{subdir}"
         sub_src = src / subdir
         try:
@@ -1173,6 +1257,9 @@ def _convert_subprojects(
                 hand_targets=emit.rule_kinds(hand_package.text),
                 hand_build=hand_package.text,
                 root_package=_root_package(args, out),
+                gate=gate,
+                shared_options=shared_options,
+                ports=ports,
             )
             result.package.path = package_path
             directory = out / package_path
@@ -1199,6 +1286,10 @@ def _convert_subprojects(
                 hand,
                 depth + 1,
                 f"{package_path}/",
+                gates=result.subdir_gates,
+                shared_options=shared_options,
+                ports=ports,
+                inherited_gate=gate,
             )
         finally:
             _cleanup(args, work, tooldir)
@@ -1379,6 +1470,20 @@ def build_parser() -> argparse.ArgumentParser:
         help="copy the gnulib ports the project uses into third_party/rules_cc_autoconf/ of the "
         "project (no dependency on rules_cc_autoconf's ports; run from its checkout, or "
         "pass --index <checkout>)",
+    )
+    convert_parser.add_argument(
+        "--inline-checks",
+        action="store_true",
+        help="declare the gnulib ports the project uses as targets of its own packages, in place of "
+        "the dependencies on @rules_cc_autoconf//gnulib/..., so their checks compile under the "
+        "project's flags (its pinned language standard); //autoconf/... ports stay dependencies",
+    )
+    convert_parser.add_argument(
+        "--allow-upstream",
+        action="append",
+        metavar="MODULE",
+        help="let this registry dependency move to a newer upstream release (by default an entry's "
+        "dependencies take the newest `.bcr.N` of the release they already depend on)",
     )
     convert_parser.add_argument(
         "--index", default="auto", help="where the hand ports are: a workspace path, `snapshot`, `auto`, `none`"

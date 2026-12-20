@@ -31,6 +31,7 @@
 #include "../crypto/test/test_data.h"
 #include "cert_error_params.h"
 #include "cert_errors.h"
+#include "encode_certificate.h"
 #include "parse_values.h"
 #include "parser.h"
 #include "pem.h"
@@ -185,19 +186,15 @@ der::Input SequenceValueFromString(std::string_view s) {
   return ::testing::AssertionSuccess();
 }
 
-VerifyCertChainTest::VerifyCertChainTest()
-    : user_initial_policy_set{der::Input(kAnyPolicyOid)} {}
-VerifyCertChainTest::~VerifyCertChainTest() = default;
-
 bool VerifyCertChainTest::HasHighSeverityErrors() const {
   // This function assumes that high severity warnings are prefixed with
   // "ERROR: " and warnings are prefixed with "WARNING: ". This is an
   // implementation detail of CertError::ToDebugString).
   //
   // Do a quick sanity-check to confirm this.
-  CertError error(CertError::SEVERITY_HIGH, "unused", nullptr);
+  CertError error{CertError::SEVERITY_HIGH, "unused", nullptr};
   EXPECT_EQ("ERROR: unused\n", error.ToDebugString());
-  CertError warning(CertError::SEVERITY_WARNING, "unused", nullptr);
+  CertError warning{CertError::SEVERITY_WARNING, "unused", nullptr};
   EXPECT_EQ("WARNING: unused\n", warning.ToDebugString());
 
   // Do a simple substring test (not perfect, but good enough for our test
@@ -441,6 +438,55 @@ bool ReadVerifyCertChainTestFromFile(const std::string &file_path_ascii,
 
 std::string ReadTestFileToString(const std::string &file_path_ascii) {
   return GetTestData(("pki/" + file_path_ascii).c_str());
+}
+
+std::shared_ptr<const ParsedCertificate> ReadCryptoX509MTCTestCert(
+    const std::string &file_name, CertErrors *errors) {
+  std::string pem = GetTestData(("crypto/x509/test/mtc/" + file_name).c_str());
+  PEMTokenizer tokenizer(pem, {"CERTIFICATE"});
+  if (!tokenizer.GetNext()) {
+    ADD_FAILURE() << "Could not read " << file_name;
+    return nullptr;
+  }
+  return ParsedCertificate::Create(
+      UniquePtr<CRYPTO_BUFFER>(CRYPTO_BUFFER_new(
+          reinterpret_cast<const uint8_t *>(tokenizer.data().data()),
+          tokenizer.data().size(), nullptr)),
+      {}, errors);
+}
+
+UniquePtr<CRYPTO_BUFFER> ReadCryptoX509MtcTestCaKey() {
+  std::shared_ptr<const ParsedCertificate> cert =
+      ReadCryptoX509MTCTestCert("ca_cert.pem");
+  if (!cert) {
+    ADD_FAILURE() << "Could not parse ca_cert.pem";
+    return nullptr;
+  }
+  return UniquePtr<CRYPTO_BUFFER>(CRYPTO_BUFFER_new(
+      cert->tbs().spki_tlv.data(), cert->tbs().spki_tlv.size(), nullptr));
+}
+
+std::shared_ptr<const ParsedCertificate> MakeMtcCaCertificate(
+    Span<const uint8_t> ca_id, SignatureAlgorithm ca_signature_algorithm,
+    const CRYPTO_BUFFER* ca_key) {
+  UniquePtr<CRYPTO_BUFFER> cert_der = EncodeMtcCaCertificate(
+      ca_id, ca_signature_algorithm,
+      Span(CRYPTO_BUFFER_data(ca_key), CRYPTO_BUFFER_len(ca_key)),
+      /*min_serial=*/uint64_t{1} << 48, /*max_serial=*/UINT64_MAX,
+      /*pool=*/nullptr);
+  if (!cert_der) {
+    return nullptr;
+  }
+  return ParsedCertificate::Create(std::move(cert_der), {}, nullptr);
+}
+
+CertificateTrust MakeMtcCaTrust(
+    std::vector<LogTrustedSubtrees> log_trusted_subtrees) {
+  CertificateTrust trust = CertificateTrust::ForTrustAnchor();
+  trust.trusted_subtrees =
+      TrustedSubtreeSet::Create(std::move(log_trusted_subtrees));
+  EXPECT_TRUE(trust.trusted_subtrees);
+  return trust;
 }
 
 void VerifyCertPathErrors(const std::string &expected_errors_str,

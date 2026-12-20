@@ -674,6 +674,12 @@ Fields
 | Controls the compilation setup affecting things like enabling profilers and sanitizers.          |
 | See `compilation modes`_ for more information about the allowed values.                          |
 +--------------------------------+-----------------------------------------------------------------+
+| :param:`static_link`           | :type:`bool`                                                    |
++--------------------------------+-----------------------------------------------------------------+
+| Whether binaries linked through this context are statically linked. This is the value of the     |
+| ``static`` mode after applying the ``static`` attribute of the rule, which only affects linking  |
+| and thus isn't part of :param:`mode`.                                                            |
++--------------------------------+-----------------------------------------------------------------+
 | :param:`stdlib`                | :type:`GoStdLib`                                                |
 +--------------------------------+-----------------------------------------------------------------+
 | The standard library and tools to use in this build mode. This may be the                        |
@@ -768,6 +774,9 @@ embedding, cgo dependencies, coverage, and assembling and packing .s files.
 It returns a tuple containing GoArchive_, the output executable file, and
 a ``runfiles`` object.
 
+.. |main package path| replace:: :param:`buildinfo_main_package_path`
+.. |module metadata| replace:: :param:`buildinfo_module_metadata`
+
 +--------------------------------+-----------------------------+-----------------------------------+
 | **Name**                       | **Type**                    | **Default value**                 |
 +--------------------------------+-----------------------------+-----------------------------------+
@@ -803,6 +812,15 @@ a ``runfiles`` object.
 +--------------------------------+-----------------------------+-----------------------------------+
 | Optional output file to write. If not set, ``binary`` will generate an output                    |
 | file name based on ``name``, the target platform, and the link mode.                             |
++--------------------------------+-----------------------------+-----------------------------------+
+| |main package path|            | :type:`string`              | :value:`None`                     |
++--------------------------------+-----------------------------+-----------------------------------+
+| Main package path recorded in ``runtime/debug.BuildInfo``. Defaults to ``source.importpath``.    |
++--------------------------------+-----------------------------+-----------------------------------+
+| |module metadata|              | :type:`File`                | :value:`None`                     |
++--------------------------------+-----------------------------+-----------------------------------+
+| Package metadata JSON file used to populate ``BuildInfo.Main``. Defaults to the metadata         |
+| propagated by :param:`source`.                                                                   |
 +--------------------------------+-----------------------------+-----------------------------------+
 
 
@@ -846,6 +864,15 @@ It does not return anything.
 | :param:`info_file`             | :type:`File`                | :value:`None`                     |
 +--------------------------------+-----------------------------+-----------------------------------+
 | Info file used for link stamping.                                                                |
++--------------------------------+-----------------------------+-----------------------------------+
+| |main package path|            | :type:`string`              | :value:`None`                     |
++--------------------------------+-----------------------------+-----------------------------------+
+| Main package path recorded in ``runtime/debug.BuildInfo``. Defaults to the archive import path.  |
++--------------------------------+-----------------------------+-----------------------------------+
+| |module metadata|              | :type:`File`                | :value:`None`                     |
++--------------------------------+-----------------------------+-----------------------------------+
+| Package metadata JSON file used to populate ``BuildInfo.Main``. Defaults to metadata propagated  |
+| by :param:`archive`.                                                                             |
 +--------------------------------+-----------------------------+-----------------------------------+
 
 

@@ -68,6 +68,7 @@ def _go_test_impl(ctx):
         maybe_needs_cc_toolchain = maybe_needs_cc_toolchain(ctx.attr, go_infos = ctx.attr.deps),
         goos = ctx.attr.goos,
         goarch = ctx.attr.goarch,
+        static = ctx.attr.static,
     )
 
     validation_outputs = []
@@ -78,7 +79,6 @@ def _go_test_impl(ctx):
         go,
         ctx.attr,
         testfilter = "exclude",
-        include_package_metadata = False,
     )
     internal_archive = go.archive(go, internal_go_info)
     if internal_archive.data._validation_output:
@@ -189,6 +189,8 @@ def _go_test_impl(ctx):
         name = ctx.label.name,
         source = test_go_info,
         test_archives = [internal_archive.data],
+        buildinfo_main_package_path = internal_go_info.importpath + ".test" if internal_go_info.importpath else None,
+        buildinfo_module_metadata = getattr(internal_go_info, "_package_metadata", None),
         gc_linkopts = test_gc_linkopts,
         version_file = ctx.version_file,
         info_file = ctx.info_file,
@@ -744,7 +746,10 @@ def _recompile_external_deps(go, external_go_info, internal_archive, library_lab
         # If this archive needs to be recompiled, use go.archive.
         # Otherwise, create a stub GoArchive, using the original file.
         if need_recompile[label]:
-            recompile_suffix = ".recompile%d" % i
+            # The archive is declared in this test's package, so include the
+            # test's name: another go_test there may recompile the same
+            # dependency against its own internal archive.
+            recompile_suffix = ".recompile_%s_%d" % (go.label.name, i)
             archive = go.archive(go, go_info, _recompile_suffix = recompile_suffix)
         else:
             archive = GoArchive(
@@ -760,9 +765,9 @@ def _recompile_external_deps(go, external_go_info, internal_archive, library_lab
                 runfiles = go_info.runfiles,
                 mode = go.mode,
                 _headers = internal_archive._headers,
-                _package_metadata_files = depset(
-                    direct = [package_metadata] if package_metadata else [],
-                    transitive = [getattr(a, "_package_metadata_files", depset()) for a in deps],
+                _buildinfo_link_inputs = depset(
+                    direct = ([package_metadata] if package_metadata else []) + [arc_data._imports],
+                    transitive = [getattr(a, "_buildinfo_link_inputs", depset()) for a in deps],
                 ),
             )
         label_to_archive[label] = archive
