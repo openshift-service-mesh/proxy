@@ -28,7 +28,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"strconv"
 	"strings"
 )
 
@@ -111,6 +110,7 @@ func cgo2(goenv *env, goSrcs, cgoSrcs, cSrcs, cxxSrcs, objcSrcs, objcxxSrcs, sSr
 		case "windows":
 			// MinGW's linker doesn't seem to support --unresolved-symbols
 			// and MSVC isn't supported at all.
+			os.Stderr.Write(relativizePaths(originalErrBuf.Bytes()))
 			return "", nil, nil, err
 		case "darwin", "ios":
 			allowUnresolvedSymbolsLdFlag = "-Wl,-undefined,dynamic_lookup"
@@ -431,26 +431,22 @@ func defaultCFlags(workDir string) []string {
 		"-ffile-prefix-map=" + abs(".") + "=.",
 		"-ffile-prefix-map=" + workDir + "=.",
 	}
-	goos, goarch := os.Getenv("GOOS"), os.Getenv("GOARCH")
+	goos := os.Getenv("GOOS")
 	switch {
 	case goos == "darwin" || goos == "ios":
 		return flags
-	case goos == "windows" && goarch == "amd64":
-		return append(flags, "-mthreads")
 	default:
 		return append(flags, "-pthread")
 	}
 }
 
 func defaultLdFlags() []string {
-	goos, goarch := os.Getenv("GOOS"), os.Getenv("GOARCH")
+	goos := os.Getenv("GOOS")
 	switch {
 	case goos == "android":
 		return []string{"-llog", "-ldl"}
 	case goos == "darwin" || goos == "ios":
 		return nil
-	case goos == "windows" && goarch == "amd64":
-		return []string{"-mthreads"}
 	default:
 		return []string{"-pthread"}
 	}
@@ -533,19 +529,4 @@ func formatLdFlagsFileContent(flags string) string {
 		return encodeResponseFileArg(flags) + "\n"
 	}
 	return flags
-}
-
-func onVersionOrHigher(version int) (bool, error) {
-	v := runtime.Version()
-	m := versionExp.FindStringSubmatch(v)
-	if len(m) != 2 {
-		return false, fmt.Errorf("failed to match against Go version %q", v)
-	}
-	mvStr := m[1]
-	mv, err := strconv.Atoi(mvStr)
-	if err != nil {
-		return false, fmt.Errorf("convert minor version %q to int: %w", mvStr, err)
-	}
-
-	return mv >= version, nil
 }

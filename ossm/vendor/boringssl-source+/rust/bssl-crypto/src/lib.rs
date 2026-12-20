@@ -17,8 +17,7 @@
     unsafe_op_in_unsafe_fn,
     clippy::indexing_slicing,
     clippy::unwrap_used,
-    clippy::panic,
-    clippy::expect_used
+    clippy::panic
 )]
 #![cfg_attr(not(any(feature = "std", test)), no_std)]
 
@@ -31,7 +30,8 @@ use alloc::boxed::Box;
 use alloc::vec::Vec;
 use core::{
     debug_assert,
-    ffi::c_void, //
+    ffi::c_void,
+    mem::MaybeUninit, //
 };
 
 #[macro_use]
@@ -39,10 +39,12 @@ mod macros;
 
 pub mod aead;
 pub mod aes;
+pub mod chacha20;
 
 /// Ciphers.
 pub mod cipher;
 
+pub mod cpace;
 pub mod digest;
 pub mod ec;
 pub mod ecdh;
@@ -110,13 +112,13 @@ impl<T, const N: usize> FfiSlice<T> for [T; N] {
 }
 
 /// See the comment [`FfiSlice`].
-pub trait FfiMutSlice {
+pub trait FfiMutSlice<T> {
     /// Cast the mutable slice as a valid `uint8_t*` pointer for FFI.
-    fn as_mut_ffi_ptr(&mut self) -> *mut u8;
+    fn as_mut_ffi_ptr(&mut self) -> *mut T;
 }
 
-impl FfiMutSlice for [u8] {
-    fn as_mut_ffi_ptr(&mut self) -> *mut u8 {
+impl<T> FfiMutSlice<T> for [T] {
+    fn as_mut_ffi_ptr(&mut self) -> *mut T {
         if self.is_empty() {
             core::ptr::null_mut()
         } else {
@@ -125,12 +127,32 @@ impl FfiMutSlice for [u8] {
     }
 }
 
-impl<const N: usize> FfiMutSlice for [u8; N] {
-    fn as_mut_ffi_ptr(&mut self) -> *mut u8 {
+impl<const N: usize, T> FfiMutSlice<T> for [T; N] {
+    fn as_mut_ffi_ptr(&mut self) -> *mut T {
         if N == 0 {
             core::ptr::null_mut()
         } else {
             self.as_mut_ptr()
+        }
+    }
+}
+
+impl<T> FfiMutSlice<T> for [MaybeUninit<T>] {
+    fn as_mut_ffi_ptr(&mut self) -> *mut T {
+        if self.is_empty() {
+            core::ptr::null_mut()
+        } else {
+            self.as_mut_ptr() as *mut T
+        }
+    }
+}
+
+impl<const N: usize, T> FfiMutSlice<T> for [MaybeUninit<T>; N] {
+    fn as_mut_ffi_ptr(&mut self) -> *mut T {
+        if N == 0 {
+            core::ptr::null_mut()
+        } else {
+            self.as_mut_ptr() as *mut T
         }
     }
 }
@@ -311,7 +333,7 @@ unsafe fn initialized_struct<T, F>(init: F) -> T
 where
     F: FnOnce(*mut T),
 {
-    let mut out_uninit = core::mem::MaybeUninit::<T>::uninit();
+    let mut out_uninit = MaybeUninit::<T>::uninit();
     init(out_uninit.as_mut_ptr());
     unsafe { out_uninit.assume_init() }
 }
@@ -326,7 +348,7 @@ unsafe fn initialized_struct_fallible<T, F>(init: F) -> Option<T>
 where
     F: FnOnce(*mut T) -> bool,
 {
-    let mut out_uninit = core::mem::MaybeUninit::<T>::uninit();
+    let mut out_uninit = MaybeUninit::<T>::uninit();
     if init(out_uninit.as_mut_ptr()) {
         Some(unsafe { out_uninit.assume_init() })
     } else {
@@ -342,7 +364,7 @@ unsafe fn initialized_boxed_struct<T, F>(init: F) -> Box<T>
 where
     F: FnOnce(*mut T),
 {
-    let mut out_uninit = Box::new(core::mem::MaybeUninit::<T>::uninit());
+    let mut out_uninit = Box::new(MaybeUninit::<T>::uninit());
     init(out_uninit.as_mut_ptr());
     unsafe { out_uninit.assume_init() }
 }
@@ -357,7 +379,7 @@ unsafe fn initialized_boxed_struct_fallible<T, F>(init: F) -> Option<Box<T>>
 where
     F: FnOnce(*mut T) -> bool,
 {
-    let mut out_uninit = Box::new(core::mem::MaybeUninit::<T>::uninit());
+    let mut out_uninit = Box::new(MaybeUninit::<T>::uninit());
     if init(out_uninit.as_mut_ptr()) {
         Some(unsafe { out_uninit.assume_init() })
     } else {
@@ -373,7 +395,7 @@ unsafe fn with_output_array<const N: usize, F>(func: F) -> [u8; N]
 where
     F: FnOnce(*mut u8, usize),
 {
-    let mut out_uninit = core::mem::MaybeUninit::<[u8; N]>::uninit();
+    let mut out_uninit = MaybeUninit::<[u8; N]>::uninit();
     let out_ptr = if N != 0 {
         out_uninit.as_mut_ptr() as *mut u8
     } else {
@@ -395,7 +417,7 @@ unsafe fn with_output_array_fallible<const N: usize, F>(func: F) -> Option<[u8; 
 where
     F: FnOnce(*mut u8, usize) -> bool,
 {
-    let mut out_uninit = core::mem::MaybeUninit::<[u8; N]>::uninit();
+    let mut out_uninit = MaybeUninit::<[u8; N]>::uninit();
     let out_ptr = if N != 0 {
         out_uninit.as_mut_ptr() as *mut u8
     } else {
@@ -574,4 +596,145 @@ fn cbb_to_vec<F: FnOnce(*mut bssl_sys::CBB)>(len: usize, func: F) -> Vec<u8> {
 mod sealed {
     pub struct SealedType;
     pub trait Sealed {}
+}
+
+#[doc(hidden)]
+#[macro_export]
+macro_rules! bssl_enum {
+    (
+        $(#[$attr:meta])*
+        $vis:vis enum $name:ident : $repr:ty {
+            $(
+                $(#[$vattr:meta])*
+                $item:ident = $e:expr
+            ),* $(,)?
+        }
+    ) => {
+        $(#[$attr])*
+        #[repr($repr)]
+        $vis enum $name {
+            $(
+                $(#[$vattr])*
+                $item = $e,
+            )*
+        }
+
+        impl ::core::convert::TryFrom<$repr> for $name {
+            type Error = $repr;
+
+            fn try_from(value: $repr) -> Result<Self, Self::Error> {
+                $(
+                    #[allow(non_upper_case_globals)]
+                    #[allow(deprecated)]
+                    const $item: $repr = $e;
+                )*
+
+                #[allow(non_upper_case_globals)]
+                #[allow(deprecated)]
+                match value {
+                    $(
+                        $item => ::core::result::Result::Ok(Self::$item),
+                    )*
+                    _ => ::core::result::Result::Err(value),
+                }
+            }
+        }
+    };
+}
+
+bssl_enum! {
+    /// Library code of the BoringSSL errors.
+    #[derive(Debug, Copy, Clone, PartialEq, Eq)]
+    #[non_exhaustive]
+    pub enum LibCode: i32 {
+        /// No module
+        None = bssl_sys::ERR_LIB_NONE as i32,
+        /// Module `SYS`
+        Sys = bssl_sys::ERR_LIB_SYS as i32,
+        /// Module `BN`
+        Bn = bssl_sys::ERR_LIB_BN as i32,
+        /// Module `RSA`
+        Rsa = bssl_sys::ERR_LIB_RSA as i32,
+        /// Module `DH`
+        Dh = bssl_sys::ERR_LIB_DH as i32,
+        /// Module `EVP`
+        Evp = bssl_sys::ERR_LIB_EVP as i32,
+        /// Module `BUF`
+        Buf = bssl_sys::ERR_LIB_BUF as i32,
+        /// Module `OBJ`
+        Obj = bssl_sys::ERR_LIB_OBJ as i32,
+        /// Module `PEM`
+        Pem = bssl_sys::ERR_LIB_PEM as i32,
+        /// Module `DSA`
+        Dsa = bssl_sys::ERR_LIB_DSA as i32,
+        /// Module `X509`
+        X509 = bssl_sys::ERR_LIB_X509 as i32,
+        /// Module `ASN1`
+        Asn1 = bssl_sys::ERR_LIB_ASN1 as i32,
+        /// Module `CONF`
+        Conf = bssl_sys::ERR_LIB_CONF as i32,
+        /// Module `CRYPTO`
+        Crypto = bssl_sys::ERR_LIB_CRYPTO as i32,
+        /// Module `EC`
+        Ec = bssl_sys::ERR_LIB_EC as i32,
+        /// Module `SSL`
+        Ssl = bssl_sys::ERR_LIB_SSL as i32,
+        /// Module `BIO`
+        Bio = bssl_sys::ERR_LIB_BIO as i32,
+        /// Module `PKCS7`
+        Pkcs7 = bssl_sys::ERR_LIB_PKCS7 as i32,
+        /// Module `PKCS8`
+        Pkcs8 = bssl_sys::ERR_LIB_PKCS8 as i32,
+        /// Module `X509V3`
+        X509v3 = bssl_sys::ERR_LIB_X509V3 as i32,
+        /// Module `RAND`
+        Rand = bssl_sys::ERR_LIB_RAND as i32,
+        /// Module `ENGINE`
+        Engine = bssl_sys::ERR_LIB_ENGINE as i32,
+        /// Module `OCSP`
+        Ocsp = bssl_sys::ERR_LIB_OCSP as i32,
+        /// Module `UI`
+        Ui = bssl_sys::ERR_LIB_UI as i32,
+        /// Module `COMP`
+        Comp = bssl_sys::ERR_LIB_COMP as i32,
+        /// Module `ECDSA`
+        Ecdsa = bssl_sys::ERR_LIB_ECDSA as i32,
+        /// Module `ECDH`
+        Ecdh = bssl_sys::ERR_LIB_ECDH as i32,
+        /// Module `HMAC`
+        Hmac = bssl_sys::ERR_LIB_HMAC as i32,
+        /// Module `DIGEST`
+        Digest = bssl_sys::ERR_LIB_DIGEST as i32,
+        /// Module `CIPHER`
+        Cipher = bssl_sys::ERR_LIB_CIPHER as i32,
+        /// Module `HKDF`
+        Hkdf = bssl_sys::ERR_LIB_HKDF as i32,
+        /// Module `TRUST_TOKEN`
+        TrustToken = bssl_sys::ERR_LIB_TRUST_TOKEN as i32,
+        /// Module `CMS`
+        Cms = bssl_sys::ERR_LIB_CMS as i32,
+        /// User sourced
+        User = bssl_sys::ERR_LIB_USER as i32,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ffi_slice_contract() {
+        let x: &mut [MaybeUninit<u8>] = &mut [];
+        let ptr: *mut u8 = x.as_mut_ffi_ptr();
+        assert!(ptr.is_null());
+
+        let x: &mut [MaybeUninit<u8>; 1] = &mut [MaybeUninit::uninit()];
+        let ptr: *mut u8 = x.as_mut_ffi_ptr();
+        assert!(!ptr.is_null());
+
+        let x: &[u8] = &[];
+        assert!(x.as_ffi_ptr().is_null());
+        let x: &[u8] = &[0];
+        assert!(!x.as_ffi_ptr().is_null());
+    }
 }

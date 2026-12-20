@@ -20,12 +20,13 @@ registry's own integrity tool does.
 from __future__ import annotations
 
 import json
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import NotRequired, TypedDict, cast
 
-from tools.convert import ownership
+from tools.convert import modulebazel, ownership
+from tools.convert.libraries import upstream_version
 from tools.convert.source import integrity
 
 PRESUBMIT = """\
@@ -155,17 +156,61 @@ def vendored_entry(directory: Path) -> Entry:
     return Entry(directory=directory, name=directory.name, version=None, registry=None, source=_source_json(directory))
 
 
-def newest_versions(registry: Path, names: Iterable[str]) -> dict[str, str]:
-    """The newest non-yanked version `modules/<name>/metadata.json` lists for each of `names`
-    the registry has; the list is in publication order."""
+def _published(registry: Path, name: str) -> list[str]:
+    """The non-yanked versions `modules/<name>/metadata.json` lists, in publication order."""
+    metadata = _metadata(registry, name)
+    if metadata is None:
+        return []
+    yanked = set(metadata.get("yanked_versions", {}))
+    return [v for v in metadata.get("versions", []) if v not in yanked]
+
+
+def entry_pins(entry: Entry) -> dict[str, str]:
+    """Module -> version the entry's MODULE.bazel pins or, for a fresh `.bcr.N` that has none
+    yet, its predecessor's: the newest published version of the module other than the entry's
+    own.  What a regeneration keeps a dependency's upstream release from: ppp 2.5.2.bcr.1 pins
+    openssl 3.5.5, and its re-cut stays there although the library table moved to 4.0.1."""
+    pins = modulebazel.bazel_dep_versions(entry.directory / "MODULE.bazel")
+    if pins or entry.registry is None:
+        return pins
+    previous = [v for v in _published(entry.registry, entry.name) if v != entry.version]
+    if not previous:
+        return {}
+    return modulebazel.bazel_dep_versions(entry.registry / "modules" / entry.name / previous[-1] / "MODULE.bazel")
+
+
+def newest_versions(
+    registry: Path,
+    names: Iterable[str],
+    *,
+    current: Mapping[str, str] | None = None,
+    allow_upstream: Collection[str] = (),
+) -> dict[str, str]:
+    """The newest non-yanked version of each of `names` the registry has.
+
+    With `current` (module -> the version a table or an entry holds now), a module stays on its
+    upstream version: the newest `.bcr.N` of `1.3.2` is taken, `1.4.0` is not, unless the module
+    is in `allow_upstream`.  Moving a dependency to another upstream release is a decision
+    someone makes per module; a registry re-cut of the same release is not.  A module without
+    a current version takes the newest of all."""
     out: dict[str, str] = {}
     for name in names:
-        metadata = _metadata(registry, name)
-        if metadata is None:
-            continue
-        yanked = set(metadata.get("yanked_versions", {}))
-        versions = [v for v in metadata.get("versions", []) if v not in yanked]
+        versions = _published(registry, name)
+        held = (current or {}).get(name)
+        if held is not None and name not in allow_upstream:
+            versions = [v for v in versions if upstream_version(v) == upstream_version(held)]
         if versions:
+            out[name] = versions[-1]
+    return out
+
+
+def upstream_bumps(registry: Path, current: Mapping[str, str]) -> dict[str, str]:
+    """Module -> the newest version the registry has of another upstream release than the one
+    `current` holds: what `newest_versions` left alone, for the message that says so."""
+    out: dict[str, str] = {}
+    for name, held in current.items():
+        versions = _published(registry, name)
+        if versions and upstream_version(versions[-1]) != upstream_version(held):
             out[name] = versions[-1]
     return out
 
@@ -241,10 +286,15 @@ def write_entry(
     (version_dir / "MODULE.bazel").write_text(module_text, encoding="utf-8", newline="\n")
     written.append(version_dir / "MODULE.bazel")
 
+    # Keyed and ordered by the posix path, not the Path: Windows paths compare case-insensitively
+    # and would order `autoconf.bzl` before `BUILD.bazel`, unlike a run on Linux or macOS.
     overlay_integrity = {
-        path.relative_to(overlay).as_posix(): integrity(path.read_bytes())
-        for path in sorted(overlay.rglob("*"))
-        if path.is_file() and path.name != "MODULE.bazel.lock"
+        rel: integrity(path.read_bytes())
+        for rel, path in sorted(
+            (path.relative_to(overlay).as_posix(), path)
+            for path in overlay.rglob("*")
+            if path.is_file() and path.name != "MODULE.bazel.lock"
+        )
     }
     # The registry's own keys of an existing source.json (mirror URLs, the patch strip level) and
     # the entry's patches/ directory are kept: they are the registry's, not the conversion's.

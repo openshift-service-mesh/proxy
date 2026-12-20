@@ -105,7 +105,8 @@ def test_write_entry(tmp_path: Path) -> None:
     assert [p.relative_to(version_dir).as_posix() for p in removed] == ["overlay/lib/BUILD.bazel"]
     assert not (overlay / "lib").exists()
     source_json = json.loads((version_dir / "source.json").read_text())
-    assert sorted(source_json["overlay"]) == ["BUILD.bazel", "MODULE.bazel", "geninit.bzl", "tests/BUILD.bazel"]
+    # In the order of the posix paths' bytes on every host (not Windows' case-insensitive Path order).
+    assert list(source_json["overlay"]) == ["BUILD.bazel", "MODULE.bazel", "geninit.bzl", "tests/BUILD.bazel"]
     assert source_json["overlay"]["geninit.bzl"] == source.integrity(b"def geninit():\n    pass\n")
     metadata = json.loads((registry / "modules/foo/metadata.json").read_text())
     assert metadata["versions"] == ["1.2.bcr.1"]
@@ -117,3 +118,57 @@ def test_write_entry(tmp_path: Path) -> None:
     with pytest.raises(ownership.Conflict):
         write_entry(staging3)
     assert (overlay / "BUILD.bazel").read_text() == "# mine\n"
+
+
+def test_newest_versions_stay_on_the_upstream_release(tmp_path: Path) -> None:
+    """A dependency takes the newest `.bcr.N` of the upstream release it already depends on; a
+    newer upstream release is reported, and taken only for a module named in `allow_upstream`
+    or one without a current version.  Yanked versions never count."""
+    registry = tmp_path / "registry"
+    (registry / "modules/zlib").mkdir(parents=True)
+    (registry / "modules/zlib/metadata.json").write_text(
+        json.dumps(
+            {
+                "versions": ["1.3.1.bcr.1", "1.3.1.bcr.2", "1.3.1.bcr.3", "1.4.0", "1.4.0.bcr.1"],
+                "yanked_versions": {"1.3.1.bcr.3": "broken"},
+            }
+        )
+    )
+    held = {"zlib": "1.3.1.bcr.1"}
+    assert bcr.newest_versions(registry, ["zlib"], current=held) == {"zlib": "1.3.1.bcr.2"}
+    assert bcr.newest_versions(registry, ["zlib"], current=held, allow_upstream={"zlib"}) == {"zlib": "1.4.0.bcr.1"}
+    assert bcr.newest_versions(registry, ["zlib"]) == {"zlib": "1.4.0.bcr.1"}
+    assert bcr.newest_versions(registry, ["zlib", "nothere"], current={"zlib": "1.4.0"}) == {"zlib": "1.4.0.bcr.1"}
+    assert bcr.upstream_bumps(registry, held) == {"zlib": "1.4.0.bcr.1"}
+    assert bcr.upstream_bumps(registry, {"zlib": "1.4.0"}) == {}
+
+
+def test_entry_pins_come_from_the_entry_or_its_predecessor(tmp_path: Path) -> None:
+    """A library the entry's MODULE.bazel pins keeps its upstream release on regeneration; a fresh
+    `.bcr.N` without a MODULE.bazel yet reads its predecessor's, the newest published version
+    other than its own; a module's first version pins nothing."""
+    registry = tmp_path / "registry"
+    for version, openssl in (("2.5.2", "3.5.5.bcr.2"), ("2.5.2.bcr.1", "3.5.5.bcr.4")):
+        (registry / "modules/ppp" / version).mkdir(parents=True)
+        (registry / "modules/ppp" / version / "MODULE.bazel").write_text(
+            f'module(name = "ppp", version = "{version}")\nbazel_dep(name = "openssl", version = "{openssl}")\n'
+        )
+    (registry / "modules/ppp/2.5.2.bcr.2").mkdir()
+    (registry / "modules/ppp/metadata.json").write_text(
+        json.dumps({"versions": ["2.5.2", "2.5.2.bcr.1", "2.5.2.bcr.2"], "yanked_versions": {}})
+    )
+    (registry / "modules/openssl").mkdir()
+    (registry / "modules/openssl/metadata.json").write_text(
+        json.dumps({"versions": ["3.5.5.bcr.4", "3.5.5.bcr.5", "4.0.1.bcr.0"], "yanked_versions": {}})
+    )
+    assert bcr.entry_pins(bcr.entry(registry / "modules/ppp/2.5.2.bcr.1")) == {"openssl": "3.5.5.bcr.4"}
+    fresh = bcr.entry(registry / "modules/ppp/2.5.2.bcr.2")
+    assert bcr.entry_pins(fresh) == {"openssl": "3.5.5.bcr.4"}
+    # What the regeneration then takes: the newest .bcr.N of the pinned release, not the table's 4.0.1.
+    table = {"openssl": "4.0.1.bcr.0"}
+    current = {name: bcr.entry_pins(fresh).get(name, version) for name, version in table.items()}
+    assert bcr.newest_versions(registry, table, current=current) == {"openssl": "3.5.5.bcr.5"}
+    assert bcr.upstream_bumps(registry, current) == {"openssl": "4.0.1.bcr.0"}
+    (registry / "modules/new/1.0").mkdir(parents=True)
+    (registry / "modules/new/metadata.json").write_text(json.dumps({"versions": ["1.0"], "yanked_versions": {}}))
+    assert bcr.entry_pins(bcr.entry(registry / "modules/new/1.0")) == {}

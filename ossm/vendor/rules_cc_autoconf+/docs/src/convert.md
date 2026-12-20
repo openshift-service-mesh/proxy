@@ -50,6 +50,7 @@ is what regenerates the conversion. Options:
 | `--annotate` | Comment every check, dep and rule with the m4 call or Makefile line it came from. |
 | `--subdir DIR` | Convert the `configure.ac` in a subdirectory of the tree. |
 | `--vendor-ports` | Copy the gnulib ports the conversion uses into the module, see [Vendoring the ports](#vendoring-the-ports). |
+| `--inline-checks` | Declare the gnulib ports the conversion uses as targets of the project's own packages, in place of the dependencies on them, see [Inlining the checks](#inlining-the-checks). |
 | `--only FILE` | Convert one m4 file in the layout of the hand ports, see [Converting single m4 files](#converting-single-m4-files). |
 | `--bcr-entry DIR` | Write a registry entry in place and take the inputs from it, see [A registry entry](#a-registry-entry). |
 | `--http-archive-entry DIR` | Write the one generated BUILD file into a consumer's `3rdparty/<name>/` for `http_archive`, see [An http_archive](#an-http_archive). |
@@ -100,7 +101,7 @@ The kinds the converter asks for:
 |---|---|---|
 | `probe:<cache variable>` | A probe has no compile-time form: a runtime test, a cache value computed by shell, a check whose actions decide the variable, a program reading shell variables the rules cannot expand (`#include "$srcdir/gmp-h.in"`).  Never requested for a header, function, type or library check, but applied when present: the value stands in for the probe (`"no"` for a library the registry does not have, which configure would probe the host for) | `IGNORE`, `ACCEPT` (the converter's own guess), a literal, a `select()` of literals (a value-recording check such as `AC_CHECK_SIZEOF` defines its `SIZEOF_*` to it as well), or a replacement `checks.AC_TRY_COMPILE(name = ...)` / `AC_TRY_LINK` |
 | `variable:<NAME>` | A substituted or M4 variable is assigned in ways no one check expresses. For `AC_DEFINE_UNQUOTED` a string decision is the C literal's contents, without its quotes | `IGNORE`, `ACCEPT_PARTIAL`, a literal, a `select()`, or `checks.AC_SUBST(...)` with `condition` / `if_true` / `if_false` |
-| `guard:<target>:<check>` | A check runs under a condition `requires` cannot spell: a variable no check produces, two platform dimensions, an option mixed with the platform | `ALWAYS`, `NEVER`, a `requires` list, or a `select()` of such lists |
+| `guard:<target>:<check>` | A check runs under a condition `requires` cannot spell: a variable no check produces, two platform dimensions, an option mixed with the platform. Also taken unasked for an unconditional check, to add a condition the script lacks: `guard:autoconf:AC_CHECK_HEADER:crypt_h` as `["ac_cv_lib_crypt_crypt"]` keeps `<crypt.h>` off where libcrypt does not link; one header or function of a grouped check is split out under its singular key | `ALWAYS`, `NEVER`, a `requires` list, or a `select()` of such lists |
 | `macro:<NAME>` | A macro has no port and no translation | `IGNORE`, the label of a port, or the checks that stand in for it |
 | `actions:<macro>:<argument>` | A check's action arguments hold shell or calls the converter does not translate | `IGNORE` or the checks that stand in for them |
 | `am_conditional:<NAME>` | Sources sit under an automake conditional that is neither an option nor a platform | `ALWAYS`, `NEVER`, or a `config_setting` label whose `select()` arm takes the sources |
@@ -113,9 +114,11 @@ The kinds it never asks for, added by hand when wanted:
 
 | Key | Effect | Accepts |
 |---|---|---|
-| `flag:<option>` | Overrides the default of an option's `bool_flag`, which otherwise comes from the not-given arm's assignment, the variable the value is copied into, or the help string | `True`, `False`, `IGNORE` |
-| `program:<path>` | A program configure adds only when a probe holds is emitted with `tags = ["manual"]` and listed in the report with its key (`program:src/hostid`: the program's path from the project root, which is also the target's name); this names the platforms it builds on | `ALWAYS`, `NEVER`, or a platform label list |
+| `flag:<option>` | Overrides the default of an option's `bool_flag`, which otherwise comes from the not-given arm's assignment, the variable the value is copied into, or the help string. Only the flag's `build_setting_default` changes: the `select()` arms keep reading configure's own default, so the option still gates what it gated (gawk's `flag:mpfr: False` turns MPFR off by default without making its deps unconditional). For a value option (`--with-runtime-dir=DIR`, a `string_flag`) a string is the default | `True`, `False`, a string, `IGNORE` |
+| `program:<path>` | A program configure adds only when a probe holds is emitted with `tags = ["manual"]` and listed in the report with its key (`program:src/hostid`: the program's path from the project root, which is also the target's name); this names the platforms it builds on. The key applies to any program, of a Makefile.am or of a hand-written Makefile.in; a Makefile.in rule `all` does not reach (readline's `examples/rlptytest`, in `OTHEREXE` alone) gets no target until the key says so | `ALWAYS`, `NEVER`, `MANUAL` (defined, `tags = ["manual"]`), or a platform label list |
+| `subdir:<dir>` | configure enters an `AC_CONFIG_SUBDIRS` directory only sometimes, and neither the condition nor the Makefile's `if` around `SUBDIRS += <dir>` lowers to a platform or a config setting (gawk enters extension/ when its dlfcn.h probe succeeded); this names where the package's targets build, as their `target_compatible_with`. Until it is decided the package's C/C++ targets are defined with `tags = ["manual"]`, as a probe-conditioned program is, so `//...` leaves them out | `ALWAYS` (built everywhere, the condition dropped), `NEVER` (not converted), `MANUAL` (the condition is not expressible: keep the targets out of `//...`), or a list of platform or config-setting labels; one `"!<label>,<label>"` entry for everywhere but those (`["!@rules_cc//cc/compiler:msvc-cl,//:extensions_off"]`) |
 | `copts:<package>`, `conlyopts:<package>`, `cxxopts:<package>` | Compiler options every target of the package compiles with (`.` is the root), after `NO_WARNINGS`: a diagnostic a newer compiler turns into an error in code written for an older one, which no consumer can set on a module it depends on | `["-Wno-error=incompatible-pointer-types"]` |
+| `standard:<package>:C`, `standard:<package>:CXX` | The language standard every target and check of the package compiles in, when the script pins none and the project must (gawk's gnu11: its vendored regex makes implicit declarations clang 16 rejects in strict ISO modes). Rendered as a macro's pin is, `C_STD_OPTS` / `CXX_STD_OPTS` on the cc targets and the autoconf targets alike, so a hand-written BUILD.bazel loads the constant instead of spelling its own `-std=`: a pin the checks do not share breaks the build where the toolchain's default mode differs (gcc 15's C23 has `bool` built in, so config.h skips `<stdbool.h>`, which a `-std=gnu11` compile then lacks) | `"gnu11"`, `"c++17"` |
 | `license:<file>` | The SPDX identifier of an exported license file (`COPYING`, `LICENSE`). The converter reads the family and version from the text and the `-only` / `-or-later` suffix from the source headers; a file that does not settle (a custom notice, headers that disagree) is requested with its opening lines. The identifier adds the registry's package metadata: a `license()` over the file, the `package_metadata` with the module's purl, and `package(default_package_metadata = ...)` | `"GPL-3.0-or-later"`, `IGNORE` (exported without metadata) |
 | `src_condition:<NAME>` | Overrides the condition the conversion derived for a gnulib source | as above |
 | `library:<package>:<name>` | Leaves a registry library out of one package (`.` is the root): the project is built as on a host without it, the not-found path of its probes and pkg-config checks taken. `<name>` is the library as configure spells it, the `-l` name (`lzma`), the pkg-config package (`sdl2`) or the registry module; the report's notes name the key for each library found | `IGNORE` |
@@ -226,6 +229,9 @@ of the output may want.
   `autoconf` target of their own with the library as its one `cc_deps`
   entry, which the main target depends on; every other check stays
   toolchain-only, so its result does not depend on the dependency graph.
+  A library configure only probes under one of its options (gawk's
+  `-lmpfr -lgmp` under `--enable-mpfr`) is a dep in that option's
+  `select()` arm, so turning the flag off drops it from the graph.
   configure's own probes stay probes; `PKG_CHECK_MODULES` has none to run
   and is decided at conversion time from the registry's versions.
 - **The gnulib tree.** `gnulib-comp.m4` and `gnulib.mk` give the module
@@ -239,6 +245,14 @@ of the output may want.
   everything else is a `generated:` decision.
 - **Sub-configures.** Each `AC_CONFIG_SUBDIRS` directory is a package of
   the same module, converted from its own tree, sharing the decisions file.
+  One configure enters only sometimes builds where configure enters it: a
+  host-OS condition or a decided automake conditional becomes the package's
+  `target_compatible_with`; a probe-dependent one (gawk's extension/ needs
+  dlfcn.h) is a `subdir:` decision, and its targets are tagged `manual`
+  until it is made. An option the sub-configure's script declares under the
+  same name as the root's (gawk's extension/ runs the root's MPFR macro) is
+  the root's flag: the package keys on `//:<name>_enabled` and declares no
+  flag of its own, so one `--//:<name>` switches the whole module.
 - **Licensing.** The license files the release ships are exported, with
   the registry's package metadata over them: the SPDX identifier is read
   from the text and the source headers, and asked for as a `license:`
@@ -280,10 +294,11 @@ of the output may want.
 | `AC_MSG_ERROR` | Ends the path; a variable assigned on every continuing path counts as always assigned | configure would not reach the rest |
 | `case $host_os` / `$host_cpu` / `$GCC` | `select()`s on `@platforms//os:*`, `@platforms//cpu:*`, `@rules_cc//cc/compiler:*`, one dimension per select | One axis per select keeps the arms readable |
 | `AC_ARG_ENABLE` / `AC_ARG_WITH` compared with yes/no | A `BOOL_OPTIONS` table of defaults with a `bool_flag` and a `config_setting` comprehension over it | Thirteen lines an option otherwise |
+| `AC_ARG_WITH([plugin-dir])` whose value a variable takes (`PLUGIN_DIR="$with_plugin_dir"`, else a default) | A `string_flag` named after the option, its default configure's at the install directories' defaults (`${libdir}/plugins` as `/usr/local/lib/plugins`); the main target reads the flag as a `build_settings` entry, which substitutes `@VAR@` and is the make variable `$(VAR)`; a Makefile `-DPLUGIN_DIR` reads `$(PLUGIN_DIR)` with `toolchains = [":autoconf"]` | `--//:plugin_dir=/opt/plugins` reaches the substitution and the define alike; no `variable:` or `cppflag:` decision pins a constant |
 | An option compared with other values | A `string_flag` (an `int_flag` for numbers) with a `config_setting` per value | The script branches on the value |
 | `PKG_CHECK_MODULES([X], [pkg >= 1.2])` | The found action when the registry provides every package at a satisfying version, with `X_CFLAGS` and `X_LIBS` holding what that action gives them (empty otherwise, the dependency carries headers and archive); the not-found action otherwise. `PKG_CHECK_EXISTS` likewise; `PKG_CHECK_VAR` stays a `variable:` decision | There is no probe to run; the registry's version is the one compared and the report says an override is not checked |
 | A registry library a target links | `implementation_deps`, after the project's own include directories, unless a public header includes it | Its headers are not part of the target's interface |
-| A check that names a registry library (`AC_CHECK_LIB`, `AC_SEARCH_LIBS`, a header check or a probe including one of its headers) | Moved to `autoconf_<lib>`, with every library it links as `cc_deps` (`-lssl -lcrypto`: both openssl targets); the bodies after it depend on it, a check of an earlier body gets `autoconf_<lib>_<n>`, a check under a `select()` arm (libssh2's openssl probe under `--with-crypto=openssl`) the same arm of the library target | Only the checks that need the dependency see it; the rest share results across modules |
+| A check that names a registry library (`AC_CHECK_LIB`, `AC_SEARCH_LIBS`, a header check or a probe including one of its headers) | Moved to `autoconf_<lib>`, with every library it links as `cc_deps` (`-lssl -lcrypto`: both openssl targets); the bodies after it depend on it, a check of an earlier body gets `autoconf_<lib>_<n>`, a check under a `select()` arm (libssh2's openssl probe under `--with-crypto=openssl`) the same arm of the library target. A library only ever probed in one option's arm is a `cc_deps` entry, and a dep of the Makefile targets, in that arm alone (gawk's gmp and mpfr under `--enable-mpfr`) | Only the checks that need the dependency see it; the rest share results across modules. An optional library leaves the graph with its option |
 | gnulib's conditional sources | `autoconf_srcs(wrap = "include")` | A source's own `#include "sibling.h"` keeps working |
 | gnulib's generated wrapper headers | Written under `_gnulib_gen/` (the conditional ones under `_gnulib_cond/`), served ahead of the source directory | A maintainer's copy next to the `.in.h` template must not shadow the rendered one |
 | A wrapper header assembled from two files (gnulib's `assert.h`: `assert.in.h`, then `verify.h` through a sed) | A second `autoconf_hdr` rendering the appended file with the recipe's sed as exact substitutions (a deleted range fenced with `#if 0`), spliced in at the template's closing comment through `GNULIB_COND_HDR_INLINES`; a sed the converter cannot translate is reported | The appended half is what gives compilers predating C23 (gcc < 9) a one-argument `_Static_assert` |
@@ -327,6 +342,33 @@ are rule implementations (`AC_C_INLINE`, `AC_C_RESTRICT`), still come from
 rules_cc_autoconf; the report names them. The converter needs the checkout
 the ports come from: run it there with `bazel run`, or pass `--index
 <checkout>`.
+
+## Inlining the checks
+
+A dependency's checks run in the dependency's configuration. A project that
+pins a language standard (`C_STD_OPTS`, from a macro, a `-std=` in its flags
+or a `standard:` decision) pins its own checks and targets, not the ports it
+depends on: gnulib's `gl_C_BOOL` then answers for the toolchain's default
+mode, C23 on gcc 15 and later, and `config.h` leaves `<stdbool.h>` out of a
+compile that runs in gnu11. `--inline-checks` declares every gnulib port the
+conversion resolved, and every port those reach, as a target of the project's
+package: the same rule graph with the same names flattened
+(`:gnulib/m4/c-bool/c-bool`), each attribute the text of the port's BUILD
+file with the labels rewritten, the ports' `:defaults` and config settings
+mirrored alongside. `GNULIB_M4_DEPS` and `GNULIB_M4_DEFAULT_DEPS` then name the
+mirrors, which take the package's `C_STD_OPTS` like its own targets. The
+`//autoconf/...` ports stay dependencies. Each check's JSON is the port's, so
+the content cache still matches the toolchain's results wherever the flags
+agree; only a pinned project reruns.
+
+The text is lifted from the port BUILD files with a parser at every run,
+from the checkout `bazel run` started in or the one `--index <checkout>`
+names; there is no snapshot, and an entry carries the ports of the tree its
+rules version names. `//autoconf/tests/ports_mirror` declares every port again
+through the same emitter (`bazel run //tools/convert:update_index` writes its
+BUILD file beside `index.toml`) and compares the evaluated attributes with the
+port's, so a port the lift cannot reproduce, or a mirror that fell behind its
+port, fails there before it reaches an entry.
 
 ## Converting single m4 files
 
@@ -471,7 +513,20 @@ beside each, and the report names the BUILD files that do not call
 
 - `tools/convert/index.toml` is a snapshot of the hand ports: which macro
   lives in which target and what each provides. Regenerate it after adding
-  or renaming ports with `bazel run //tools/convert:update_index`.
+  or renaming ports with `bazel run //tools/convert:update_index`; CI fails
+  when the committed snapshot differs from the ports.
+- `tools/convert/libraries.toml` maps `-l` names to registry modules, with
+  the version an entry depends on. `bazel run //tools/convert:update_libraries`
+  refreshes it from the public registry (`--registry <clone>` reads a clone's
+  `origin/main` instead): a module keeps the upstream release the table holds
+  and takes its newest `.bcr.N`; moving to another upstream release is per
+  module, `--allow-upstream <module>`. A registry entry's
+  regeneration pins its dependencies the same way, from the checkout, with
+  `convert --allow-upstream <module>` for the exceptions; the newer releases
+  left alone are listed as notes. A library the entry already pins, in its
+  MODULE.bazel or its previous version's for a fresh `.bcr.N`, keeps that
+  upstream release rather than the table's; the table serves the libraries
+  the entry never pinned.
 - The golden tests under `//tools/convert` fix the output for a few gnulib
   modules and for gzip, each with its decisions file next to the expected
   output, and run buildifier with all warnings on it. After an intentional

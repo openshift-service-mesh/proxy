@@ -96,6 +96,55 @@ def existing_module(path: Path) -> tuple[dict[str, str], list[str]]:
     return attrs, others
 
 
+def bazel_dep_versions(path: Path) -> dict[str, str]:
+    """Module -> version of the `bazel_dep(...)` lines of a MODULE.bazel; empty when there is no
+    file, or it is not a Starlark subset Python parses."""
+    if not path.is_file():
+        return {}
+    try:
+        tree = ast.parse(path.read_text(encoding="utf-8", errors="replace"))
+    except SyntaxError:
+        return {}
+    out: dict[str, str] = {}
+    for node in tree.body:
+        call = node.value if isinstance(node, ast.Expr) and isinstance(node.value, ast.Call) else None
+        if call is None or not (isinstance(call.func, ast.Name) and call.func.id == "bazel_dep"):
+            continue
+        keywords = {keyword.arg: keyword.value for keyword in call.keywords}
+        name, version = keywords.get("name"), keywords.get("version")
+        values = [n.value if isinstance(n, ast.Constant) else None for n in (name, version)]
+        if all(isinstance(v, str) for v in values):
+            out[str(values[0])] = str(values[1])
+    return out
+
+
+def _version_key(version: str) -> tuple[int, ...]:
+    """`7.4.0` -> (7, 4, 0); a non-numeric component counts as 0 (a `-pre` suffix)."""
+    return tuple(int(part) if part.isdigit() else 0 for part in version.split("."))
+
+
+def with_bazel_floor(module_attrs: dict[str, str], floor: str | None) -> tuple[dict[str, str], str | None]:
+    """`module_attrs` with `bazel_compatibility` at least `floor` (the `>=` the rules' own
+    MODULE.bazel declares, `7.4.0`): a kept `>=` below it is raised, none adds it, and the other
+    constraints (`<`, `-`) and a higher floor stay.  Also what changed, for the report, or None.
+    The entries the hand-written originals declared (`>=7.2.1`) predate the attribute types the
+    rules use now, and a consumer on such a Bazel gets a Starlark traceback instead of the
+    resolver's "not compatible" message."""
+    if floor is None:
+        return module_attrs, None
+    text = module_attrs.get("bazel_compatibility")
+    entries = list(ast.literal_eval(text)) if text else []
+    floors = [entry[2:] for entry in entries if isinstance(entry, str) and entry.startswith(">=")]
+    highest = max([*floors, floor], key=_version_key)
+    if floors == [highest]:
+        return module_attrs, None
+    merged = [f">={highest}", *(entry for entry in entries if not (isinstance(entry, str) and entry.startswith(">=")))]
+    rendered = "[" + ", ".join(f'"{entry}"' for entry in merged) + "]"
+    was = f"was `{text}`" if text else "was not declared"
+    note = f"`bazel_compatibility = {rendered}` ({was}): rules_cc_autoconf needs Bazel {highest}"
+    return {**module_attrs, "bazel_compatibility": rendered}, note
+
+
 def _module_bazel(
     name: str,
     version: str,

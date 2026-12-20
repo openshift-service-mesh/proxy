@@ -156,12 +156,16 @@ class CheckRunner {
      * @param language Language of the code ("c" or "cpp").
      * @param extra_linkopts Additional linker flags appended after toolchain
      * flags.
+     * @param libraries Library names (without -l) linked right after the
+     * object, before the cc_deps archives: where a one-step
+     * `cc conftest.c -l<name>` puts them.
      * @return true if linking succeeded, false otherwise.
      */
     bool try_link(const std::filesystem::path& object_file,
                   const std::filesystem::path& executable,
                   const std::string& language = "c",
-                  const std::vector<std::string>& extra_linkopts = {});
+                  const std::vector<std::string>& extra_linkopts = {},
+                  const std::vector<std::string>& libraries = {});
 
     /**
      * @brief Try to compile and link code (without running).
@@ -221,12 +225,13 @@ class CheckRunner {
     /**
      * @brief Get compiler command and flags for a language.
      *
-     * Per-check copts replace the copts marker at the toolchain-determined
-     * position for user compile flags, matching cc_library behavior.
+     * The target's copts, then per-check copts, replace the copts marker at
+     * the toolchain-determined position for user compile flags, matching
+     * cc_library behavior.  Warnings-as-errors flags are filtered from the
+     * toolchain's flags only.
      *
      * @param language Language ("c" or "cpp").
-     * @param extra_copts Per-check compiler flags that replace the copts
-     * marker.
+     * @param extra_copts Per-check compiler flags, after the target's.
      * @return Vector of compiler command parts (compiler path followed by
      * flags).
      */

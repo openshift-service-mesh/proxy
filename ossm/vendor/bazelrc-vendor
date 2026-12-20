@@ -61,6 +61,7 @@ common --override_repository=grpc+=%workspace%/ossm/vendor/grpc+
 common --override_repository=grpc-httpjson-transcoding++googleapis_ext+com_google_googleapis_imports=%workspace%/ossm/vendor/grpc-httpjson-transcoding++googleapis_ext+com_google_googleapis_imports
 common --override_repository=grpc-httpjson-transcoding++non_module_deps+com_google_googleapis=%workspace%/ossm/vendor/grpc-httpjson-transcoding++non_module_deps+com_google_googleapis
 common --override_repository=grpc-httpjson-transcoding+=%workspace%/ossm/vendor/grpc-httpjson-transcoding+
+common --override_repository=grpc-proto+=%workspace%/ossm/vendor/grpc-proto+
 common --override_repository=hessian2-codec+=%workspace%/ossm/vendor/hessian2-codec+
 common --override_repository=highway+=%workspace%/ossm/vendor/highway+
 common --override_repository=jq.bzl++toolchains+jq_toolchains=%workspace%/ossm/vendor/jq.bzl++toolchains+jq_toolchains
@@ -102,6 +103,8 @@ common --override_repository=rules_buf++buf+rules_buf_toolchains=%workspace%/oss
 common --override_repository=rules_buf+=%workspace%/ossm/vendor/rules_buf+
 common --override_repository=rules_cc+=%workspace%/ossm/vendor/rules_cc+
 common --override_repository=rules_cc_autoconf+=%workspace%/ossm/vendor/rules_cc_autoconf+
+common --override_repository=rules_foreign_cc++tools+cmake_4.0.7_toolchains=%workspace%/ossm/vendor/rules_foreign_cc++tools+cmake_4.0.7_toolchains
+common --override_repository=rules_foreign_cc++tools+ninja_1.13.2_toolchains=%workspace%/ossm/vendor/rules_foreign_cc++tools+ninja_1.13.2_toolchains
 common --override_repository=rules_foreign_cc++tools+rules_foreign_cc_toolchains=%workspace%/ossm/vendor/rules_foreign_cc++tools+rules_foreign_cc_toolchains
 common --override_repository=rules_foreign_cc+=%workspace%/ossm/vendor/rules_foreign_cc+
 common --override_repository=rules_fuzzing+=%workspace%/ossm/vendor/rules_fuzzing+

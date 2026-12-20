@@ -1,0 +1,36 @@
+module(
+    name = "boringssl-fips",
+    version = "0.20261208.0.envoy",
+    bazel_compatibility = [">=7.2.1"],
+    compatibility_level = 1,
+)
+
+bazel_dep(name = "rules_foreign_cc", version = "0.17.0")
+bazel_dep(name = "go-fips", version = "1.27.1.envoy")
+bazel_dep(name = "rules_cc", version = "0.1.1")
+bazel_dep(name = "platforms", version = "0.0.11")
+bazel_dep(name = "bazel_skylib", version = "1.8.2")
+
+# The FIPS build needs the latest stable CMake/Ninja (BoringCrypto security policy),
+# so the module pins them itself rather than relying on the root module or rules_foreign_cc defaults.
+foreign_cc_tools = use_extension("@rules_foreign_cc//foreign_cc:extensions.bzl", "tools")
+foreign_cc_tools.cmake(
+    mode = "binary",
+    version = "4.0.7",
+)
+foreign_cc_tools.ninja(
+    mode = "binary",
+    version = "1.13.2",
+)
+use_repo(
+    foreign_cc_tools,
+    "cmake_4.0.7_toolchains",
+    "ninja_1.13.2_toolchains",
+)
+
+# rules_foreign_cc only registers root-module tags as toolchains, so register the pinned
+# versions here to take precedence over its defaults (a root module's own pins still win).
+register_toolchains(
+    "@cmake_4.0.7_toolchains//:all",
+    "@ninja_1.13.2_toolchains//:all",
+)

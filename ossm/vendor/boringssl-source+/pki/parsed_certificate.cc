@@ -15,6 +15,7 @@
 #include "parsed_certificate.h"
 
 #include <openssl/bytestring.h>
+#include <openssl/nid.h>
 #include <openssl/pool.h>
 
 #include "cert_errors.h"
@@ -60,6 +61,7 @@ DEFINE_CERT_ERROR_ID(kFailedParsingAuthorityKeyIdentifier,
                      "Failed parsing authority key identifier");
 DEFINE_CERT_ERROR_ID(kFailedParsingSubjectKeyIdentifier,
                      "Failed parsing subject key identifier");
+DEFINE_CERT_ERROR_ID(kFailedParsingMtcCaInfo, "Failed parsing MTC CA info");
 
 [[nodiscard]] bool GetSequenceValue(der::Input tlv, der::Input *value) {
   der::Parser parser(tlv);
@@ -282,6 +284,17 @@ std::shared_ptr<const ParsedCertificate> ParsedCertificate::Create(
       if (!ParseAuthorityKeyIdentifier(
               extension.value, &result->authority_key_identifier_.value())) {
         errors->AddError(kFailedParsingAuthorityKeyIdentifier);
+        return nullptr;
+      }
+    }
+
+    // MTC CA extension (draft-ietf-plants-merkle-tree-certs-07).
+    if (result->GetExtension(der::Input(kMtcCertificationAuthoritySha256Oid),
+                             &extension)) {
+      result->mtc_ca_info_.emplace();
+      if (!ParseMtcCaInfo(extension, result->tbs_.subject_tlv,
+                          &result->mtc_ca_info_.value())) {
+        errors->AddError(kFailedParsingMtcCaInfo);
         return nullptr;
       }
     }

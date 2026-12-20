@@ -8,15 +8,22 @@ from pathlib import Path
 import pytest
 
 from tools.convert import dataflow as df
-from tools.convert import emit, lower, markers
-from tools.convert.automake import _programs_tree, _split_deps
+from tools.convert import emit, gnulibmk, lower, markers
+from tools.convert.automake import _programs_tree, _split_deps, _template_var_toolchains
 from tools.convert.cli import _manual_programs_section
-from tools.convert.common import NO_WARNINGS, _platform_labels, no_warnings_statement
-from tools.convert.decisions import Decisions, Word
+from tools.convert.common import (
+    NO_WARNINGS,
+    _platform_labels,
+    header_patterns,
+    headers_glob,
+    no_warnings_statement,
+)
+from tools.convert.decisions import DecisionError, Decisions, Word
 from tools.convert.emit import render_statement
 from tools.convert.gnulib_lib import (
     _classify_sources,
     _condition_table,
+    _emit_gnulib_library,
     _gnulib_names,
     _literal_sed_substs,
     _template_indicators,
@@ -25,22 +32,28 @@ from tools.convert.gnulib_lib import (
 from tools.convert.gnulibmk import Library, Source
 from tools.convert.gnulibmk import parse as parse_mk
 from tools.convert.index import Port, PortIndex, parse_build
+from tools.convert.install_dirs import expand_install_dirs
 from tools.convert.ir import Assign, Call, CheckItem, Dep, Package, Raw, Rule, Target, strings
 from tools.convert.makefiles import _automake_tree, _configured_subdirs, _library_target, _parse_tree_makefile
 from tools.convert.modulebazel import _module_bazel
 from tools.convert.project import (
+    SubdirGate,
+    _gate_package,
     _gnulib_file_list,
     _module_flags,
     _option_rules,
     _pinned_defines,
     _repo_bazel,
     _root_includes,
+    _standard_decisions,
     _standard_flags,
+    _subdir_gates,
 )
 from tools.convert.results import _confdefs, _drop_duplicate_defines
 from tools.convert.sources import (
     _conditional_sources,
     _preprocessor_flags,
+    _probe_conditioned_srcs,
     _require_standards,
     _written_content,
     am_decision,
@@ -63,6 +76,7 @@ from tools.convert.translate import (
     m4_cache_name,
     produced_keys,
     provided_names,
+    value_option_parts,
 )
 
 T = "\t"
@@ -180,6 +194,42 @@ def translation() -> Translation:
         options=Options(),
     )
     return translator, translator.translate()
+
+
+def test_volunteered_guard_adds_a_condition_to_an_unconditional_check() -> None:
+    """ppp: configure checks <crypt.h> and `AC_CHECK_LIB([crypt])` independently, and a sysroot
+    with the header and no library compiles crypt() calls it cannot link.  A `guard:` decision
+    nobody asked for, keyed by the one header, splits it out of the grouped check with the
+    requires list; the other headers stay grouped, and NEVER drops one."""
+    tree = markers.parse(expansion())
+
+    def translate(text: str) -> tuple[Decisions, list[Call]]:
+        decisions = Decisions.from_text(text)
+        translator = Translator(
+            tree,
+            index=INDEX,
+            selected_files={"foo.m4"},
+            m4_sources={"m4/foo.m4": M4},
+            options=Options(),
+            decisions=decisions,
+        )
+        (package,) = translator.translate()
+        foo = package.target("gl_FOO")
+        assert foo is not None
+        return decisions, [c for c in foo.checks if isinstance(c, Call)]
+
+    decided, calls = translate('DECISIONS = {"guard:gl_FOO:AC_CHECK_HEADER:b_h": ["ac_cv_header_a_h"]}')
+    headers = {
+        " ".join(strings(c.args[0])): strings(c.kwargs.get("requires"))
+        for c in calls
+        if c.fn == "macros.AC_CHECK_HEADERS"
+    }
+    assert headers["a.h"] == []
+    assert headers["b.h"] == ["ac_cv_header_a_h"]
+    assert decided.unused == []
+    _, calls = translate('DECISIONS = {"guard:gl_FOO:AC_CHECK_HEADER:b_h": NEVER}')
+    grouped = [" ".join(strings(c.args[0])) for c in calls if c.fn == "macros.AC_CHECK_HEADERS"]
+    assert "a.h" in grouped and not any("b.h" in g for g in grouped)
 
 
 def test_targets_and_deps(translation: Translation) -> None:
@@ -405,15 +455,18 @@ def test_makefile_in_targets(tmp_path: Path) -> None:
     root = tmp_path
     (root / "Makefile.in").write_text(
         "CSRC = fptype.c tcpdump.c\nLIBSRC = print.c @LOCALSRC@\nOBJ = $(CSRC:.c=.o)\n"
-        "LIBOBJ = $(LIBSRC:.c=.o) @LIBOBJS@\nPROG = tcpdump\nLIB = libnetdissect.a\n"
-        "$(PROG): $(OBJ) @V_PCAPDEP@ $(LIB)\n\t@rm -f $@\n\t$(CC) $(CFLAGS) -o $@ $(OBJ) $(LIB) $(LIBS)\n"
+        "LIBOBJ = $(LIBSRC:.c=.o) @LIBOBJS@\nPROG = tcpdump\nLIB = libnetdissect.a\nTERMCAP_LIB = @TERMCAP_LIB@\n"
+        "all: $(PROG)\n"
+        "$(PROG): $(OBJ) @V_PCAPDEP@ $(LIB)\n\t@rm -f $@\n"
+        "\t$(CC) $(CFLAGS) -o $@ $(OBJ) $(LIB) $(LIBS) $(TERMCAP_LIB) $(LIBUTIL)\n"
+        "extra: extra.o $(LIB)\n\t$(CC) $(CFLAGS) -o $@ extra.o $(LIB)\n"
         "$(LIB): $(LIBOBJ)\n\t$(AR) cr $@ $(LIBOBJ)\n\t$(RANLIB) $@\n"
         "strlcpy.o: $(srcdir)/missing/strlcpy.c\n\t$(CC) $(CFLAGS) -o $@ -c $(srcdir)/missing/strlcpy.c\n"
         "install: $(PROG)\n\t$(INSTALL_PROGRAM) $(PROG) $(DESTDIR)$(sbindir)/$(PROG)\n"
         "clean:\n\trm -f *.o\n"
     )
     (root / "missing").mkdir()
-    for name in ("fptype.c", "tcpdump.c", "print.c", "missing/strlcpy.c"):
+    for name in ("fptype.c", "tcpdump.c", "print.c", "missing/strlcpy.c", "extra.c"):
         (root / name).write_text("")
     package = Package(path="", docstring="")
     state = ProjectState()
@@ -440,6 +493,24 @@ def test_makefile_in_targets(tmp_path: Path) -> None:
     assert any("@V_PCAPDEP@" in n for n in notes)
     conditional = next(r for r in package.after if isinstance(r, Rule) and r.kind == "autoconf_srcs")
     assert "missing/strlcpy.c" in str(conditional.attrs["srcs"])
+    # The link line's configure substitution is a link variable, through the shared linkopts
+    # target; `$(LIBUTIL)`, which the Makefile never defines, is empty under make and nothing here.
+    assert rules["linkopts"].attrs["vars"] == ["TERMCAP_LIB"]
+    assert ":linkopts" in strings(rules["tcpdump"].attrs["deps"])
+    # `extra` has a rule but `all` does not reach it (readline's rlptytest, in OTHEREXE alone):
+    # no target, and the note names the decision that builds it.
+    assert "extra" not in rules
+    assert any("extra is not among the programs configure builds" in n and "program:extra" in n for n in notes)
+    for text, built in (('"program:extra": NEVER', False), ('"program:extra": ["@platforms//os:linux"]', True)):
+        package = Package(path="", docstring="")
+        decided = Decisions.from_text("DECISIONS = {" + text + "}")
+        _programs_tree(package, root, decided, state, [])
+        rules = rules_by_name(package)
+        assert ("extra" in rules) is built
+        if built:
+            gate = as_raw(rules["extra"].attrs["target_compatible_with"]).text
+            assert '"@platforms//os:linux": []' in gate
+        assert decided.unused == []
 
 
 def test_plain_makefiles_including_a_configured_file(tmp_path: Path) -> None:
@@ -547,7 +618,43 @@ def test_module_flags_decisions() -> None:
     assert as_raw(x.attrs["copts"]).text == 'COPTS + ["-DX"]'
     assert as_raw(y.attrs["copts"]).text == "COPTS"
     assert as_raw(x.attrs["cxxopts"]).text == "CXXOPTS"
-    assert len(notes) == 2
+    # The -std= in cxxopts is noted: a standard belongs in a `standard:` decision the checks share.
+    assert len(notes) == 3
+    assert "standard:.:<C|CXX>" in notes[2]
+
+
+def test_standard_decision_pins_every_target_and_check() -> None:
+    """A `standard:.:C` decision, for a script that pins no mode: C_STD_OPTS as a macro's pin
+    renders it, on the cc targets and the autoconf target alike (gawk's gnu11, which a -std= on
+    the hand-written targets alone kept from the checks)."""
+    package = Package(path="", docstring="")
+    package.before.append(no_warnings_statement())
+    package.after.append(Rule("cc_library", "x", {"srcs": ["x.c"]}))
+    package.targets.append(Target(name="autoconf"))
+    state = ProjectState()
+    notes = _standard_decisions(state, Decisions({"standard:.:C": "gnu11"}), ".")
+    _standard_flags(package, state)
+    assert notes == ["standard:.:C: every target and check compiles in gnu11 mode"]
+    pin = next(st for st in package.before if isinstance(st, Assign) and st.name == "C_STD_OPTS")
+    assert '"-std=gnu11"' in as_raw(pin.value).text
+    assert '"/std:c11"' in as_raw(pin.value).text
+    assert "decisions.bzl: standard:.:C: every target and check compiles in gnu11 mode." in pin.comments
+    (x,) = package.after
+    assert isinstance(x, Rule)
+    assert as_raw(x.attrs["conlyopts"]).text == "C_STD_OPTS"
+    assert as_raw(package.targets[0].attrs["conlyopts"]).text == "C_STD_OPTS"
+
+    # The value must be a standard of the key's language.
+    with pytest.raises(DecisionError):
+        Decisions({"standard:.:C": "c++17"}).optional("standard:.:C", "standard")
+    with pytest.raises(DecisionError):
+        Decisions({"standard:.:CXX": "latest"}).optional("standard:.:CXX", "standard")
+
+    # A -std= in a flags decision is pointed at the standard decision: the checks would not see it.
+    package = Package(path="", docstring="")
+    package.before.append(no_warnings_statement())
+    notes = _module_flags(package, Decisions({"conlyopts:.": ["-std=gnu11"]}), ".")
+    assert any("standard:.:<C|CXX>" in note for note in notes)
 
 
 def test_port_provided_names_drop_local_checks() -> None:
@@ -1616,6 +1723,10 @@ def test_flag_classes_and_link_order(tmp_path: Path) -> None:
         [":config_headers", "@xz//:lzma"],
     )
     assert _split_deps([":config_headers", "@xz//:lzma"], exports, {"lzma.h"}) == (["@xz//:lzma"], [":config_headers"])
+    # The table's headers, where the label would not suggest them: a public header including
+    # curses.h keeps ncurses a dep; without it, the library is an implementation detail.
+    assert _split_deps(["@ncurses//:ncurses"], exports, {"curses.h"}) == (["@ncurses//:ncurses"], [])
+    assert _split_deps(["@ncurses//:ncurses"], exports, {"stdio.h"}) == ([], ["@ncurses//:ncurses"])
 
 
 def test_replace_lowers_to_nonzero_and_src_condition_override() -> None:
@@ -1688,6 +1799,58 @@ def test_negated_and_compound_automake_conditionals() -> None:
     assert arms == {":chapms_enabled": ["pppd/crypto_ms.c"]}
     assert included == []
     assert any("tls.c" in n for n in notes), notes  # EAPTLS / PEAP undecided here: left out, noted
+
+
+def test_platform_arm_probe_sources_build_on_their_platform_alone() -> None:
+    """libpcap's pcap-netfilter-linux.c under `host_os = linux*` and `ac_cv_netfilter_can_compile`:
+    a probe-conditioned source of the Linux arm, whose `autoconf_srcs` target is `manual`.
+    Elsewhere its condition names a check only the Linux arm of the autoconf target runs, and a
+    wildcard build (`@libpcap//...` on macOS) would fail evaluating it; the owner reaches the
+    target only in that arm of its srcs and deps.  Not `target_compatible_with`, which would
+    spread to a consumer listing it unconditionally.  The platform-free target is a plain one."""
+    state = ProjectState()
+    state.src_conditions = {
+        "NETFILTER": [df.conj(df.HostOs(("linux*",)), df.Truthy("ac_cv_netfilter_can_compile"))],
+        "HAVE_DAG": [df.Truthy("ac_cv_header_dagapi_h")],
+    }
+    state.produced_results = {"ac_cv_netfilter_can_compile", "ac_cv_header_dagapi_h"}
+    notes: list[str] = []
+    included, arms, probe, probe_arms = _conditional_sources(
+        [Source("pcap-netfilter-linux.c", "NETFILTER", None), Source("pcap-dag.c", "HAVE_DAG", None)],
+        state,
+        Decisions(),
+        "Makefile.am",
+        "libpcap.a",
+        "",
+        "",
+        notes,
+    )
+    assert (included, arms, probe) == ([], {}, {"pcap-dag.c": "ac_cv_header_dagapi_h"})
+    assert probe_arms == {"@platforms//os:linux": {"pcap-netfilter-linux.c": "ac_cv_netfilter_can_compile"}}
+    package = Package(path="", docstring="")
+    label, arm_labels = _probe_conditioned_srcs(package, "pcap", probe, probe_arms)
+    assert (label, arm_labels) == (":pcap_conditional_srcs", {"@platforms//os:linux": ":pcap_conditional_srcs_linux"})
+    rules = rules_by_name(package)
+    assert "tags" not in rules["pcap_conditional_srcs"].attrs
+    assert rules["pcap_conditional_srcs_linux"].attrs["tags"] == ["manual"]
+    assert "target_compatible_with" not in rules["pcap_conditional_srcs_linux"].attrs
+
+
+def test_header_globs_start_at_a_known_directory(tmp_path: Path) -> None:
+    """A recursive header glob is fine under a named directory (`lib/**/*.h`), never from the
+    root: `**/*.h` walks the whole tree and, with the module as the root workspace (readline's
+    presubmit), follows the bazel-* convenience symlinks into bazel-out.  The root becomes
+    `*.h` plus one `<top>/**/*.h` per top-level directory holding a header; directories without
+    one, .git, bazel-* and symlinks are left out.  `.in.h` gives a gnulib library's exclude."""
+    for path in ("pppd/pppd.h", "include/net/ppp.h", "include/doc.txt", "scripts/run.sh", ".git/x.h", "bazel-out/y.h"):
+        (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / path).write_text("")
+    (tmp_path / "config.h").write_text("")
+    (tmp_path / "linked").symlink_to(tmp_path / "pppd")
+    assert header_patterns(tmp_path, ["."]) == ["*.h", "include/**/*.h", "pppd/**/*.h"]
+    assert header_patterns(tmp_path, ["pppd", "include/"]) == ["pppd/**/*.h", "include/**/*.h"]
+    assert header_patterns(tmp_path, ["lib/"], ".in.h") == ["lib/**/*.in.h"]
+    assert "exclude" not in headers_glob(header_patterns(tmp_path, ["."])).text
 
 
 def test_gnulib_else_branch_source() -> None:
@@ -1818,7 +1981,7 @@ def test_substituted_program_decided_by_its_makefile_path(tmp_path: Path) -> Non
     assert any("decide program:src/hostid" in c for c in rules["src/hostid"].comments), rules["src/hostid"].comments
     assert [name for name, _why in state.manual_programs] == ["src/hostid"]
     # The report's key is the one the lookup reads.
-    report = _manual_programs_section(type("Result", (), {"state": state})())
+    report = _manual_programs_section(type("Result", (), {"state": state, "manual_package": None})())
     assert "`program:src/hostid`" in "\n".join(report)
     for key in ("program:src/hostid", "program:hostid"):
         rules, state, _ = convert(Decisions({key: Word("ALWAYS")}))
@@ -1827,6 +1990,10 @@ def test_substituted_program_decided_by_its_makefile_path(tmp_path: Path) -> Non
     rules, _, notes = convert(Decisions({"program:src/hostid": Word("NEVER")}))
     assert "src/hostid" not in rules
     assert any("program:src/hostid is NEVER" in n for n in notes), notes
+    # MANUAL: the considered answer that the condition is not expressible; the same shape as undecided.
+    rules, state, _ = convert(Decisions({"program:src/hostid": Word("MANUAL")}))
+    assert rules["src/hostid"].attrs["tags"] == ["manual"]
+    assert state.manual_programs == [("src/hostid", "program:src/hostid is MANUAL")]
     rules, _, _ = convert(Decisions({"program:src/hostid": ["@platforms//os:linux"]}))
     assert "target_compatible_with" in rules["src/hostid"].attrs
 
@@ -1853,7 +2020,9 @@ def test_substituted_program_of_a_sub_makefile(tmp_path: Path) -> None:
     (rule,) = [r for name, r in rules.items() if name.endswith("hostid") and "tags" in r.attrs]
     assert rule.attrs["tags"] == ["manual"]
     reported = [
-        line for line in _manual_programs_section(type("Result", (), {"state": state})()) if line.startswith("- `")
+        line
+        for line in _manual_programs_section(type("Result", (), {"state": state, "manual_package": None})())
+        if line.startswith("- `")
     ]
     assert len(reported) == 1, reported
     key = reported[0].rsplit("`", 2)[-2]  # the `program:...` the report tells the reader to decide
@@ -2354,6 +2523,89 @@ def test_option_flag_steps_aside_for_a_hand_target() -> None:
     assert rules["libfl_enabled"].attrs["flag_values"] == {":libfl": "True"}
 
 
+def test_flag_decision_flips_the_generated_default_only() -> None:
+    """gawk's `flag:mpfr: False` on an option configure turns on by default: the bool_flag's
+    default flips, while the arms keep reading configure's own default, so the option still
+    gates the MPFR deps and checks (with the decision taken as configure's default, every
+    invocation agreed and the selects collapsed to unconditional deps)."""
+    state = ProjectState()
+    state.flags["mpfr"] = FlagInfo("AC_ARG_ENABLE", "mpfr", "", default=True, build_default=False)
+    assert state.default("mpfr") is True  # what lower.flag_arms splits on
+    state.option_settings[":mpfr_enabled"] = ("mpfr", "yes")
+    package = Package(path="", docstring="")
+    package.after.append(Raw('cc_library(name = "x", deps = select({":mpfr_enabled": ["@mpfr"]}))'))
+    rules = {s.name: s for s in _option_rules(package, state) if isinstance(s, Rule)}
+    assert rules["mpfr"].attrs["build_setting_default"] is False
+    assert rules["mpfr_enabled"].attrs["flag_values"] == {":mpfr": "True"}
+
+
+def test_sub_configure_shares_the_root_option() -> None:
+    """gawk's extension/configure.ac runs the same MPFR macro as the root: the sub-package keys on
+    the root's `//:mpfr_enabled` and declares no flag of its own, so one `--//:mpfr` switches the
+    whole module; its other options stay its own."""
+    state = ProjectState(package_path="extension", shared_options={"mpfr"})
+    state.flags["mpfr"] = FlagInfo("AC_ARG_WITH", "mpfr", "", default=True)
+    state.flags["pma"] = FlagInfo("AC_ARG_ENABLE", "pma", "", default=True)
+    assert state.label("mpfr", "yes") == "//:mpfr_enabled"
+    assert state.label("pma", "yes") == ":pma_enabled"
+    package = Package(path="extension", docstring="")
+    package.after.append(
+        Raw('cc_library(name = "x", deps = select({"//:mpfr_enabled": ["@mpfr"], ":pma_enabled": []}))')
+    )
+    rules = {s.name: s for s in _option_rules(package, state) if isinstance(s, Rule)}
+    assert "mpfr" not in rules and "mpfr_enabled" not in rules
+    assert rules["pma"].kind == "bool_flag"
+
+
+def test_value_option_becomes_a_string_flag_and_a_template_variable() -> None:
+    """ppp: `AS_IF([test -n "$with_runtime_dir"], [PPPD_RUNTIME_DIR="$with_runtime_dir"],
+    [PPPD_RUNTIME_DIR="${runstatedir}/pppd"])`.  The variable takes the option's value: a
+    string_flag named after the option with configure's default at the install directories'
+    defaults, no bool flag, and the variable a build setting of the main target.  A `-D` of the
+    variable reads the make variable, and the owner lists the main target in `toolchains`."""
+    optval = df.Ref(f"{df.OPTVAL_PREFIX}runtime_dir")
+    given = df.Flag("runtime_dir")
+    decisions = [
+        df.Assignment(given, optval, 'PPPD_RUNTIME_DIR="$with_runtime_dir"'),
+        df.Assignment(df.neg(given), df.Lit("${runstatedir}/pppd"), 'PPPD_RUNTIME_DIR="${runstatedir}/pppd"'),
+    ]
+    parts = value_option_parts(decisions)
+    assert parts is not None and parts[0] == "runtime_dir" and [d.text for d in parts[1]] == [decisions[1].text]
+    # Not that shape: the given arm assigns something else, or a platform is mixed in.
+    assert value_option_parts([df.Assignment(given, df.Lit("yes"), ""), decisions[1]]) is None
+    assert value_option_parts([df.Assignment(df.conj(given, df.HostOs(("linux*",))), optval, ""), decisions[1]]) is None
+    assert expand_install_dirs("${runstatedir}/pppd") == "/usr/local/var/run/pppd"
+    assert expand_install_dirs("${libdir}/pppd/$VERSION", {"VERSION": "2.5.2"}) == "/usr/local/lib/pppd/2.5.2"
+    assert expand_install_dirs("$(datadir)/$(PACKAGE)/x", {"PACKAGE": "ppp"}) == "/usr/local/share/ppp/x"
+    assert expand_install_dirs("${unknown}/y") == "${unknown}/y"
+
+    state = ProjectState()
+    state.flags["runtime_dir"] = FlagInfo(
+        "AC_ARG_WITH", "runtime-dir", "", takes_value=True, value_default="/usr/local/var/run/pppd"
+    )
+    state.flags["pma"] = FlagInfo("AC_ARG_ENABLE", "pma", "", default=True)
+    state.option_settings[":pma_enabled"] = ("pma", "yes")
+    package = Package(path="", docstring="")
+    package.after.append(Raw('cc_library(name = "x", deps = select({":pma_enabled": []}))'))
+    rules = {s.name: s for s in _option_rules(package, state) if isinstance(s, Rule)}
+    assert rules["runtime_dir"].kind == "string_flag"
+    assert rules["runtime_dir"].attrs["build_setting_default"] == "/usr/local/var/run/pppd"
+    assert "values" not in rules["runtime_dir"].attrs
+    assert "runtime_dir_enabled" not in rules
+    assert rules["pma"].kind == "bool_flag"
+
+    # The Makefile's `-DPPPD_RUNTIME_DIR='"@PPPD_RUNTIME_DIR@"'`: the make variable, escaped as
+    # a C string, and no cppflag decision asked.
+    state.template_vars = {"PPPD_RUNTIME_DIR": "runtime_dir"}
+    mk = gnulibmk.parse("pppd_CPPFLAGS = -DPPPD_RUNTIME_DIR='\"@PPPD_RUNTIME_DIR@\"' -DPPPD_VERSION='\"@VERSION@\"'\n")
+    asked = Decisions()
+    defines, *_ = _preprocessor_flags(mk, "pppd", "pppd", [], state, asked)
+    assert 'PPPD_RUNTIME_DIR="\\"$(PPPD_RUNTIME_DIR)\\""' in defines
+    assert list(asked.pending) == ["cppflag:pppd:PPPD_VERSION"]
+    assert _template_var_toolchains(defines, {}, state) == {"toolchains": [":autoconf"]}
+    assert _template_var_toolchains(["HAVE_CONFIG_H"], {}, state) == {}
+
+
 def test_option_the_hand_written_build_file_keys_on_is_declared() -> None:
     """libssh2: BUILD.bazel selects `src/ssh2`'s deps on `:libz_enabled`, while configure.ac's
     only test of --with-libz every invocation answers alike, so no translated condition opens an
@@ -2438,6 +2690,49 @@ def test_src_condition_overrides_derived_gnulib_condition(tmp_path: Path) -> Non
     assert decisions.unused == []
 
 
+def test_extra_libobj_source_decided_conditional_reaches_the_rendered_table(tmp_path: Path) -> None:
+    """coreutils' asprintf.c: an EXTRA source whose AC_LIBOBJ sits inside a ported macro and whose
+    HAVE_/REPLACE_ substs the port does not spell is a `src_condition:` decision.  Decided as an
+    expression it joins SRC_CONDITIONS and the conditional-sources rule; once those literals were
+    rendered before the decision was read, the source silently disappeared while the decision
+    counted as used (seq failed to link rpl_asprintf on macOS)."""
+    lib = tmp_path / "lib"
+    lib.mkdir()
+    for name in ("asprintf.c", "vasprintf.c", "dummy.c"):
+        (lib / name).write_text("")
+    (lib / "Makefile.am").write_text("include gnulib.mk\n")
+    (lib / "gnulib.mk").write_text(
+        "noinst_LIBRARIES += libgnu.a\nlibgnu_a_SOURCES =\nEXTRA_libgnu_a_SOURCES =\n\n"
+        "## begin gnulib module dummy\nlibgnu_a_SOURCES += dummy.c\n## end   gnulib module dummy\n\n"
+        "## begin gnulib module vasprintf\nEXTRA_DIST += asprintf.c vasprintf.c\n"
+        "EXTRA_libgnu_a_SOURCES += asprintf.c vasprintf.c\n## end   gnulib module vasprintf\n"
+    )
+
+    def emit(decisions: Decisions) -> tuple[Package, list[str]]:
+        package = Package(path="", docstring="")
+        state = ProjectState()
+        state.gnulib_packages = {p: "@rules_cc_autoconf//" + p for p in ("gnulib/m4/vasprintf", "gnulib/m4/dummy")}
+        notes: list[str] = []
+        _emit_gnulib_library(package, lib / "gnulib.mk", tmp_path, state, ["config"], notes, decisions)
+        return package, notes
+
+    asked = Decisions()
+    emit(asked)
+    assert {k for k in asked.pending} >= {"src_condition:GL_COND_OBJ_ASPRINTF", "src_condition:GL_COND_OBJ_VASPRINTF"}
+    decided = Decisions.from_text(
+        'DECISIONS = {"src_condition:GL_COND_OBJ_ASPRINTF": "REPLACE_VASPRINTF==1", '
+        '"src_condition:GL_COND_OBJ_VASPRINTF": NEVER}'
+    )
+    package, notes = emit(decided)
+    assert any("vasprintf.c" in n and "left out" in n for n in notes)
+    table = next(s for s in package.after if isinstance(s, Assign) and s.name == "SRC_CONDITIONS")
+    assert table.value == {"GL_COND_OBJ_ASPRINTF": "REPLACE_VASPRINTF==1"}
+    conditional = next(r for r in package.after if isinstance(r, Rule) and r.kind == "autoconf_srcs")
+    assert '"lib/asprintf.c": "GL_COND_OBJ_ASPRINTF"' in as_raw(conditional.attrs["srcs"]).text
+    assert "lib/vasprintf.c" not in as_raw(conditional.attrs["srcs"]).text
+    assert decided.unused == []
+
+
 def test_library_linked_under_option_brings_private_headers_into_the_arm(tmp_path: Path) -> None:
     """A program links a library only under an option (`if WITH_X` / `tool_LDADD = libbar.a
     lib/libgnu.a`): the library and the gnulib archive sit in that option's select() arm, and so
@@ -2496,6 +2791,131 @@ def test_pkg_config_libs_under_conditional_ldadd(tmp_path: Path) -> None:
     assert "@zlib//:z" not in unconditional
     assert '":z_enabled": [' in arms and '"@zlib//:z"' in arms
     assert not any("linked unconditionally" in n for n in notes)
+
+
+def test_registry_library_probed_under_an_option_is_linked_in_its_arm(tmp_path: Path) -> None:
+    """gawk: configure probes `-lmpfr -lgmp` only under --enable-mpfr (`library_arms`), so the
+    program and the tree library depend on both registry libraries in the `:mpfr_enabled` arm,
+    not unconditionally (a `gawk_minimal` with the flag off then pulls neither).  A library an
+    LDADD line links by hand (`-lgmp`) is unconditional, and not repeated in the arm."""
+    root = tmp_path
+    (root / "support").mkdir()
+    (root / "Makefile.am").write_text(
+        "noinst_LIBRARIES = libsupport.a\nlibsupport_a_SOURCES = support/s.c\n"
+        "bin_PROGRAMS = tool other\ntool_SOURCES = tool.c\ntool_LDADD = libsupport.a\n"
+        "other_SOURCES = other.c\nother_LDADD = -lgmp\n"
+    )
+    for name in ("support/s.c", "tool.c", "other.c"):
+        (root / name).write_text("")
+    package = Package(path="", docstring="")
+    state = ProjectState()
+    state.config_targets = ["config"]
+    state.header_libraries = [":config_headers"]
+    state.configure_libs = {"gmp": "@gmp//:gmp", "mpfr": "@mpfr//:mpfr"}
+    state.library_arms = {"@gmp//:gmp": ":mpfr_enabled", "@mpfr//:mpfr": ":mpfr_enabled"}
+    notes: list[str] = []
+    _programs_tree(package, root, Decisions(), state, notes)
+    rules = rules_by_name(package)
+    deps = as_raw(rules["tool"].attrs["deps"]).text
+    unconditional, _plus, arms = deps.partition(" + ")
+    assert "@gmp//:gmp" not in unconditional and "@mpfr//:mpfr" not in unconditional
+    assert '":mpfr_enabled": [' in arms and '"@gmp//:gmp"' in arms and '"@mpfr//:mpfr"' in arms
+    # The tree library: the registry libraries are implementation details, in the same arm.
+    assert "deps" not in rules["support"].attrs or "@gmp//:gmp" not in str(rules["support"].attrs["deps"])
+    implementation = as_raw(rules["support"].attrs["implementation_deps"]).text
+    unconditional, _plus, arms = implementation.partition(" + ")
+    assert "@gmp//:gmp" not in unconditional
+    assert '":mpfr_enabled": [' in arms and '"@gmp//:gmp"' in arms and '"@mpfr//:mpfr"' in arms
+    # `-lgmp` on the LDADD line: gmp unconditional, once; mpfr still in the arm.
+    deps = as_raw(rules["other"].attrs["deps"]).text
+    unconditional, _plus, arms = deps.partition(" + ")
+    assert unconditional.count("@gmp//:gmp") == 1
+    assert "@gmp//:gmp" not in arms
+    assert '":mpfr_enabled": [' in arms and '"@mpfr//:mpfr"' in arms
+
+
+def test_subdir_gates(tmp_path: Path) -> None:
+    """gawk enters extension/ only when its dlfcn.h probe made `$enable_extensions` yes, and the
+    Makefile lists it under `if ENABLE_EXTENSIONS`: a target cannot follow a probe, so the
+    `subdir:` decision is asked and the package builds everywhere meanwhile.  Decided, the labels
+    become the package's `target_compatible_with` (`!a,b`: everywhere but those); NEVER drops the
+    directory.  A host-OS condition, or an automake conditional decided to a config_setting,
+    needs no decision."""
+    root = tmp_path
+    (root / "Makefile.am").write_text(
+        "SUBDIRS = support .\nif ENABLE_EXTENSIONS\nSUBDIRS += extension\nendif\nSUBDIRS += doc\n"
+    )
+    state = ProjectState()
+    state.subdir_conditions = {
+        "extension": df.Eq("enable_extensions", "yes"),
+        "doc": df.TRUE,
+        "linuxonly": df.host_condition("*-*-linux*"),
+    }
+    decisions = Decisions()
+    notes: list[str] = []
+    kept, gates = _subdir_gates(root, state, decisions, ["extension", "doc", "linuxonly"], notes)
+    assert kept == ["extension", "doc", "linuxonly"]
+    assert "subdir:extension" in decisions.missing
+    assert "doc" not in gates
+    # Undecided: defined but manual, as a probe-conditioned program is.
+    assert gates["extension"].compatible_with is None
+    assert must(gates["extension"].manual_reason).startswith("subdir:extension undecided: AC_CONFIG_SUBDIRS")
+    assert any("tagged manual until subdir:extension is decided" in n for n in notes), notes
+    linux = must(gates["linuxonly"].compatible_with).text
+    assert '"@platforms//os:linux": []' in linux and '"//conditions:default": ["@platforms//:incompatible"]' in linux
+    decisions = Decisions.from_text(
+        'DECISIONS = {"subdir:extension": ["!@rules_cc//cc/compiler:msvc-cl,//:extensions_off"], '
+        '"subdir:doc": decision.NEVER}'
+    )
+    kept, gates = _subdir_gates(root, state, decisions, ["extension", "doc"], [])
+    assert kept == ["extension"]
+    text = must(gates["extension"].compatible_with).text
+    assert '"@rules_cc//cc/compiler:msvc-cl": ["@platforms//:incompatible"]' in text
+    assert '"//:extensions_off": ["@platforms//:incompatible"]' in text
+    assert '"//conditions:default": []' in text
+    assert decisions.missing == []
+    decisions = Decisions.from_text('DECISIONS = {"subdir:extension": decision.MANUAL}')
+    kept, gates = _subdir_gates(root, state, decisions, ["extension"], [])
+    assert kept == ["extension"]
+    assert gates["extension"] == SubdirGate(manual_reason="subdir:extension is MANUAL")
+    state.subdir_conditions = {}
+    decisions = Decisions.from_text('DECISIONS = {"am_conditional:ENABLE_EXTENSIONS": ":extensions_on"}')
+    kept, gates = _subdir_gates(root, state, decisions, ["extension"], [])
+    assert kept == ["extension"]
+    assert '":extensions_on": []' in must(gates["extension"].compatible_with).text
+    assert decisions.missing == []
+
+
+def test_gate_package() -> None:
+    """A sub-configure's gate lands on every C/C++ rule of its package that has none of its own."""
+    package = Package(path="extension", docstring="")
+    gate = Raw("select({})")
+    package.after += [
+        Rule("cc_library", "a", {"srcs": ["a.c"]}, load_from="@rules_cc//cc:cc_library.bzl"),
+        Rule("cc_shared_library", "a_shared", {"deps": [":a"]}, load_from="@rules_cc//cc:cc_shared_library.bzl"),
+        Rule(
+            "cc_library",
+            "b",
+            {"target_compatible_with": ["x"], "tags": ["t"]},
+            load_from="@rules_cc//cc:cc_library.bzl",
+        ),
+        Rule("filegroup", "f", {"srcs": [":a"]}),
+    ]
+    notes: list[str] = []
+    _gate_package(package, SubdirGate(compatible_with=gate), notes)
+    rules = rules_by_name(package)
+    assert rules["a"].attrs["target_compatible_with"] is gate
+    assert rules["a_shared"].attrs["target_compatible_with"] is gate
+    assert rules["b"].attrs["target_compatible_with"] == ["x"]
+    assert "target_compatible_with" not in rules["f"].attrs
+    assert notes == ["2 target(s) build where the parent configure enters this directory (its subdir: gate)"]
+    # A manual gate tags every C/C++ rule, keeping the tags a rule has; the filegroup is left alone.
+    notes = []
+    _gate_package(package, SubdirGate(manual_reason="subdir:extension is MANUAL"), notes)
+    assert rules["a"].attrs["tags"] == ["manual"]
+    assert rules["b"].attrs["tags"] == ["t", "manual"]
+    assert "tags" not in rules["f"].attrs
+    assert notes == ["3 target(s) tagged manual, out of `//...` (subdir:extension is MANUAL)"]
 
 
 def test_conditional_flag_variable_spelled_out_into_the_arm() -> None:
