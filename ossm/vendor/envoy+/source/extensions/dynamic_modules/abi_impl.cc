@@ -1650,6 +1650,22 @@ WEAK_STUB(envoy_dynamic_module_type_network_filter_config_scheduler_module_ptr,
 WEAK_STUB_VOID(envoy_dynamic_module_callback_network_filter_config_scheduler_delete,
                envoy_dynamic_module_type_network_filter_config_scheduler_module_ptr)
 
+WEAK_STUB(envoy_dynamic_module_type_network_filter_config_timer_module_ptr,
+          envoy_dynamic_module_callback_network_filter_config_timer_new, nullptr,
+          envoy_dynamic_module_type_network_filter_config_envoy_ptr)
+
+WEAK_STUB_VOID(envoy_dynamic_module_callback_network_filter_config_timer_enable,
+               envoy_dynamic_module_type_network_filter_config_timer_module_ptr, uint64_t)
+
+WEAK_STUB_VOID(envoy_dynamic_module_callback_network_filter_config_timer_disable,
+               envoy_dynamic_module_type_network_filter_config_timer_module_ptr)
+
+WEAK_STUB(bool, envoy_dynamic_module_callback_network_filter_config_timer_enabled, false,
+          envoy_dynamic_module_type_network_filter_config_timer_module_ptr)
+
+WEAK_STUB_VOID(envoy_dynamic_module_callback_network_filter_config_timer_delete,
+               envoy_dynamic_module_type_network_filter_config_timer_module_ptr)
+
 WEAK_STUB_VOID(envoy_dynamic_module_callback_network_filter_config_scheduler_commit,
                envoy_dynamic_module_type_network_filter_config_scheduler_module_ptr, uint64_t)
 
@@ -3916,6 +3932,10 @@ WEAK_STUB(envoy_dynamic_module_type_load_shed_point_envoy_ptr,
 
 WEAK_STUB(bool, envoy_dynamic_module_callback_http_filter_config_disable_hooks, false,
           envoy_dynamic_module_type_http_filter_config_envoy_ptr, uint64_t)
+
+WEAK_STUB(bool, envoy_dynamic_module_callback_http_filter_config_set_rejection_message, false,
+          envoy_dynamic_module_type_http_filter_config_envoy_ptr,
+          envoy_dynamic_module_type_module_buffer)
 
 WEAK_STUB_VOID(envoy_dynamic_module_callback_listener_filter_set_detected_transport_protocol,
                envoy_dynamic_module_type_listener_filter_envoy_ptr,
