@@ -2130,6 +2130,204 @@ fn test_envoy_dynamic_module_on_network_filter_config_destroy() {
   assert!(DROPPED.load(std::sync::atomic::Ordering::SeqCst));
 }
 
+// Recorded state of the network filter config timer stubs. The timer pointer is a fixed address
+// that the stubs never dereference.
+static MOCK_CONFIG_TIMER_DELAY_MS: std::sync::atomic::AtomicU64 =
+  std::sync::atomic::AtomicU64::new(0);
+static MOCK_CONFIG_TIMER_ENABLED: AtomicBool = AtomicBool::new(false);
+static MOCK_CONFIG_TIMER_DELETED: AtomicBool = AtomicBool::new(false);
+static MOCK_CONFIG_TIMER_BYTE: u8 = 0;
+static CONFIG_TIMER_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn reset_config_timer_mocks() {
+  MOCK_CONFIG_TIMER_DELAY_MS.store(0, std::sync::atomic::Ordering::SeqCst);
+  MOCK_CONFIG_TIMER_ENABLED.store(false, std::sync::atomic::Ordering::SeqCst);
+  MOCK_CONFIG_TIMER_DELETED.store(false, std::sync::atomic::Ordering::SeqCst);
+}
+
+#[no_mangle]
+pub extern "C" fn envoy_dynamic_module_callback_network_filter_config_timer_new(
+  _filter_config_envoy_ptr: abi::envoy_dynamic_module_type_network_filter_config_envoy_ptr,
+) -> abi::envoy_dynamic_module_type_network_filter_config_timer_module_ptr {
+  &MOCK_CONFIG_TIMER_BYTE as *const u8 as *mut std::ffi::c_void
+}
+
+#[no_mangle]
+pub extern "C" fn envoy_dynamic_module_callback_network_filter_config_timer_enable(
+  _timer_ptr: abi::envoy_dynamic_module_type_network_filter_config_timer_module_ptr,
+  delay_milliseconds: u64,
+) {
+  MOCK_CONFIG_TIMER_DELAY_MS.store(delay_milliseconds, std::sync::atomic::Ordering::SeqCst);
+  MOCK_CONFIG_TIMER_ENABLED.store(true, std::sync::atomic::Ordering::SeqCst);
+}
+
+#[no_mangle]
+pub extern "C" fn envoy_dynamic_module_callback_network_filter_config_timer_disable(
+  _timer_ptr: abi::envoy_dynamic_module_type_network_filter_config_timer_module_ptr,
+) {
+  MOCK_CONFIG_TIMER_ENABLED.store(false, std::sync::atomic::Ordering::SeqCst);
+}
+
+#[no_mangle]
+pub extern "C" fn envoy_dynamic_module_callback_network_filter_config_timer_enabled(
+  _timer_ptr: abi::envoy_dynamic_module_type_network_filter_config_timer_module_ptr,
+) -> bool {
+  MOCK_CONFIG_TIMER_ENABLED.load(std::sync::atomic::Ordering::SeqCst)
+}
+
+#[no_mangle]
+pub extern "C" fn envoy_dynamic_module_callback_network_filter_config_timer_delete(
+  _timer_ptr: abi::envoy_dynamic_module_type_network_filter_config_timer_module_ptr,
+) {
+  MOCK_CONFIG_TIMER_DELETED.store(true, std::sync::atomic::Ordering::SeqCst);
+}
+
+#[test]
+fn test_network_filter_config_new_timer_enable_disable_drop() {
+  let _guard = CONFIG_TIMER_TEST_LOCK
+    .lock()
+    .unwrap_or_else(|e| e.into_inner());
+  reset_config_timer_mocks();
+  let config = EnvoyNetworkFilterConfigImpl {
+    raw: std::ptr::null_mut(),
+  };
+  let timer = config.new_timer();
+  assert_ne!(timer.id(), 0);
+  assert!(!timer.enabled());
+  timer.enable(std::time::Duration::from_millis(250));
+  assert!(timer.enabled());
+  assert_eq!(
+    MOCK_CONFIG_TIMER_DELAY_MS.load(std::sync::atomic::Ordering::SeqCst),
+    250
+  );
+  timer.disable();
+  assert!(!timer.enabled());
+  assert!(!MOCK_CONFIG_TIMER_DELETED.load(std::sync::atomic::Ordering::SeqCst));
+  drop(timer);
+  assert!(MOCK_CONFIG_TIMER_DELETED.load(std::sync::atomic::Ordering::SeqCst));
+  reset_config_timer_mocks();
+}
+
+#[test]
+fn test_network_filter_config_timer_enable_saturates_huge_delay() {
+  let _guard = CONFIG_TIMER_TEST_LOCK
+    .lock()
+    .unwrap_or_else(|e| e.into_inner());
+  reset_config_timer_mocks();
+  let config = EnvoyNetworkFilterConfigImpl {
+    raw: std::ptr::null_mut(),
+  };
+  let timer = config.new_timer();
+  timer.enable(std::time::Duration::from_secs(u64::MAX));
+  assert_eq!(
+    MOCK_CONFIG_TIMER_DELAY_MS.load(std::sync::atomic::Ordering::SeqCst),
+    u64::MAX
+  );
+  drop(timer);
+  reset_config_timer_mocks();
+}
+
+#[test]
+fn test_network_filter_config_timer_fired_callback() {
+  let _guard = CONFIG_TIMER_TEST_LOCK
+    .lock()
+    .unwrap_or_else(|e| e.into_inner());
+  reset_config_timer_mocks();
+  static FIRED_TIMER_ID: AtomicUsize = AtomicUsize::new(0);
+  static FIRED_CONFIG_ENVOY_PTR: AtomicUsize = AtomicUsize::new(0);
+  struct TestNetworkFilterConfig;
+  impl<ENF: EnvoyNetworkFilter> NetworkFilterConfig<ENF> for TestNetworkFilterConfig {
+    fn new_network_filter(&self, _envoy: &mut ENF) -> Box<dyn NetworkFilter<ENF>> {
+      Box::new(TestNetworkFilter)
+    }
+
+    fn on_config_timer_fired(
+      &self,
+      envoy_config: &mut EnvoyNetworkFilterConfigImpl,
+      timer: &dyn EnvoyNetworkFilterConfigTimer,
+    ) {
+      FIRED_CONFIG_ENVOY_PTR.store(
+        envoy_config.raw as usize,
+        std::sync::atomic::Ordering::SeqCst,
+      );
+      FIRED_TIMER_ID.store(timer.id(), std::sync::atomic::Ordering::SeqCst);
+      // Re-arming through the non-owning reference keeps the timer periodic.
+      timer.enable(std::time::Duration::from_millis(40));
+    }
+  }
+  struct TestNetworkFilter;
+  impl<ENF: EnvoyNetworkFilter> NetworkFilter<ENF> for TestNetworkFilter {}
+
+  let new_fn: NewNetworkFilterConfigFunction<EnvoyNetworkFilterConfigImpl, EnvoyNetworkFilterImpl> =
+    |_, _, _| Some(Box::new(TestNetworkFilterConfig));
+  let config_ptr = network::init_network_filter_config(
+    &mut EnvoyNetworkFilterConfigImpl {
+      raw: std::ptr::null_mut(),
+    },
+    "test_name",
+    b"test_config",
+    &new_fn,
+  );
+  let timer_ptr = &MOCK_CONFIG_TIMER_BYTE as *const u8 as *mut std::ffi::c_void;
+  let config_envoy_ptr = 0x1234usize as *mut std::ffi::c_void;
+  envoy_dynamic_module_on_network_filter_config_timer_fired(
+    config_envoy_ptr,
+    config_ptr,
+    timer_ptr,
+  );
+  assert_eq!(
+    FIRED_TIMER_ID.load(std::sync::atomic::Ordering::SeqCst),
+    timer_ptr as usize
+  );
+  // The hook gets the Envoy config handle, so it can emit metrics or create timers.
+  assert_eq!(
+    FIRED_CONFIG_ENVOY_PTR.load(std::sync::atomic::Ordering::SeqCst),
+    config_envoy_ptr as usize
+  );
+  assert!(MOCK_CONFIG_TIMER_ENABLED.load(std::sync::atomic::Ordering::SeqCst));
+  assert_eq!(
+    MOCK_CONFIG_TIMER_DELAY_MS.load(std::sync::atomic::Ordering::SeqCst),
+    40
+  );
+  // The non-owning reference must not delete the timer.
+  assert!(!MOCK_CONFIG_TIMER_DELETED.load(std::sync::atomic::Ordering::SeqCst));
+  unsafe {
+    envoy_dynamic_module_on_network_filter_config_destroy(config_ptr);
+  }
+  reset_config_timer_mocks();
+}
+
+#[test]
+fn test_network_filter_config_timer_fired_default_is_noop() {
+  struct TestNetworkFilterConfig;
+  impl<ENF: EnvoyNetworkFilter> NetworkFilterConfig<ENF> for TestNetworkFilterConfig {
+    fn new_network_filter(&self, _envoy: &mut ENF) -> Box<dyn NetworkFilter<ENF>> {
+      Box::new(TestNetworkFilter)
+    }
+  }
+  struct TestNetworkFilter;
+  impl<ENF: EnvoyNetworkFilter> NetworkFilter<ENF> for TestNetworkFilter {}
+
+  let new_fn: NewNetworkFilterConfigFunction<EnvoyNetworkFilterConfigImpl, EnvoyNetworkFilterImpl> =
+    |_, _, _| Some(Box::new(TestNetworkFilterConfig));
+  let config_ptr = network::init_network_filter_config(
+    &mut EnvoyNetworkFilterConfigImpl {
+      raw: std::ptr::null_mut(),
+    },
+    "test_name",
+    b"test_config",
+    &new_fn,
+  );
+  envoy_dynamic_module_on_network_filter_config_timer_fired(
+    std::ptr::null_mut(),
+    config_ptr,
+    std::ptr::null_mut(),
+  );
+  unsafe {
+    envoy_dynamic_module_on_network_filter_config_destroy(config_ptr);
+  }
+}
+
 #[test]
 fn test_envoy_dynamic_module_on_network_filter_new_destroy() {
   static DROPPED: AtomicBool = AtomicBool::new(false);
@@ -18654,6 +18852,28 @@ pub extern "C" fn envoy_dynamic_module_callback_http_filter_config_disable_hooks
   hooks != u64::MAX
 }
 
+// The calls the HTTP filter config set rejection message stub received on this test's thread.
+thread_local! {
+  static HTTP_FILTER_CONFIG_SET_REJECTION_MESSAGE_CALLS: std::cell::RefCell<Vec<(usize, String)>> =
+    const { std::cell::RefCell::new(Vec::new()) };
+}
+
+// Accepts any message but one, so the test sees both results pass through.
+#[no_mangle]
+pub extern "C" fn envoy_dynamic_module_callback_http_filter_config_set_rejection_message(
+  filter_config_envoy_ptr: abi::envoy_dynamic_module_type_http_filter_config_envoy_ptr,
+  rejection_message: abi::envoy_dynamic_module_type_module_buffer,
+) -> bool {
+  let message = module_buffer_to_string(rejection_message);
+  let recorded = message != "late";
+  HTTP_FILTER_CONFIG_SET_REJECTION_MESSAGE_CALLS.with(|calls| {
+    calls
+      .borrow_mut()
+      .push((filter_config_envoy_ptr as usize, message));
+  });
+  recorded
+}
+
 #[no_mangle]
 pub extern "C" fn envoy_dynamic_module_callback_http_filter_config_get_load_shed_point(
   filter_config_envoy_ptr: abi::envoy_dynamic_module_type_http_filter_config_envoy_ptr,
@@ -18718,6 +18938,24 @@ fn test_http_filter_config_disable_hooks() {
     *HTTP_FILTER_CONFIG_DISABLE_HOOKS_CALLS.lock().unwrap(),
     vec![(0x5eed, 0x3f), (0x5eed, u64::MAX)]
   );
+}
+
+// The SDK passes the message and the result through as they are.
+#[test]
+fn test_http_filter_config_set_rejection_message() {
+  let raw_ptr = 0x5eed as abi::envoy_dynamic_module_type_http_filter_config_envoy_ptr;
+  let mut config = EnvoyHttpFilterConfigImpl { raw_ptr };
+  assert!(config.set_rejection_message("invalid directive at line 3"));
+  assert!(!config.set_rejection_message("late"));
+  HTTP_FILTER_CONFIG_SET_REJECTION_MESSAGE_CALLS.with(|calls| {
+    assert_eq!(
+      *calls.borrow(),
+      vec![
+        (0x5eed, "invalid directive at line 3".to_string()),
+        (0x5eed, "late".to_string()),
+      ]
+    );
+  });
 }
 
 #[test]
