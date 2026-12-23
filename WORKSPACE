@@ -42,14 +42,13 @@ ENVOY_REPO = "envoy"
 # persist the option in `user.bazelrc`.
 http_archive(
     name = "envoy",
-    patch_args = ["-p1"],
-    # Keep the HBONE adapter in proxy; only the contrib peer-metadata listener
-    # allowlist needs to be extended in the pinned Envoy dependency.
-    patches = ["//patches:envoy-hbone-peer-metadata.patch"],
     sha256 = ENVOY_SHA256,
     strip_prefix = ENVOY_REPO + "-" + ENVOY_SHA,
     url = "https://github.com/" + ENVOY_ORG + "/" + ENVOY_REPO + "/archive/" + ENVOY_SHA + ".tar.gz",
+    # Keep the HBONE adapter in proxy; only the contrib peer-metadata listener
+    # allowlist needs to be extended in the pinned Envoy dependency.
     patches = [
+        "//patches:envoy-hbone-peer-metadata.patch",
         "//ossm/patches:enable-luajit2-repo.patch",
         "//ossm/patches:use-python-from-host.patch",
         "//ossm/patches:ppc64le-openssl.patch",
