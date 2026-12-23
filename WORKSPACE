@@ -29,10 +29,10 @@ new_local_repository(
 # 1. Determine SHA256 `wget https://github.com/envoyproxy/envoy/archive/$COMMIT.tar.gz && sha256sum $COMMIT.tar.gz`
 # 2. Update .bazelversion, envoy.bazelrc and .bazelrc if needed.
 #
-# Commit date: 2026-12-10
-ENVOY_SHA = "2fbf1c92e64724bd04a474652ce5470e0ca95d6a"
+# Commit date: 2026-12-17
+ENVOY_SHA = "968ba78a732f95bf21f2a22fcfeafd659466979a"
 
-ENVOY_SHA256 = "c30de6ef25f315810e50bccdcece99dcff14bfd5dd0318f0a582de2a24e25981"
+ENVOY_SHA256 = "5e545bd38e83ac15a81d82949bd78ed68072bbfdb55732ece4ba58043d2256b4"
 
 ENVOY_ORG = "envoyproxy"
 
@@ -42,6 +42,10 @@ ENVOY_REPO = "envoy"
 # persist the option in `user.bazelrc`.
 http_archive(
     name = "envoy",
+    patch_args = ["-p1"],
+    # Keep the HBONE adapter in proxy; only the contrib peer-metadata listener
+    # allowlist needs to be extended in the pinned Envoy dependency.
+    patches = ["//patches:envoy-hbone-peer-metadata.patch"],
     sha256 = ENVOY_SHA256,
     strip_prefix = ENVOY_REPO + "-" + ENVOY_SHA,
     url = "https://github.com/" + ENVOY_ORG + "/" + ENVOY_REPO + "/archive/" + ENVOY_SHA + ".tar.gz",
