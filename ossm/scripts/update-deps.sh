@@ -142,9 +142,9 @@ if [ -d "${CACHE_DIR}" ]; then
 fi
 
 echo ">> Applying PPC source patches"
+# (toolchains-llvm patch is applied at fetch time; see MODULE.bazel.)
 for p in \
-  v8-maglev-ppc64le.patch \
-  toolchains-llvm-ppc64le.patch
+  v8-maglev-ppc64le.patch
 do
   git apply --check "ossm/patches/ppc64le/${p}"
   git apply "ossm/patches/ppc64le/${p}"
@@ -152,6 +152,8 @@ done
 
 echo ">> Applying s390x source patches"
 for p in ossm/patches/s390x/*.patch; do
+  # toolchains-llvm patch is applied at fetch time; see MODULE.bazel.
+  if [ "${p##*/}" = "toolchains-llvm-s390x.patch" ]; then continue; fi
   git apply --check "${p}"
   git apply "${p}"
 done
