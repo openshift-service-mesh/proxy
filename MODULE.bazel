@@ -155,6 +155,16 @@ use_repo(envoy_toolchains_ext, "clang_platform")
 # module directly, downstream modules provide their own toolchain.
 bazel_dep(name = "toolchains_llvm", version = "1.9.1.envoy", dev_dependency = True)
 
+# OSSM: s390x/ppc64le target support for the arch keys in llvm.toolchain below.
+single_version_override(
+    module_name = "toolchains_llvm",
+    patch_strip = 4,
+    patches = [
+        "//ossm/patches:ppc64le/toolchains-llvm-ppc64le.patch",
+        "//ossm/patches:s390x/toolchains-llvm-s390x.patch",
+    ],
+)
+
 # Envoy declares its Go SDK with `dev_dependency = True`, which is ignored
 # when envoy isn't the root module. Without a root declaration, rules_go
 # falls back to the first transitive SDK (protoc-gen-validate's go 1.24.0)
@@ -375,6 +385,21 @@ llvm.toolchain(
     # the static libstdc++ (libstdc++-static / libstdc++-devel) in the build
     # container. Use "dynamic-stdc++" here for `-l:libstdc++.so` instead.
     stdlib = {"": "stdc++"},
+    # OSSM: gcc-toolset-15 C++ headers (RHEL 9 buildroot only, not for upstream).
+    cxx_builtin_include_directories = {
+        "linux-x86_64": [
+            "/opt/rh/gcc-toolset-15/root/usr/include/c++/15",
+        ],
+        "linux-aarch64": [
+            "/opt/rh/gcc-toolset-15/root/usr/include/c++/15",
+        ],
+        "linux-s390x": [
+            "/opt/rh/gcc-toolset-15/root/usr/include/c++/15",
+        ],
+        "linux-ppc64le": [
+            "/opt/rh/gcc-toolset-15/root/usr/include/c++/15",
+        ],
+    },
 )
 llvm.toolchain_root(
     name = "llvm_host",
