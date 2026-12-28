@@ -36,7 +36,8 @@ bool allowedInternalListener(const Network::Address::Instance& address) {
   }
   // internal_outbound is a listener name used in proxy e2e tests, so we allow it here as well.
   return *name == "connect_originate" || *name == "inner_connect_originate" ||
-         *name == "internal_outbound";
+         *name == "connect_originate_hbone_adapter" ||
+         *name == "inner_connect_originate_hbone_adapter" || *name == "internal_outbound";
 }
 
 bool discoveryDisabled(const ::envoy::config::core::v3::Metadata& metadata) {
@@ -269,7 +270,10 @@ bool UpstreamFilter::disableDiscovery() const {
     return true;
   }
 
-  if (discoveryDisabled(*host->metadata()) || discoveryDisabled(host->cluster().metadata())) {
+  // Hosts built from endpoints without metadata have no metadata object.
+  const auto& host_metadata = host->metadata();
+  if ((host_metadata != nullptr && discoveryDisabled(*host_metadata)) ||
+      discoveryDisabled(host->cluster().metadata())) {
     ENVOY_LOG(trace, "Peer metadata discovery explicitly disabled via metadata");
     return true;
   }

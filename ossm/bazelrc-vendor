@@ -132,6 +132,7 @@ build --override_repository=rules_foreign_cc_framework_toolchains=%workspace%/os
 build --override_repository=rules_fuzzing=%workspace%/ossm/vendor/rules_fuzzing
 build --override_repository=rules_fuzzing_oss_fuzz=%workspace%/ossm/vendor/rules_fuzzing_oss_fuzz
 build --override_repository=rules_java=%workspace%/ossm/vendor/rules_java
+build --override_repository=rules_jvm_external=%workspace%/ossm/vendor/rules_jvm_external
 build --override_repository=rules_license=%workspace%/ossm/vendor/rules_license
 build --override_repository=rules_nodejs=%workspace%/ossm/vendor/rules_nodejs
 build --override_repository=rules_oci=%workspace%/ossm/vendor/rules_oci
