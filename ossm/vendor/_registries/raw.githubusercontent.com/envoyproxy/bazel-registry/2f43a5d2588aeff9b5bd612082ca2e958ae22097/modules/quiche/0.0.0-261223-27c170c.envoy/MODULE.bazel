@@ -1,6 +1,6 @@
 module(
     name = "quiche",
-    version = "0.0.0-261214-0702d55.envoy",
+    version = "0.0.0-261223-27c170c.envoy",
     compatibility_level = 1,
 )
 
