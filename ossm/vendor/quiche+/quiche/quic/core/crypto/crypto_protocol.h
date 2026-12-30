@@ -178,6 +178,8 @@ DEFINE_STATIC_QUIC_TAG(B2RC);  // Disable Reno-coexistence for
 DEFINE_STATIC_QUIC_TAG(BSAO);  // Avoid Overestimation in
                                // Bandwidth Sampler with ack
                                // aggregation
+DEFINE_STATIC_QUIC_TAG(BS1S);  // Generate one bandwidth
+                               // sample per ack event
 DEFINE_STATIC_QUIC_TAG(B2DL);  // Increase inflight_hi based
                                // on delievered, not inflight.
 DEFINE_STATIC_QUIC_TAG(B201);  // DEPRECATED
@@ -200,8 +202,22 @@ DEFINE_STATIC_QUIC_TAG(BB2S);  // Exit STARTUP on
                                // rounds in a row.
 DEFINE_STATIC_QUIC_TAG(B3NP);  // For BBRv3, disable precautionary
                                // bandwidth probing.
+DEFINE_STATIC_QUIC_TAG(B3P7);  // For BBRv3, use 0.75x BDP as the PROBE_RTT
+                               // inflight target.
+DEFINE_STATIC_QUIC_TAG(B3PA);  // For BBRv3, adapt PROBE_RTT cwnd using
+                               // delivered * long_term_min_rtt / rtt.
+DEFINE_STATIC_QUIC_TAG(B3RI);  // For BBRv3, trigger PROBE_RTT early on a
+                               // persistent upward shift in propagation RTT.
 DEFINE_STATIC_QUIC_TAG(BTSC);  // Clamp BBR bandwidth samples using QUIC
                                // receive timestamps.
+DEFINE_STATIC_QUIC_TAG(RTSQ);  // Negotiate QUIC receive timestamps using
+                               // QuicClock only.
+DEFINE_STATIC_QUIC_TAG(RTSK);  // Negotiate QUIC receive timestamps using
+                               // kernel timestamps only.
+DEFINE_STATIC_QUIC_TAG(RTSF);  // Negotiate QUIC receive timestamps using
+                               // kernel timestamps with QuicClock fallback.
+DEFINE_STATIC_QUIC_TAG(RTS1);  // Limit negotiated QUIC receive timestamps per
+                               // ACK to 1 when combined with RTS[QKF].
 DEFINE_STATIC_QUIC_TAG(NTLP);  // No tail loss probe
 DEFINE_STATIC_QUIC_TAG(1TLP);  // 1 tail loss probe
 DEFINE_STATIC_QUIC_TAG(1RTO);  // Send 1 packet upon RTO
@@ -221,10 +237,21 @@ DEFINE_STATIC_QUIC_TAG(AKDU);  // Unlimited number of packets
                                // received before acking
 DEFINE_STATIC_QUIC_TAG(AKDF);  // Use min(1ms, SmoothedRTT) as the ack
                                // decimation delay floor.
-DEFINE_STATIC_QUIC_TAG(AFF1);  // Use SRTT in building
-                               // AckFrequencyFrame.
-DEFINE_STATIC_QUIC_TAG(AFF2);  // Send AckFrequencyFrame upon
-                               // handshake completion.
+DEFINE_STATIC_QUIC_TAG(AFF1);  // DEPRECATED
+DEFINE_STATIC_QUIC_TAG(AFF2);  // DEPRECATED
+DEFINE_STATIC_QUIC_TAG(AFF4);  // Dynamically send AckFrequencyFrame based on
+                               // floor(CWND / 4), SRTT, and reordering.
+DEFINE_STATIC_QUIC_TAG(AFF6);  // Dynamically send AckFrequencyFrame based on
+                               // round(CWND / 6), SRTT, and reordering.
+DEFINE_STATIC_QUIC_TAG(AFF8);  // Dynamically send AckFrequencyFrame based on
+                               // ceil(CWND / 8), SRTT, and reordering.
+DEFINE_STATIC_QUIC_TAG(AFFT);  // When the peer supports ACK_FREQUENCY, bundle
+                               // an IMMEDIATE_ACK with a stream FIN when there
+                               // is no other data to send.
+DEFINE_STATIC_QUIC_TAG(AFFP);  // With AFF4, AFF6, or AFF8, compute PTO using
+                               // at least the peer's max_ack_delay transport
+                               // parameter, even if ACK_FREQUENCY requested a
+                               // smaller max_ack_delay.
 DEFINE_STATIC_QUIC_TAG(AFIA);  // Send MinAckDelay transport parameter to allow
                                // receipt of ACK_FREQUENCY and IMMEDIATE_ACK
 DEFINE_STATIC_QUIC_TAG(SSLR);  // Slow Start Large Reduction.

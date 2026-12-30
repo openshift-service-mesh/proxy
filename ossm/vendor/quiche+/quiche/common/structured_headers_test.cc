@@ -5,9 +5,12 @@
 #include "quiche/common/structured_headers.h"
 
 #include <cmath>
+#include <cstddef>
+#include <cstdint>
 #include <limits>
 #include <optional>
 #include <string>
+#include <type_traits>
 #include <utility>
 
 #include "quiche/common/platform/api/quiche_test.h"
@@ -301,6 +304,12 @@ const struct DictionaryTestCase {
                  {{"a", {Item(true), {BooleanParam("b", true)}}}})},
      nullptr},
 };
+template <typename T>
+constexpr bool kPointerConversionDisallowed =
+    !std::is_constructible_v<Item, T> && !std::is_convertible_v<T, Item> &&
+    !std::is_constructible_v<ItemView, T> &&
+    !std::is_convertible_v<T, ItemView>;
+
 }  // namespace
 
 TEST(StructuredHeaderTest, ParseBareItem) {
@@ -610,6 +619,7 @@ TEST(StructuredHeaderTest, SerializeUnparseableDecimals) {
     double value;
     const char* canonical;
   } float_test_cases[] = {
+      {"zero", 0.0, "0.0"},
       {"negative 0", -0.0, "0.0"},
       {"-0.0001", -0.0001, "0.0"},
       {"-0.0005 rounds half to even zero", -0.0005, "0.0"},
@@ -617,7 +627,13 @@ TEST(StructuredHeaderTest, SerializeUnparseableDecimals) {
       {"just below -0.0005 rounds to -0.001", -std::nextafter(0.0005, 1.0),
        "-0.001"},
       {"0.0001", 0.0001, "0.0"},
+      {"0.0005 rounds half to even zero", 0.0005, "0.0"},
+      {"just above 0.0005 rounds to 0.001", std::nextafter(0.0005, 1.0),
+       "0.001"},
       {"0.0000001", 0.0000001, "0.0"},
+      {"leading zero fractional digit", 0.01, "0.01"},
+      {"leading zero fractional digit with integer part", 1.05, "1.05"},
+      {"middle zero fractional digit", 1.105, "1.105"},
       {"1.0001", 1.0001, "1.0"},
       {"1.0009", 1.0009, "1.001"},
       {"round positive odd decimal", 0.0015, "0.002"},
@@ -723,12 +739,6 @@ TEST(StructuredHeaderTest, DictionaryConstructors) {
   EXPECT_FALSE(dict_copy.empty());
   EXPECT_EQ(1U, dict_copy.size());
   EXPECT_EQ(dict, dict_copy);
-
-  const Dictionary dict_init{{{key0, member0}, {key1, member1}}};
-  EXPECT_FALSE(dict_init.empty());
-  EXPECT_EQ(2U, dict_init.size());
-  EXPECT_EQ(member0, dict_init.at(key0));
-  EXPECT_EQ(member1, dict_init.at(key1));
 
   const Dictionary dict_unique(Dictionary::unique_keys,
                                {{key0, member0}, {key1, member1}});
@@ -930,6 +940,114 @@ TEST(StructuredHeaderTest, ParameterizedMemberGetWithParams) {
     ASSERT_TRUE(inner_list_ptr);
     EXPECT_EQ(*inner_list_ptr, InnerList(items, params));
   }
+}
+
+TEST(StructuredHeaderTest, PointerConversionDisallowed) {
+  struct Dummy {};
+
+  static_assert(kPointerConversionDisallowed<const char*>);
+  static_assert(kPointerConversionDisallowed<char*>);
+  static_assert(kPointerConversionDisallowed<const char (&)[6]>);
+  static_assert(kPointerConversionDisallowed<int*>);
+  static_assert(kPointerConversionDisallowed<const int*>);
+  static_assert(kPointerConversionDisallowed<volatile int*>);
+  static_assert(kPointerConversionDisallowed<const volatile int*>);
+  static_assert(kPointerConversionDisallowed<void*>);
+  static_assert(kPointerConversionDisallowed<const void*>);
+  static_assert(kPointerConversionDisallowed<volatile void*>);
+  static_assert(kPointerConversionDisallowed<void (*)()>);
+  static_assert(kPointerConversionDisallowed<void (*)() noexcept>);
+  static_assert(kPointerConversionDisallowed<void (&)()>);
+  static_assert(kPointerConversionDisallowed<int Dummy::*>);
+  static_assert(kPointerConversionDisallowed<const int Dummy::*>);
+  static_assert(kPointerConversionDisallowed<void (Dummy::*)()>);
+  static_assert(kPointerConversionDisallowed<void (Dummy::*)() const>);
+  static_assert(kPointerConversionDisallowed<void (Dummy::*)() noexcept>);
+  static_assert(kPointerConversionDisallowed<std::nullptr_t>);
+}
+
+TEST(StructuredHeaderTest, ScalarConstructors) {
+  // Accepted integer types widen losslessly into int64_t.
+  static_assert(std::is_constructible_v<Item, int8_t>);
+  static_assert(std::is_constructible_v<Item, uint8_t>);
+  static_assert(std::is_constructible_v<Item, int16_t>);
+  static_assert(std::is_constructible_v<Item, uint16_t>);
+  static_assert(std::is_constructible_v<Item, int32_t>);
+  static_assert(std::is_constructible_v<Item, uint32_t>);
+  static_assert(std::is_constructible_v<Item, int64_t>);
+  static_assert(std::is_constructible_v<Item, int>);
+  static_assert(std::is_constructible_v<Item, decltype(42L)>);
+  static_assert(std::is_constructible_v<Item, decltype(42LL)>);
+  static_assert(std::is_constructible_v<Item, float>);
+  static_assert(std::is_constructible_v<Item, double>);
+  static_assert(std::is_constructible_v<Item, bool>);
+  static_assert(!std::is_convertible_v<int, Item>);
+
+  static_assert(std::is_convertible_v<int8_t, ItemView>);
+  static_assert(std::is_convertible_v<uint8_t, ItemView>);
+  static_assert(std::is_convertible_v<int16_t, ItemView>);
+  static_assert(std::is_convertible_v<uint16_t, ItemView>);
+  static_assert(std::is_convertible_v<int32_t, ItemView>);
+  static_assert(std::is_convertible_v<uint32_t, ItemView>);
+  static_assert(std::is_convertible_v<int64_t, ItemView>);
+  static_assert(std::is_convertible_v<int, ItemView>);
+  static_assert(std::is_convertible_v<decltype(42L), ItemView>);
+  static_assert(std::is_convertible_v<decltype(42LL), ItemView>);
+  static_assert(std::is_convertible_v<float, ItemView>);
+  static_assert(std::is_convertible_v<double, ItemView>);
+  static_assert(std::is_convertible_v<bool, ItemView>);
+
+  // Character types, 64-bit unsigned integers, and pointers are rejected.
+  static_assert(!std::is_constructible_v<Item, char>);
+  static_assert(!std::is_constructible_v<Item, wchar_t>);
+#ifdef __cpp_char8_t
+  static_assert(!std::is_constructible_v<Item, char8_t>);
+#endif
+  static_assert(!std::is_constructible_v<Item, char16_t>);
+  static_assert(!std::is_constructible_v<Item, char32_t>);
+  static_assert(!std::is_constructible_v<Item, uint64_t>);
+  static_assert(!std::is_constructible_v<Item, decltype(42ULL)>);
+  static_assert(!std::is_constructible_v<Item, const char*>);
+  static_assert(!std::is_constructible_v<Item, int*>);
+  static_assert(!std::is_constructible_v<Item, void*>);
+  static_assert(!std::is_constructible_v<Item, std::nullptr_t>);
+
+  static_assert(!std::is_constructible_v<ItemView, char>);
+  static_assert(!std::is_constructible_v<ItemView, wchar_t>);
+#ifdef __cpp_char8_t
+  static_assert(!std::is_constructible_v<ItemView, char8_t>);
+#endif
+  static_assert(!std::is_constructible_v<ItemView, char16_t>);
+  static_assert(!std::is_constructible_v<ItemView, char32_t>);
+  static_assert(!std::is_constructible_v<ItemView, uint64_t>);
+  static_assert(!std::is_constructible_v<ItemView, decltype(42ULL)>);
+  static_assert(!std::is_constructible_v<ItemView, const char*>);
+  static_assert(!std::is_constructible_v<ItemView, int*>);
+  static_assert(!std::is_constructible_v<ItemView, void*>);
+  static_assert(!std::is_constructible_v<ItemView, std::nullptr_t>);
+
+  EXPECT_EQ(Item(std::numeric_limits<int8_t>::min()).GetInteger(), -128);
+  EXPECT_EQ(Item(std::numeric_limits<uint8_t>::max()).GetInteger(), 255);
+  EXPECT_EQ(Item(std::numeric_limits<int16_t>::min()).GetInteger(), -32768);
+  EXPECT_EQ(Item(std::numeric_limits<uint16_t>::max()).GetInteger(), 65535);
+  EXPECT_EQ(Item(std::numeric_limits<int32_t>::min()).GetInteger(),
+            -2147483648LL);
+  EXPECT_EQ(Item(std::numeric_limits<uint32_t>::max()).GetInteger(),
+            4294967295LL);
+  EXPECT_EQ(Item(42).GetInteger(), 42);
+  EXPECT_EQ(Item(42L).GetInteger(), 42);
+  EXPECT_EQ(Item(42LL).GetInteger(), 42);
+  EXPECT_EQ(Item(1.5f).GetDecimal(), 1.5);
+  EXPECT_EQ(Item(true).GetBoolean(), true);
+
+  EXPECT_EQ(SerializeItem(std::numeric_limits<int8_t>::min()), "-128");
+  EXPECT_EQ(SerializeItem(std::numeric_limits<uint8_t>::max()), "255");
+  EXPECT_EQ(SerializeItem(std::numeric_limits<uint32_t>::max()), "4294967295");
+  EXPECT_EQ(SerializeItem(42), "42");
+  EXPECT_EQ(SerializeItem(42L), "42");
+  EXPECT_EQ(SerializeItem(42LL), "42");
+  EXPECT_EQ(SerializeItem(1.5f), "1.5");
+  EXPECT_EQ(SerializeItem(true), "?1");
 }
 
 }  // namespace structured_headers

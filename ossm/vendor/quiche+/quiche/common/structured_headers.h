@@ -5,6 +5,7 @@
 #ifndef QUICHE_COMMON_STRUCTURED_HEADERS_H_
 #define QUICHE_COMMON_STRUCTURED_HEADERS_H_
 
+#include <concepts>
 #include <cstddef>
 #include <cstdint>
 #include <map>
@@ -58,6 +59,26 @@ namespace structured_headers {
 // present in Structured Header values, and will cause the entire header to fail
 // to parse.)
 
+namespace internal {
+
+template <typename T>
+concept CharacterType = std::same_as<T, char> || std::same_as<T, wchar_t> ||
+#ifdef __cpp_char8_t
+                        std::same_as<T, char8_t> ||
+#endif
+                        std::same_as<T, char16_t> || std::same_as<T, char32_t>;
+
+// Matches integer types (other than `int64_t` itself) whose entire value range
+// fits losslessly in `int64_t`. Excludes `bool`, character types, and unsigned
+// types at least 64 bits wide (whose values above `INT64_MAX` would wrap).
+template <typename T>
+concept Int64Widening =
+    !std::same_as<T, int64_t> && !std::same_as<T, bool> && !CharacterType<T> &&
+    ((std::signed_integral<T> && sizeof(T) <= sizeof(int64_t)) ||
+     (std::unsigned_integral<T> && sizeof(T) < sizeof(int64_t)));
+
+}  // namespace internal
+
 class QUICHE_EXPORT Item {
  public:
   enum ItemType {
@@ -99,12 +120,17 @@ class QUICHE_EXPORT Item {
 
   Item() noexcept;
   explicit Item(int64_t value) noexcept;
+  template <typename T>
+    requires(internal::Int64Widening<T>)
+  explicit Item(T value) noexcept : Item(static_cast<int64_t>(value)) {}
   explicit Item(double value) noexcept;
   explicit Item(bool value) noexcept;
 
-  // Prevent pointers from implicitly converting to bool.
+  // Prevent pointers and pointer-to-member types from converting to bool.
   template <typename T>
-  explicit Item(const T*) = delete;
+  explicit Item(T*) = delete;
+  template <typename T, typename C>
+  explicit Item(T C::*) = delete;
   explicit Item(std::nullptr_t) = delete;
 
   Item(string_t, const char* value);
@@ -206,9 +232,6 @@ class QUICHE_EXPORT Item {
 
 // Returns a human-readable representation of an ItemType.
 QUICHE_EXPORT absl::string_view ItemTypeToString(Item::ItemType type);
-
-// Returns `true` if the string is a valid Token value.
-QUICHE_EXPORT bool IsValidToken(absl::string_view str);
 
 // Holds a ParameterizedIdentifier (draft 9 only). The contained Item must be a
 // Token, and there may be any number of parameters. Parameter ordering is not
@@ -342,6 +365,10 @@ struct QUICHE_EXPORT ParameterizedMember {
 using DictionaryMember = std::pair<std::string, ParameterizedMember>;
 
 // Structured Headers RFC8941 Dictionary.
+//
+// Members are stored in insertion order in an underlying vector, so key-based
+// lookups (`operator[](absl::string_view)`, `at(absl::string_view)`, `find()`,
+// and `contains()`) take O(N) time.
 class QUICHE_EXPORT Dictionary {
  public:
   using iterator = std::vector<DictionaryMember>::iterator;
@@ -361,20 +388,16 @@ class QUICHE_EXPORT Dictionary {
   Dictionary(const Dictionary&);
   Dictionary(Dictionary&&) noexcept;
 
-  // |members| must not contain duplicate keys (enforced via QUICHE_DCHECK). Use
-  // operator[](absl::string_view) when duplicate keys need to overwrite earlier
-  // values or when you cannot statically guarantee that the keys are unique.
+  // Constructs a Dictionary from a pre-built vector of members. `members` must
+  // not contain duplicate keys (enforced via `QUICHE_DCHECK`).
+  //
+  // Prefer this constructor over populating a Dictionary via
+  // `operator[](absl::string_view)` whenever keys are known to be unique (or
+  // can be deduplicated up front, e.g. with a hash map): it takes ownership of
+  // `members` in O(1) time (in non-debug builds), allows reserving capacity and
+  // moving keys directly, and avoids the O(N^2) linear lookups and intermediate
+  // default-construction of `ParameterizedMember` incurred by `operator[]`.
   Dictionary(unique_keys_t, std::vector<DictionaryMember> members) noexcept;
-
-  // Deprecated (b/580863224): Prefer Dictionary(Dictionary::unique_keys, ...)
-  // when keys are guaranteed unique, or operator[](absl::string_view) when
-  // duplicate keys need to overwrite earlier values or when you cannot
-  // statically guarantee that the keys are unique. This constructor stores
-  // |members| without deduplicating, causing key-based accessors (find(), at(),
-  // operator[]) to return the first entry for a duplicate key while
-  // SerializeDictionary() emits all entries (which resolves to the last entry
-  // when re-parsed per RFC 8941 Section 4.2.2).
-  explicit Dictionary(std::vector<DictionaryMember> members) noexcept;
   ~Dictionary();
   Dictionary& operator=(const Dictionary&);
   Dictionary& operator=(Dictionary&&) noexcept;
@@ -394,9 +417,15 @@ class QUICHE_EXPORT Dictionary {
   const ParameterizedMember& at(std::size_t idx) const
       ABSL_ATTRIBUTE_LIFETIME_BOUND;
 
-  // Consistent with std::map, if |key| does not exist in the Dictionary, then
-  // operator[](absl::string_view) will create an entry for it, but at() will
-  // abort the entire program.
+  // Consistent with `std::map`, if `key` does not exist in the Dictionary, then
+  // `operator[](absl::string_view)` creates an entry for it (by
+  // default-constructing an invalid `ParameterizedMember`), while `at()` aborts
+  // the program.
+  //
+  // Each call performs an O(N) linear scan, so populating N entries via
+  // `operator[]` takes O(N^2) time, copies each new key, and may repeatedly
+  // reallocate; prefer `Dictionary(Dictionary::unique_keys, ...)` when keys are
+  // unique or for large dictionaries.
   ParameterizedMember& operator[](absl::string_view key)
       ABSL_ATTRIBUTE_LIFETIME_BOUND;
   ParameterizedMember& at(absl::string_view key) ABSL_ATTRIBUTE_LIFETIME_BOUND;
@@ -491,13 +520,18 @@ class QUICHE_EXPORT ItemView final {
 
   ItemView() noexcept;
   ItemView(int64_t value) noexcept;
+  template <typename T>
+    requires(internal::Int64Widening<T>)
+  ItemView(T value) noexcept : ItemView(static_cast<int64_t>(value)) {}
   ItemView(double value) noexcept;
   ItemView(bool value) noexcept;
 
-  // Prevent pointers from implicitly converting to bool.
+  // Prevent pointers and pointer-to-member types from converting to bool.
   template <typename T>
-  explicit ItemView(const T*) = delete;
-  explicit ItemView(std::nullptr_t) = delete;
+  ItemView(T*) = delete;
+  template <typename T, typename C>
+  ItemView(T C::*) = delete;
+  ItemView(std::nullptr_t) = delete;
 
   ItemView(string_t,
            absl::string_view value ABSL_ATTRIBUTE_LIFETIME_BOUND) noexcept;

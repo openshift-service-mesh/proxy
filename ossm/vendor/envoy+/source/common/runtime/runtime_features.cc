@@ -118,6 +118,9 @@ RUNTIME_GUARD(envoy_reloadable_features_ext_proc_return_stop_iteration);
 // removal) with the configured Server::Options::drainStrategy() instead of always forcing
 // DrainStrategy::Immediate.
 RUNTIME_GUARD(envoy_reloadable_features_filter_chain_drain_uses_configured_strategy);
+// Defer clean upstream resets until encoder filters have delivered the complete response, so
+// asynchronous filters can drain buffered response data before stream teardown.
+RUNTIME_GUARD(envoy_reloadable_features_filter_manager_defer_no_error_reset);
 // When a filter drains the current data frame into the filter-manager buffer via
 // addDecoded/EncodedData() and then returns Continue (e.g. a wasm filter resuming after buffering),
 // forward that buffered data down the chain instead of the now-empty frame, so the frame is not
@@ -149,8 +152,6 @@ RUNTIME_GUARD(envoy_reloadable_features_geoip_sanitize_geo_headers);
 // See https://github.com/envoyproxy/envoy/issues/48070.
 RUNTIME_GUARD(envoy_reloadable_features_grpc_local_reply_requires_post);
 RUNTIME_GUARD(envoy_reloadable_features_grpc_side_stream_flow_control);
-RUNTIME_GUARD(envoy_reloadable_features_header_mutation_url_encode_query_params);
-RUNTIME_GUARD(envoy_reloadable_features_health_check_after_cluster_warming);
 RUNTIME_GUARD(envoy_reloadable_features_hide_transport_failure_reason_in_response_body);
 RUNTIME_GUARD(envoy_reloadable_features_hot_restart_propagate_stat_tags);
 RUNTIME_GUARD(envoy_reloadable_features_http1_allow_query_method);
@@ -255,6 +256,7 @@ RUNTIME_GUARD(envoy_reloadable_features_quic_report_zero_stream_limit_before_han
 RUNTIME_GUARD(envoy_reloadable_features_quic_send_server_preferred_address_to_all_clients);
 RUNTIME_GUARD(envoy_reloadable_features_quic_support_additional_ecdsa_curves);
 RUNTIME_GUARD(envoy_reloadable_features_quic_tls_handshake_stats);
+RUNTIME_GUARD(envoy_reloadable_features_quic_upstream_apply_tls_settings);
 RUNTIME_GUARD(envoy_reloadable_features_quic_upstream_auto_host_sni);
 RUNTIME_GUARD(envoy_reloadable_features_quic_upstream_client_certificates);
 RUNTIME_GUARD(envoy_reloadable_features_quic_upstream_reads_fixed_number_packets);
@@ -284,7 +286,6 @@ RUNTIME_GUARD(envoy_reloadable_features_sanitize_upstream_stream_duration_header
 RUNTIME_GUARD(envoy_reloadable_features_scope_upstream_tls_session_cache_by_sni);
 RUNTIME_GUARD(envoy_reloadable_features_shadow_policy_inherit_dynamic_metadata);
 RUNTIME_GUARD(envoy_reloadable_features_skip_partition_original_dst_hosts);
-RUNTIME_GUARD(envoy_reloadable_features_skip_pending_overflow_count_on_active_rq);
 RUNTIME_GUARD(envoy_reloadable_features_spiffe_validator_disable_resumption_for_dynamic_trust);
 RUNTIME_GUARD(envoy_reloadable_features_spiffe_validator_reject_empty_trust_bundle);
 RUNTIME_GUARD(envoy_reloadable_features_spiffe_validator_use_upstream_subject_alt_names);
@@ -321,7 +322,6 @@ RUNTIME_GUARD(envoy_reloadable_features_upstream_filter_local_reply_via_upstream
 // and paused/resumed reading counters.
 RUNTIME_GUARD(envoy_reloadable_features_upstream_filter_manager_watermark_propagation);
 RUNTIME_GUARD(envoy_reloadable_features_upstream_http_filters_correct_stats_prefix);
-RUNTIME_GUARD(envoy_reloadable_features_upstream_wasm_filter_uses_root_scope);
 RUNTIME_GUARD(envoy_reloadable_features_uri_template_mixed_variable_literals);
 RUNTIME_GUARD(envoy_reloadable_features_use_canonical_suffix_for_quic_brokenness);
 // Decide connection drain-close (HCM, TCP proxy, and the Mongo, Redis, Thrift and generic proxies)
@@ -346,6 +346,8 @@ RUNTIME_GUARD(envoy_reloadable_features_validate_retry_priority_config_at_load);
 // route configuration instead of sending another VHDS request and waiting for the response.
 RUNTIME_GUARD(envoy_reloadable_features_vhds_answered_alias_cache);
 RUNTIME_GUARD(envoy_reloadable_features_vhds_overrides_rds_virtual_hosts_with_same_name);
+// Create a tracing span for the HTTP and gRPC calls made by Wasm filters.
+RUNTIME_GUARD(envoy_reloadable_features_wasm_emit_client_span);
 RUNTIME_GUARD(envoy_reloadable_features_xds_continue_on_watch_update_error);
 RUNTIME_GUARD(envoy_reloadable_features_xds_failover_to_primary_enabled);
 // When a never-notified SDS watch is added for a secret name that another watch on the same mux
